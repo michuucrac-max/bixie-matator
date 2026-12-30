@@ -1086,21 +1086,13 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             restore_failed = 0
             # Exercise the real channel-rename path, then restore every original name.
             # A test must not leave a counter or channel name changed afterwards.
-            for counter in counters:
-                channel_id = str(counter.get("channel_id") or "")
+            for channel_id in result.get("changed_channel_ids", []):
+                channel_id = str(channel_id)
                 original_name = original_names.get(channel_id)
                 if not channel_id or original_name is None:
                     continue
-                current_server = _cached_server(bot, server_id)
-                current_channels = current_server.get("channels", []) if isinstance(current_server, Mapping) else []
-                current_channel = next(
-                    (item for item in current_channels if isinstance(item, Mapping)
-                     and str(item.get("id")) == channel_id),
-                    None,
-                )
-                if not current_channel or str(current_channel.get("name") or "") == original_name:
-                    continue
                 try:
+                    # Use the pre-test snapshot rather than Gateway cache, which may lag behind PATCH.
                     await bot.channels.edit(channel_id, name=original_name)
                     restored += 1
                 except Exception:
