@@ -30,7 +30,7 @@ Matator commands are Matador application commands and start with `/`. They are n
 | `/status` | Estado del proceso | Shows whether this Matator process is online and its uptime. |
 | `/embed` | Crear una tarjeta | Opens a compact step-by-step editor with a private preview and buttons to edit or publish. |
 | \`/community-setup\` | Configurar la comunidad | Opens the private panel for welcome, farewell, CAPTCHA verification, suggestions, introductions, polls, events and announcements. |
-| \`/community-test\` | Probar la configuración | Runs read-only diagnostics; it does not send test messages or change roles. |
+| \`/community-test\` | Probar una función o revisar la configuración | Runs a real test when a feature is selected; without one, it runs read-only diagnostics. |
 | \`/suggest\` | Enviar sugerencia | Opens a private form and publishes a card with voting and review buttons. |
 | \`/introduce\` | Presentarse | Opens a private form and publishes a member introduction. |
 | `/role-create` | Crear un rol | Creates a role. It receives no permissions by default. |
