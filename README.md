@@ -44,7 +44,7 @@ The catalogue is assembled centrally through `commands/registry.py`. Embed cards
 
 Run `/import` inside the destination Matator server. The caller must have Matator Admin. The form asks for a Discord invite link and the matching Discord server ID. Before showing a confirmation preview, Bixie's Discord process verifies that the invite belongs to that ID, that Bixie is already a member of the source server, and that Bixie has Discord Administrator permission there.
 
-The Discord bot token stays inside the Node.js Discord process. Matator receives a filtered source snapshot over a short-lived, authenticated localhost-only bridge; the token is not passed to the Python process. Existing Matator resources are not deleted. Import creates new roles and channels; it does not import members, role assignments, messages or threads.
+The Discord bot token stays inside the Node.js Discord process. Matator receives a filtered source snapshot over a short-lived, authenticated localhost-only bridge; the token is not passed to the Python process. Existing Matator resources are not deleted or merged. Import creates new roles and channels; running it again can create duplicates. It does not import members, role assignments, messages or threads.
 
 Discord permission bits are mapped by permission name to the documented Matator permission bit positions. Unsupported permissions are omitted and counted. Discord's decimal RGB role colours are converted to Matator-style hexadecimal strings. The pinned Matator SDK does not document role-colour or channel-parent fields, so the importer tries those optional fields and reports when Matator rejects them.
 
