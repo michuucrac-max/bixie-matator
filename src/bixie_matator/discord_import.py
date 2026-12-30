@@ -53,6 +53,7 @@ DISCORD_CHANNEL_KINDS = {
 
 MAX_IMPORT_ROLES = 250
 MAX_IMPORT_CHANNELS = 500
+MATATOR_VIEW_CHANNEL = 1 << 10
 
 
 class DiscordImportError(RuntimeError):
@@ -262,6 +263,7 @@ async def _apply_channel_overwrites(
     destination_channel_id: str,
     source_overwrites: Any,
     role_map: Mapping[str, str],
+    source_everyone_permissions: Any,
 ) -> tuple[bool, int, int, int]:
     """Apply translated role overwrites.
 
@@ -270,16 +272,57 @@ async def _apply_channel_overwrites(
     """
 
     if not isinstance(source_overwrites, list):
-        return False, 0, 0, 0
+        source_overwrites = []
 
+    # Matator's default-role target is represented by the destination server ID
+    # in this adapter. Every imported channel receives an explicit View channel
+    # allow/deny so a source-private channel cannot inherit a public destination default.
+    source_base_mask, unsupported_base = translate_discord_permissions(
+        source_everyone_permissions
+    )
     valid_overwrites = [item for item in source_overwrites if isinstance(item, Mapping)]
+    everyone_entry = next(
+        (
+            item for item in valid_overwrites
+            if str(item.get("id") or "") == source_guild_id
+            and _integer(item.get("type"), default=-1) == 0
+        ),
+        None,
+    )
+    if everyone_entry is None:
+        source_overwrites = [
+            *valid_overwrites,
+            {
+                "id": source_guild_id,
+                "type": 0,
+                "allow": str(MATATOR_VIEW_CHANNEL if source_base_mask & MATATOR_VIEW_CHANNEL else 0),
+                "deny": str(0 if source_base_mask & MATATOR_VIEW_CHANNEL else MATATOR_VIEW_CHANNEL),
+            },
+        ]
+    else:
+        everyone_allow, _ = translate_discord_permissions(everyone_entry.get("allow", "0"))
+        everyone_deny, _ = translate_discord_permissions(everyone_entry.get("deny", "0"))
+        if not ((everyone_allow | everyone_deny) & MATATOR_VIEW_CHANNEL):
+            if source_base_mask & MATATOR_VIEW_CHANNEL:
+                everyone_allow |= MATATOR_VIEW_CHANNEL
+            else:
+                everyone_deny |= MATATOR_VIEW_CHANNEL
+            adjusted = dict(everyone_entry)
+            adjusted["allow"] = str(everyone_allow)
+            adjusted["deny"] = str(everyone_deny)
+            source_overwrites = [
+                adjusted if item is everyone_entry else item
+                for item in valid_overwrites
+            ]
+        else:
+            source_overwrites = valid_overwrites
     ordered = sorted(
         valid_overwrites,
         key=lambda item: 0 if str(item.get("id")) == source_guild_id and _integer(item.get("type")) == 0 else 1,
     )
     applied = 0
     skipped = len(source_overwrites) - len(valid_overwrites)
-    unsupported_total = 0
+    unsupported_total = unsupported_base
 
     for overwrite in ordered:
         if not isinstance(overwrite, Mapping):
@@ -348,6 +391,7 @@ async def import_discord_structure(
     roles = snapshot.get("roles")
     channels = snapshot.get("channels")
     verified = snapshot.get("verified")
+    everyone_permissions = snapshot.get("everyone_permissions", "0")
     if not isinstance(guild, Mapping) or not isinstance(roles, list) or not isinstance(channels, list):
         raise DiscordImportError("The source snapshot is incomplete.")
     if not isinstance(verified, Mapping) or verified.get("bixie_has_administrator") is not True:
@@ -374,7 +418,8 @@ async def import_discord_structure(
         "failed_resources": 0,
     }
 
-    # Matador represents its default role with the destination server ID.
+    # Matador's documented overwrite API accepts a role/member ID. This adapter
+    # uses the server ID as its default-role reference and fails closed if rejected.
     role_map: dict[str, str] = {source_guild_id: destination_server_id}
 
     for source_role in sorted(
@@ -455,6 +500,7 @@ async def import_discord_structure(
             target_channel_id,
             overwrites,
             role_map,
+            everyone_permissions,
         )
         report["channel_overwrites_applied"] += applied
         report["channel_overwrites_skipped"] += skipped
