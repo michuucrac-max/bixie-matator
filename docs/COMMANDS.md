@@ -53,18 +53,10 @@ These are examples of the registered command names and option labels. Select mem
 | `/help` | List the registered commands. | Updated with the central command registry. |
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
-| `/welcome-setup` / `/welcome-disable` | Configure or disable new-member greetings. | Requires Matador Admin or Manage server. Template placeholders: `{user}`, `{user_id}`, `{server}`. |
-| `/farewell-setup` / `/farewell-disable` | Configure or disable departure messages. | Requires Matador Admin or Manage server. The leave event supplies a user ID, not a full member profile. |
-| `/verification-setup` / `/verification-disable` | Publish or disable a rules card with a verification button. | Requires Matador Admin or Manage server. The assigned role must not have Admin, Manage server or Manage roles. |
-| `/suggestion-setup` / `/suggestion-disable` | Configure or disable the suggestions channel. | Requires Matador Admin or Manage server. |
-| `/suggest` | Submit a suggestion through a private form. | Publishes a suggestion card with one vote per member; members can change or remove their vote. |
-| `/suggestion-review` | Accept, decline or reopen a suggestion. | Requires Matador Admin or Manage server and the suggestion's channel/message ID. |
-| `/introduction-setup` / `/introduction-disable` | Configure or disable member introductions. | Requires Matador Admin or Manage server. |
-| `/introduce` | Publish a member introduction through a private form. | Requires an introduction channel to be configured. |
-| `/community-poll` | Publish a native Matator poll. | Run it in a server channel; 2–10 unique choices, duration 1–168 hours. |
-| `/community-event` | Create a planned Matator server event. | Requires Matador Admin or Manage server. Start/end times must include a UTC offset and be in the future. |
-| `/community-announce` | Publish an announcement card. | Requires Matador Admin or Manage server; destination must be a channel in the current server. |
-| `/community-status` | Show configured community features. | Private server-scoped status. |
+| \`/community-setup\` | Open the private, section-based community setup panel. | Requires Matador Admin or Manage server. It configures welcome/farewell messages, CAPTCHA verification, suggestions, introductions, polls, events and announcements through menus and short forms. |
+| \`/community-test\` | Run read-only diagnostics on the current server's community configuration. | Requires Matador Admin or Manage server. Checks saved channels, CAPTCHA settings, safe roles and local state without publishing messages or changing roles. |
+| \`/suggest\` | Submit a community suggestion through a private form. | Requires a configured suggestions channel. The published card supports member votes and moderator accept/decline actions. |
+| \`/introduce\` | Publish a member introduction through a private form. | Requires a configured introductions channel. |
 | `/role-create` | Create a role. | Defaults to zero permissions; optional permissions must pass the safe allow-list. |
 | `/role-rename` | Rename a selected role. | Requires Matador Admin or Manage roles. |
 | `/role-delete` | Delete a selected role. | Requires Matador Admin or Manage roles and `confirm=true`. |
