@@ -63,13 +63,13 @@ Never copy Discord permission constants or numbers into this implementation.
 
 ## Discord server importer
 
-Run `/import` in the Matador server that should receive the structure. The caller needs the Matador Admin permission. The form requests a Discord invite URL and its server ID. Bixie's Node.js Discord process checks that:
+Run `/import` in the Matator server that should receive the structure. The caller needs the Matator Admin permission. The form requests a Discord invite URL and its server ID. Bixie's Node.js Discord process checks that:
 
 1. The link is an official Discord invite and resolves to the supplied server ID.
 2. Bixie is already a member of that Discord server.
 3. Bixie has the Discord Administrator permission in that source server.
 
-The command then shows a private preview of the categories, channels, roles, role colours and channel permission entries. Nothing is created until the user confirms.
+The command then shows a private preview of the categories, channels, roles, role colours and channel permission entries. Nothing is created until the user confirms. The preview expires after ten minutes.
 
 ### What is copied
 
@@ -77,18 +77,27 @@ The command then shows a private preview of the categories, channels, roles, rol
 - Non-managed roles, excluding Discord's `@everyone` role.
 - Supported role-level permission bits.
 - Supported role-based channel permission overwrites and the source `@everyone` channel overwrite.
-- Role RGB colours converted from Discord decimal values to uppercase Matador-style `#RRGGBB` strings.
+- Role RGB colours converted from Discord decimal values to uppercase Matador-style `#RRGGBB` strings when Matador accepts the optional colour field.
 
-The permission translator maps only named permissions documented by Matador. Examples include Discord Administrator to Matador Admin, Manage Roles to Matador Manage roles, View Channel to Matator View channel, and Moderate Members to Matador Time out members. Unsupported Discord permission bits are omitted and counted in the result. Matador bit 12 remains unmapped and is never used.
+The permission translator maps only named permissions documented by Matador. Examples include Discord Administrator to Matador Admin, Manage Roles to Matator Manage roles, View Channel to Matator View channel, and Moderate Members to Matator Time out members. Unsupported Discord permission bits are omitted and counted in the result. Matator bit 12 remains unmapped and is never used.
+
+### Channel visibility and permissions
+
+Discord's `@everyone` baseline can make a channel visible even when the channel itself has no `@everyone` overwrite. The importer reads the source `@everyone` role permission mask and derives an explicit Matator View channel allow/deny for every imported category and channel. Category overwrites are merged into children when needed so that a child does not accidentally become more visible if Matator declines the optional parent-category field.
+
+The adapter currently uses the destination Matator server ID as the default-role target for `channels.set_overwrite`. The pinned SDK reference documents the overwrite call but does not specify the special default-role identifier. This must be verified in the configured Matator test server. If Matator rejects the overwrite, the newly created channel is deleted; if deletion also fails, the command reports the channel ID for manual review.
+
+The source `@everyone` role's other server-wide base permission bits are not rewritten as a global Matator default-role permission set. The importer copies supported role permissions and explicit channel overwrites, and derives the default-role View channel visibility per channel. Member-specific overwrites are not recreated.
 
 ### What is not copied
 
-- Members, their role assignments, messages, threads or message history.
+- Members and their role assignments, messages, threads or message history.
 - Member-specific channel overwrites, because users are not imported.
+- Server-wide `@everyone` base permission bits other than the per-channel View channel visibility derived above.
 - Discord role icons, channel topics, channel slow mode, member limits and other platform-specific settings not supported by the pinned Matator SDK.
 - Discord role or channel positions as exact numeric positions; resources are created in source order.
 
-The importer does not delete existing Matator resources. If Matator rejects an optional role colour or parent-category field, it creates the resource without that optional field and reports the omission. If Matator rejects a channel's default-role privacy overwrite, the new channel is deleted rather than left potentially visible. If deletion also fails, the command reports the channel ID so it can be checked manually.
+The importer does not delete existing Matator resources. If Matator rejects an optional role colour or parent-category field, it retries without that optional field and reports the omission. If Matator rejects a channel's default-role privacy overwrite, the new channel is deleted rather than left potentially visible. If deletion also fails, the command reports the channel ID so it can be checked manually.
 
 The Matator SDK currently documents role creation with `name` and `permissions`, and channel creation with `name` and `kind`; it does not formally document role colour or category-parent fields. Those optional fields therefore need a live test on the configured Matator test server. Matator's API remains authoritative.
 
@@ -100,7 +109,7 @@ If the local bridge is unavailable, `/import` stops and reports the problem. It 
 
 ## Implementation boundaries
 
-1. Use Matador's `Bot`, `Interaction`, forms, menus, buttons and native resources.
+1. Use Matator's `Bot`, `Interaction`, forms, menus, buttons and native resources.
 2. Keep the Discord API bridge inside the separate Node.js Discord repository; do not add Discord SDKs or credentials to Matator.
 3. Do not import Discord.js, Discord.py, Discord payload builders, Discord permission constants or Discord storage into this repository.
 4. Keep Matator command names and component IDs in the Matator namespace.
