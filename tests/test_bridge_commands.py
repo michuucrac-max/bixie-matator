@@ -67,7 +67,7 @@ class BridgeCommandTests(unittest.TestCase):
             _resolve_selected_channel_id("123456789012345679", "current-server", cache)
         with self.assertRaisesRegex(ValueError, "text channel"):
             _resolve_selected_channel_id("123456789012345680", "current-server", cache)
-        with self.assertRaisesRegex(ValueError, "not a valid ID"):
+        with self.assertRaisesRegex(ValueError, "Select a Matator text channel"):
             _resolve_selected_channel_id(None, "current-server", cache)
 
     def test_validates_discord_invite_hosts_and_server_ids(self):
