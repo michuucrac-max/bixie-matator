@@ -108,7 +108,15 @@ def _prune_pending_imports() -> None:
 
 async def _destination_server(interaction) -> str | None:
     data = interaction.data if isinstance(interaction.data, Mapping) else {}
-    server_id = extract_server_id(data)
+    # The pinned SDK exposes server_id as a first-class Interaction attribute.
+    # Prefer it over inspecting raw event data, while retaining compatibility
+    # with older payloads that only include a nested server reference.
+    sdk_server_id = getattr(interaction, "server_id", None)
+    server_id = (
+        str(sdk_server_id).strip()
+        if sdk_server_id is not None and str(sdk_server_id).strip()
+        else extract_server_id(data)
+    )
     permission_mask = extract_permission_mask(data)
 
     if not server_id:
