@@ -281,6 +281,7 @@ async def _apply_channel_overwrites(
         source_everyone_permissions
     )
     valid_overwrites = [item for item in source_overwrites if isinstance(item, Mapping)]
+    invalid_overwrite_count = len(source_overwrites) - len(valid_overwrites)
     everyone_entry = next(
         (
             item for item in valid_overwrites
@@ -317,11 +318,11 @@ async def _apply_channel_overwrites(
         else:
             source_overwrites = valid_overwrites
     ordered = sorted(
-        valid_overwrites,
+        source_overwrites,
         key=lambda item: 0 if str(item.get("id")) == source_guild_id and _integer(item.get("type")) == 0 else 1,
     )
     applied = 0
-    skipped = len(source_overwrites) - len(valid_overwrites)
+    skipped = invalid_overwrite_count
     unsupported_total = unsupported_base
 
     for overwrite in ordered:
