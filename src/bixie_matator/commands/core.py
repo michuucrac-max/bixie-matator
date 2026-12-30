@@ -28,8 +28,14 @@ def register_core_commands(bot: Bot) -> None:
         await interaction.reply(
             "Bixie · Matador commands\n"
             "/ping — Check that the bot is responding.\n"
-            "/about — Information about this Matador instance.\n"
+            "/about — Information about this Matator instance.\n"
             "/status — Show Bixie's current runtime status.\n"
+            "/embed — Open the embed-card editor.\n"
+            "/role-create — Create a role with safe permissions.\n"
+            "/role-rename — Rename a role.\n"
+            "/role-delete — Delete a role after confirmation.\n"
+            "/role-assign — Assign a role to a member.\n"
+            "/role-remove — Remove a role from a member.\n"
             "/help — Show this command list.",
             private=True,
         )
