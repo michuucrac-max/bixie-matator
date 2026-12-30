@@ -219,7 +219,7 @@ class EmbedCommandTests(unittest.TestCase):
         register_embed_commands(bot)
         title = FakeInteraction(options={"title": "Welcome"})
         asyncio.run(bot._handlers[("form", "bixie_embed_title")](title))
-        token = title.answers[0]["form"]["id"].partition(":")[2]
+        token = title.replies[0][1]["buttons"][0]["id"].split(":")[1]
 
         attacker = FakeInteraction(
             options={"description": "Not my draft"},
