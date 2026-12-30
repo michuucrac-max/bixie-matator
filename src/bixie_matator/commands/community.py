@@ -149,7 +149,9 @@ def _valid_channel(bot: Any, server_id: str, value: Any) -> str | None:
     if not channel_id or not isinstance(channels, list):
         return None
     if any(
-        isinstance(channel, Mapping) and str(channel.get("id")) == channel_id
+        isinstance(channel, Mapping)
+        and str(channel.get("id")) == channel_id
+        and str(channel.get("kind") or "text").casefold() in {"text", "announcement", "forum"}
         for channel in channels
     ):
         return channel_id
@@ -1226,10 +1228,12 @@ def register_community_commands(bot: Bot) -> None:
                     valid_channel = _valid_channel(bot, server_id, {"id": str(panel.get("channel_id") or "")})
                     valid_role = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
                     method = _normalise_captcha_method(panel.get("method"))
-                    valid_limits = (
-                        60 <= int(panel.get("expires_seconds") or 0) <= 1800
-                        and 1 <= int(panel.get("max_attempts") or 0) <= 10
-                    )
+                    try:
+                        expires_value = int(panel.get("expires_seconds") or 0)
+                        attempts_value = int(panel.get("max_attempts") or 0)
+                    except (TypeError, ValueError):
+                        expires_value = attempts_value = 0
+                    valid_limits = 60 <= expires_value <= 1800 and 1 <= attempts_value <= 10
                     passed = bool(valid_channel and valid_role and method and valid_limits and panel.get("message_id"))
                     details = (
                         f"Method: {method or 'invalid'}; channel: {'OK' if valid_channel else 'missing'}; "
@@ -1368,6 +1372,18 @@ def register_community_commands(bot: Bot) -> None:
             return
 
         method = _normalise_captcha_method(panel.get("method"))
+        if method in {"code", "math"}:
+            for other_nonce, other in list(_ACTIVE_CAPTCHAS.items()):
+                if other.get("method") not in {"code", "math"} or other.get("user_id") != user_id:
+                    continue
+                if time.monotonic() < float(other.get("expires_at", 0)):
+                    await interaction.reply(
+                        "You already have a private CAPTCHA open in your direct messages. Finish it or let it expire before starting another.",
+                        private=True,
+                    )
+                    return
+                _VERIFY_COOLDOWNS[other["key"]] = time.monotonic() + 15
+                _clear_captcha(other_nonce)
         expires_seconds = max(60, min(1800, int(panel.get("expires_seconds") or 300)))
         max_attempts = max(1, min(10, int(panel.get("max_attempts") or 5)))
         nonce = secrets.token_hex(8)
@@ -1541,6 +1557,7 @@ def register_community_commands(bot: Bot) -> None:
                 _clear_captcha(nonce)
                 await bot.messages.send(channel_id, f"Verification complete. You have received **{result}**.")
             else:
+                _clear_captcha(nonce)
                 await bot.messages.send(channel_id, result)
             return
         challenge["attempts_left"] = max(0, int(challenge.get("attempts_left", 0)) - 1)
