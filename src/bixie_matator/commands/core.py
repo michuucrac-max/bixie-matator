@@ -29,6 +29,7 @@ def register_core_commands(bot: Bot) -> None:
             "Bixie · Matador commands\n"
             "/ping — Check that the bot is responding.\n"
             "/about — Information about this Matador instance.\n"
+            "/status — Show Bixie's current runtime status.\n"
             "/help — Show this command list.",
             private=True,
         )
