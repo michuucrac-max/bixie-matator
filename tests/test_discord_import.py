@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from bixie_matator.discord_import import (
+    DiscordImportError,
     _cached_server,
     discord_colour_to_matator,
     import_discord_structure,
@@ -107,6 +108,13 @@ def make_snapshot(*, roles=None, channels=None, everyone_permissions="0"):
 
 
 class DiscordImportTranslationTests(unittest.TestCase):
+    def test_cached_server_lookup_explains_legacy_sdk_without_cache(self):
+        class LegacyBot:
+            pass
+
+        with self.assertRaisesRegex(DiscordImportError, "matador-chat>=0.5.0,<0.6.0"):
+            _cached_server(LegacyBot(), "destination-server")
+
     def test_cached_server_lookup_matches_numeric_gateway_ids(self):
         class NumericKeyCache:
             servers = {
