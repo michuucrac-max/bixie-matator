@@ -17,7 +17,14 @@ class CommandRegistryTests(unittest.TestCase):
     def test_all_command_modules_register_a_unique_catalogue(self):
         names = [definition["name"] for definition in self.bot._definitions]
 
-        self.assertEqual(names, ["ping", "about", "help", "status"])
+        self.assertEqual(
+            names,
+            [
+                "ping", "about", "help", "status", "embed",
+                "role-create", "role-rename", "role-delete",
+                "role-assign", "role-remove",
+            ],
+        )
         self.assertEqual(len(names), len(set(names)))
 
     def test_every_command_has_one_handler(self):
@@ -26,6 +33,13 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "about"),
             ("command", "help"),
             ("command", "status"),
+            ("command", "embed"),
+            ("command", "role-create"),
+            ("command", "role-rename"),
+            ("command", "role-delete"),
+            ("command", "role-assign"),
+            ("command", "role-remove"),
+            ("form", "bixie_embed_create"),
         }
         self.assertEqual(set(self.bot._handlers), expected)
         self.assertEqual(len(self.bot._handlers), len(expected))
