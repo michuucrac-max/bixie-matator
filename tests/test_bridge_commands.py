@@ -4,6 +4,7 @@ from matador import Bot
 
 from bixie_matator.commands.bridge import (
     _clean_id,
+    _resolve_selected_channel_id,
     _safe_message_text,
     _validate_discord_invite,
     register_bridge_commands,
@@ -28,6 +29,33 @@ class BridgeCommandTests(unittest.TestCase):
             [item["value"] for item in options[0]["choices"]],
             ["setup", "status", "disconnect"],
         )
+        self.assertEqual(options[1]["name"], "matator_channel")
+        self.assertEqual(options[1]["kind"], "channel")
+        self.assertFalse(options[1]["required"])
+
+    def test_validates_selected_matator_channel_belongs_to_current_server(self):
+        class FakeCache:
+            def server(self, server_id):
+                return {
+                    "id": server_id,
+                    "channels": [
+                        {"id": "123456789012345678", "server_id": server_id, "kind": "text"},
+                        {"id": "123456789012345679", "server_id": "another-server", "kind": "text"},
+                        {"id": "123456789012345680", "server_id": server_id, "kind": "voice"},
+                    ],
+                }
+
+        cache = FakeCache()
+        self.assertEqual(
+            _resolve_selected_channel_id("123456789012345678", "current-server", cache),
+            "123456789012345678",
+        )
+        with self.assertRaisesRegex(ValueError, "different server"):
+            _resolve_selected_channel_id("123456789012345679", "current-server", cache)
+        with self.assertRaisesRegex(ValueError, "text channel"):
+            _resolve_selected_channel_id("123456789012345680", "current-server", cache)
+        with self.assertRaisesRegex(ValueError, "not a valid ID"):
+            _resolve_selected_channel_id(None, "current-server", cache)
 
     def test_validates_discord_invite_hosts_and_server_ids(self):
         self.assertEqual(
