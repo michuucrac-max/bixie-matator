@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from bixie_matator.discord_import import (
+    _cached_server,
     discord_colour_to_matator,
     import_discord_structure,
     matator_channel_kind,
@@ -106,6 +107,41 @@ def make_snapshot(*, roles=None, channels=None, everyone_permissions="0"):
 
 
 class DiscordImportTranslationTests(unittest.TestCase):
+    def test_cached_server_lookup_matches_numeric_gateway_ids(self):
+        class NumericKeyCache:
+            servers = {
+                1578155596480249927: {
+                    "id": 1578155596480249927,
+                    "roles": [{"id": "role-1"}],
+                    "channels": [{"id": "channel-1"}],
+                }
+            }
+
+            def server(self, server_id):
+                return self.servers.get(server_id)
+
+        class BotWithNumericCache:
+            cache = NumericKeyCache()
+
+        server = _cached_server(BotWithNumericCache(), "1578155596480249927")
+        self.assertEqual(server["id"], 1578155596480249927)
+        self.assertEqual(server["roles"][0]["id"], "role-1")
+        self.assertEqual(server["channels"][0]["id"], "channel-1")
+
+    def test_cached_server_lookup_fails_closed_when_gateway_lists_are_missing(self):
+        class IncompleteCache:
+            def server(self, server_id):
+                return {"id": server_id}
+
+            servers = {}
+
+        class BotWithIncompleteCache:
+            cache = IncompleteCache()
+
+        from bixie_matator.discord_import import DiscordImportError
+        with self.assertRaises(DiscordImportError):
+            _cached_server(BotWithIncompleteCache(), "destination-server")
+
     def test_maps_known_permission_bits_and_counts_unmapped_bits(self):
         source = (1 << 3) | (1 << 28) | (1 << 10) | (1 << 12)
         translated, unsupported = translate_discord_permissions(str(source))
