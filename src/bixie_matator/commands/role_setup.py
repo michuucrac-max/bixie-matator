@@ -511,6 +511,11 @@ async def _apply_counter(
     created_by_bixie: bool = False,
 ) -> tuple[bool, str]:
     value = _counter_value(bot, server_id, kind)
+    if value is not None and created_by_bixie and kind == "channels":
+        server = _cached_server(bot, server_id)
+        cached_channels = server.get("channels", []) if isinstance(server, Mapping) else []
+        if not any(isinstance(item, Mapping) and str(item.get("id")) == channel_id for item in cached_channels):
+            value += 1
     if value is None:
         if created_by_bixie:
             try:
