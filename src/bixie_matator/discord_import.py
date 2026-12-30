@@ -424,7 +424,6 @@ async def _apply_role_order(
     if not current_ids:
         current_ids = []
 
-    imported_ids = set(role_map.values())
     desired_import_order = [
         role_map[str(role["id"])]
         for role in sorted(
@@ -434,6 +433,7 @@ async def _apply_role_order(
         )
         if str(role.get("id") or "") in role_map
     ]
+    imported_ids = set(desired_import_order)
     slots = [index for index, role_id in enumerate(current_ids) if role_id in imported_ids]
     if slots:
         for index, role_id in zip(slots, desired_import_order):
