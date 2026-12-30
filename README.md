@@ -6,13 +6,16 @@ This repository is deliberately separate from the Discord bot repository. It own
 
 ## Current status
 
-This is the initial runtime foundation. It currently registers a small, test-server-only command set:
+The project registers a modular, test-server-only command catalogue:
 
 - `/ping` — checks whether Bixie is responding.
 - `/about` — shows information about this Matator instance.
 - `/help` — lists the available commands.
+- `/status` — shows whether the Matator process is online and its uptime.
 
-Matator features will be built against its native API and permission model. Discord command definitions, event payloads, permission bitfields and storage are not reused as platform implementations. The visible command and response language is British English.
+The catalogue is assembled centrally through `commands/registry.py`. Each feature will have its own Matator-native module and tests. Ticket commands are the next feature block; the obsolete quick-report component is not being brought across.
+
+Matator features use their own API and permission model. Discord command definitions, event payloads, permission bitfields and storage are not reused as platform implementations. The visible command and response language is British English.
 
 ## Requirements
 
@@ -103,8 +106,13 @@ src/bixie_matator/
   app.py
   main.py
   commands/
+    __init__.py
     core.py
+    utility.py
+    registry.py
 tests/
+docs/
+  COMMANDS.md
 .env.example
 pyproject.toml
 requirements.txt
