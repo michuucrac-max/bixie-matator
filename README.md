@@ -8,11 +8,11 @@ This repository is deliberately separate from the Discord bot repository. It own
 
 This is the initial runtime foundation. It currently registers a small, test-server-only command set:
 
-- `ping` — confirms that the Matator bot is responding.
-- `about` — identifies this as Bixie's independent Matator instance.
-- `/ayuda` — muestra los comandos disponibles.
+- `/ping` — checks whether Bixie is responding.
+- `/about` — shows information about this Matator instance.
+- `/help` — lists the available commands.
 
-Features from the Discord bot will be rebuilt against Matator's native API and permission model. Discord command definitions, event payloads, permission bitfields and storage are not reused as platform implementations.
+Matator features will be built against its native API and permission model. Discord command definitions, event payloads, permission bitfields and storage are not reused as platform implementations. The visible command and response language is British English.
 
 ## Requirements
 
