@@ -7,12 +7,12 @@ This guide explains the commands that are actually registered by this repository
 ## Bixie Relay
 
 ```text
-/bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
+/bridge action:setup matator_channel:#general discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 /bridge action:status
 /bridge action:disconnect
 ```
 
-Run setup inside the Matator channel you want to connect. Then configure the Discord side with `/bridge setup`, supplying the Matator invite link and Matator server ID. Both sides must be configured and point to each other's server IDs before messages flow. Each user has a five-second cooldown.
+Run setup in the Matator server and select the Matator text channel that should receive Discord messages. Then configure the Discord side with `/bridge setup`, select the Discord text channel that should receive Matator messages, and supply the Matator invite link and server ID. Both selected channels and both server IDs must match before messages flow. Each user has a five-second cooldown.
 
 ## 1. Before using commands
 
