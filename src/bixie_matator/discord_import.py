@@ -272,12 +272,13 @@ async def _apply_channel_overwrites(
     if not isinstance(source_overwrites, list):
         return False, 0, 0, 0
 
+    valid_overwrites = [item for item in source_overwrites if isinstance(item, Mapping)]
     ordered = sorted(
-        source_overwrites,
+        valid_overwrites,
         key=lambda item: 0 if str(item.get("id")) == source_guild_id and _integer(item.get("type")) == 0 else 1,
     )
     applied = 0
-    skipped = 0
+    skipped = len(source_overwrites) - len(valid_overwrites)
     unsupported_total = 0
 
     for overwrite in ordered:
@@ -400,7 +401,6 @@ async def import_discord_structure(
                 report["role_colours_skipped"] += 1
 
     category_map: dict[str, str] = {}
-    imported_channel_map: dict[str, str] = {}
 
     supported = [
         channel for channel in channels
@@ -433,7 +433,7 @@ async def import_discord_structure(
             report["failed_resources"] += 1
             return None
 
-        if parent_target_id and not parent_sent:
+        if parent_source_id and not parent_sent:
             report["channels_without_parent"] += 1
 
         # Discord category rules are inherited by synced channels. Replicate those
@@ -473,8 +473,6 @@ async def import_discord_structure(
         report["channels_created"] += 1
         if category:
             report["categories_created"] += 1
-        if source_channel_id:
-            imported_channel_map[source_channel_id] = target_channel_id
         return target_channel_id
 
     for category in categories:
