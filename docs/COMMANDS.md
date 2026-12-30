@@ -10,11 +10,11 @@ For copyable command examples, form walkthroughs, Spanish explanations and troub
 
 - [Python package on PyPI](https://pypi.org/project/matador-chat/)
 - [Python library documentation](https://matador.bjarnos.dev/)
-- [Python library source](https://github.com/Bjarnos/matador-chat/)
+- [Python library source](/matador?doc=sdk)
 - [REST API documentation](https://matador.bjarnos.dev/api/)
 - [REST API OpenAPI specification](https://matador.bjarnos.dev/api/openapi.json)
 - [Matador-hosted Python integration page](http://matador.chat/i/python)
-- [Expanded SDK/API and compatibility guide](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md)
+- [Expanded SDK/API and compatibility guide](/matador?doc=reference)
 
 The SDK and API references are maintained outside Bixie. Use the API documentation and OpenAPI schema for route details; do not infer HTTP routes or payload fields from SDK helper names. A platform-hosted Python integration listing does not indicate that this bot or its library is official.
 
@@ -358,4 +358,4 @@ Keep command registration scoped to `MATADOR_TEST_SERVER_ID` while developing. T
 
 ## Related toolkit: Bixie Bridge
 
-[Bixie Bridge](https://github.com/michuucrac-max/bixie-bridge) is a separate open-source toolkit for bot portability and API compatibility. It is not the same feature as the `/bridge` command above. The command relays messages between already-running Discord and Matator channels; the toolkit inspects bot projects and provides partial compatibility facades. See the [Bixie Bridge usage guide](BIXIE_BRIDGE.md) for install steps, examples, CLI use, current limits and external links.
+[Bixie Bridge](/matador?doc=bridge) is a separate open-source toolkit for bot portability and API compatibility. It is not the same feature as the `/bridge` command above. The command relays messages between already-running Discord and Matator channels; the toolkit inspects bot projects and provides partial compatibility facades. See the [Bixie Bridge usage guide](BIXIE_BRIDGE.md) for install steps, examples, CLI use, current limits and external links.
