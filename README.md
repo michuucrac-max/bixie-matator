@@ -35,7 +35,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/about` — shows information about this Matator instance.
 - `/help` — lists the available commands.
 - `/status` — shows whether the Matator process is online and its uptime.
-- `/embed` — opens a form to create and publish a Matator embed card.
+- `/embed` — opens a compact, step-by-step card builder with a private preview and publish controls.
 - `/role-create` — creates a role with no permissions by default; optional permissions are restricted to the checked Matator safe allow-list.
 - `/role-rename` — renames a selected role.
 - `/role-delete` — deletes a selected role only after explicit confirmation.
@@ -43,7 +43,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/role-remove` — removes a selected role from a selected member.
 - `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
 
-The catalogue is assembled centrally through `commands/registry.py`. Embed cards use Matator's documented `cards` message payload and its native form interactions. Role operations use Matator's own role/member resources and permission bitfield. They do not reuse Discord command definitions, payload builders, permission values or storage.
+The catalogue is assembled centrally through `commands/registry.py`. Embed cards use Matator's documented `cards` message payload and a compact wizard: each private form asks for one small part, then a preview offers edit, colour, field, cancel and publish buttons. Role operations use Matator's own role/member resources and permission bitfield. They do not reuse Discord command definitions, payload builders, permission values or storage.
 
 ### Discord server import
 
