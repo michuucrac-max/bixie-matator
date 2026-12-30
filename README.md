@@ -18,8 +18,17 @@ The project registers a modular, test-server-only command catalogue:
 - `/role-delete` — deletes a selected role only after explicit confirmation.
 - `/role-assign` — assigns a selected role to a selected member.
 - `/role-remove` — removes a selected role from a selected member.
+- `/import` — imports channels, categories, roles, supported permissions and role colours from a verified Discord server.
 
 The catalogue is assembled centrally through `commands/registry.py`. Embed cards use Matator's documented `cards` message payload and its native form interactions. Role operations use Matator's own role/member resources and permission bitfield. They do not reuse Discord command definitions, payload builders, permission values or storage.
+
+### Discord server import
+
+Run `/import` inside the destination Matator server. The caller must have Matator Admin. The form asks for a Discord invite link and the matching Discord server ID. Before showing a confirmation preview, Bixie's Discord process verifies that the invite belongs to that ID, that Bixie is already a member of the source server, and that Bixie has Discord Administrator permission there.
+
+The Discord bot token stays inside the Node.js Discord process. Matator receives a filtered source snapshot over a short-lived, authenticated localhost-only bridge; the token is not passed to the Python process. Existing Matator resources are not deleted. Import creates new roles and channels; it does not import members, messages or threads.
+
+Discord permission bits are mapped by permission name to the documented Matator permission bit positions. Unsupported Discord permissions are omitted and counted in the result. Discord's decimal RGB role colours are converted to Matator-style hexadecimal colour strings. The pinned Matator SDK does not document role colour or category-parent fields, so the importer attempts those optional fields and reports when Matator rejects them. Member-specific channel overwrites are skipped because this import does not copy members. The default-role channel overwrite is applied first; if Matator rejects that privacy rule, the new channel is deleted rather than left potentially visible.
 
 Role commands require the Matator Admin or Manage roles permission in the interaction context. The permission check fails closed when Matator does not provide a recognised permission mask or server ID. The pinned community SDK exposes raw interaction data but does not formally specify those context fields; verify them with the configured test server before relying on role management. Matador's API remains the final authority and may reject changes when the bot lacks permission or role hierarchy.
 
@@ -83,6 +92,8 @@ Bixie Matator runs as a child process inside the existing Altare application, al
 
 The small control-plane bridge lives in the separate Bixie Discord repository. It clones or fast-forward updates this repository in its own working directory, installs Python packages into a Matator-local dependency folder, then starts `python -m bixie_matator` as a separate process. This repository contains no Discord.js code and does not modify the Discord runtime.
 
+For `/import`, the Discord repository also starts a separate localhost-only HTTP bridge. It uses the already-authenticated Discord.js client to verify the invite, source server and bot Administrator permission, then returns only a bounded snapshot of roles and channels. A random bearer token is generated for each Bixie process lifetime and passed only to the Matator child process. The route is bound to `127.0.0.1`; it is not part of the public website API.
+
 Matator is controlled by verified Bixie developers through Discord:
 
 - `b;ejecutar matator` starts the separate process.
@@ -102,6 +113,8 @@ MATATOR_HOME=/tmp/bixie-matator
 MATATOR_PYTHON=python3
 ```
 
+No Discord token needs to be added to Matator's environment manually. The Discord import bridge obtains access through the existing Node.js Discord client. Keep the Discord bot token in the existing protected `TOKEN` variable and never paste it into Matador.
+
 Use the bot token and application ID from the Matador developer portal. Keep `MATADOR_TEST_SERVER_ID` set while developing. Do not enable global command registration until the complete production command catalogue is ready: Matador's SDK replaces the application's whole command list when the bot starts.
 
 The Pelican Node.js 22 image used by this style of Altare server includes Python 3, Git and curl. The bridge downloads the pip zip application and installs dependencies under the Matator checkout, rather than modifying the container's system Python packages. Python 3.11 or newer is required.
@@ -115,12 +128,14 @@ src/bixie_matator/
   config.py
   app.py
   main.py
+  discord_import.py
   commands/
     __init__.py
     core.py
     utility.py
     embeds.py
     roles.py
+    imports.py
     registry.py
 tests/
 docs/
@@ -143,8 +158,8 @@ python -m unittest discover -s tests -v
 
 - Never commit `.env`, bot tokens or session files.
 - Store production credentials in Altare's protected environment variables.
-- Keep Matator server IDs, roles, permissions and storage scoped to Matator.
-- Do not copy Discord permission values into Matator.
+- Keep Matator server IDs, roles, permissions and storage scoped to the Matator server.
+- Do not copy Discord permission constants or numbers directly; use the explicit permission translation table.
 - Do not log tokens, authorisation headers or private interaction content.
 - Use a test server until the full command catalogue is ready.
 
