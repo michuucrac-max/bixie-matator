@@ -251,16 +251,44 @@ For an announcement, choose a channel and enter a title and message. Bixie posts
 
 ### Community Test
 
-Run:
+Use a feature option to make Bixie exercise that feature. For example, this sends the welcome message you configured to your own Matator direct messages:
+
+~~~text
+/community-test feature:welcome
+~~~
+
+Bixie renders the saved template with your name, user ID and the current server name. It does not post a fake join message in `#welcome` and does not notify the whole server.
+
+Other available tests:
+
+~~~text
+/community-test feature:farewell
+/community-test feature:verification
+/community-test feature:suggestions
+/community-test feature:introductions
+/community-test feature:reaction-roles
+/community-test feature:counters
+/community-test feature:embed
+~~~
+
+**What each test does:**
+
+- **Farewell:** sends your configured departure template to your own direct messages. The `{user}` placeholder follows the real Matator leave event and uses your user ID.
+- **Verification:** opens the configured CAPTCHA method (private code, maths or word-sequence buttons). Completing it confirms the challenge works but never assigns a role.
+- **Suggestions / introductions:** briefly publishes a clearly marked `[BIXIE TEST]` card in the configured destination, then deletes it. It does not save a suggestion or an introduction. If Matator refuses deletion, the bot tells you which test card remains.
+- **Reaction roles:** adds and removes Bixie's own reaction on the first configured panel. It checks that the reaction endpoint works without assigning or removing any member role.
+- **Counters:** executes the live counter refresh, then restores the channel names to what they were before the test. The response reports any name it could not restore.
+- **Embed:** builds a real Matator card and sends it privately to you instead of posting it in a public channel.
+
+To inspect the whole setup without exercising a feature, run:
 
 ~~~text
 /community-test
 ~~~
 
-The private diagnostic checks saved channels, whether CAPTCHA roles still exist and are safe, the selected method, expiry/attempt limits, panel message IDs, Gateway cache availability and community state reads.
+This runs the read-only diagnostic: it checks saved channels, CAPTCHA roles and panel messages, reaction-role mappings, counters, Gateway/cache availability, registered handlers and the embed-card builder. A diagnostic PASS does not prove that every member can receive DMs or that all live permissions and role hierarchy settings are correct.
 
-This test is deliberately read-only. It does not publish a test message, send a CAPTCHA, change a role, rename a channel or modify permissions. A passing result checks the saved configuration; it does not prove that every member can receive DMs or that your live channel permissions are correct. Test those in the Matator server before opening it.
-
+Community Setup and Community Test require Matador Admin or Manage server.
 
 ## 7. Reaction roles, autoroles and counters
 
