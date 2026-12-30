@@ -104,37 +104,42 @@ Run `/import` in the Matator server that should receive the structure. The calle
 2. Bixie is already a member of that Discord server.
 3. Bixie has the Discord Administrator permission in that source server.
 
-The command then shows a private preview of the categories, channels, roles, role colours and channel permission entries. Nothing is created until the user confirms. The preview expires after ten minutes.
+The command then shows a private preview of the categories, channels, roles, role colours and channel permission entries. Nothing changes until the user confirms. The preview expires after ten minutes.
 
-### What is copied
+### What is copied and reconciled
 
-- Supported text, voice, category, announcement, stage, forum and media channel types. Media channels are converted to Matador forum channels.
+- Supported text, voice, category, announcement, stage, forum and media channel types. Media channels are converted to Matator forum channels.
 - Non-managed roles, excluding Discord's `@everyone` role.
-- Supported role-level permission bits.
+- Supported role-level permission bits and role RGB colours.
 - Supported role-based channel permission overwrites and the source `@everyone` channel overwrite.
-- Role RGB colours converted from Discord decimal values to uppercase Matador-style `#RRGGBB` strings when Matador accepts the optional colour field.
+- Role order, channel order and channel-to-category parent relationships.
 
-The permission translator maps only named permissions documented by Matador. Examples include Discord Administrator to Matador Admin, Manage Roles to Matator Manage roles, View Channel to Matator View channel, and Moderate Members to Matator Time out members. Unsupported Discord permission bits are omitted and counted in the result. Matator bit 12 remains unmapped and is never used.
+The permission translator maps only named permissions documented by Matador. Examples include Discord Administrator to Matator Admin, Manage Roles to Matator Manage roles, View Channel to Matator View channel, and Moderate Members to Matator Time out members. Unsupported Discord permission bits are omitted and counted in the result. Matator bit 12 remains unmapped and is never used.
+
+### Re-running /import
+
+The importer keeps a local source-ID to destination-ID manifest at `$MATATOR_HOME/.state/discord-imports.json`. It is scoped by both destination Matator server ID and source Discord server ID. On a later run, linked roles and channels are edited/reordered in place. They are not created again. A partially completed import resumes by creating only channels whose source IDs have no saved, live destination IDs. If a linked resource has been deleted, it is reported as missing rather than silently duplicating it.
+
+The previous importer release did not save this mapping. On the first run after upgrading, Bixie therefore attempts a one-time adoption of existing roles when a majority match uniquely by exact name and translated permission mask. Adopted roles are updated in place and their order is corrected. Unmatched roles are reported and are not recreated during this reconciliation run. This migration is intentionally conservative: ambiguous or unmatched role names are not guessed. The first run on a genuinely empty destination still creates the roles and channels normally.
+
+Role ordering uses Matador's role reorder operation with the highest Discord role position first, followed by lower roles. Channel ordering uses Matador's channel reorder operation with each channel's translated `parent_id`, so child channels are placed under the correct imported category. Unrelated destination roles and channels are retained; the importer does not delete them.
 
 ### Channel visibility and permissions
 
-Discord's `@everyone` baseline can make a channel visible even when the channel itself has no `@everyone` overwrite. The importer reads the source `@everyone` role permission mask and derives an explicit Matator View channel allow/deny for every imported category and channel. Voice and stage channels also receive an explicit Connect allow/deny derived from the source baseline and overwrites. Category overwrites are merged into children when needed so that a child does not accidentally become more visible or connectable if Matator declines the optional parent-category field.
+Discord's `@everyone` baseline can make a channel visible even when the channel itself has no `@everyone` overwrite. The importer reads the source `@everyone` role permission mask and derives an explicit Matator View channel allow/deny for every imported category and channel. Voice and stage channels also receive an explicit Connect allow/deny derived from the source baseline and overwrites. Category overwrites are merged into children before the channel reorder operation assigns their parent categories.
 
-The adapter currently uses the destination Matator server ID as the default-role target for `channels.set_overwrite`. The pinned SDK reference documents the overwrite call but does not specify the special default-role identifier. This must be verified in the configured Matator test server. If Matator rejects the overwrite, the newly created channel is deleted; if deletion also fails, the command reports the channel ID for manual review.
+The adapter uses the destination Matator server ID as the default-role target for `channels.set_overwrite`. If Matator rejects the default-role access overwrite, the new channel is deleted rather than left with unknown visibility; if deletion also fails, the command reports the channel ID for manual review. Other server-wide `@everyone` base permission bits are not rewritten as a global Matator default-role permission set.
 
-The source `@everyone` role's other server-wide base permission bits are not rewritten as a global Matator default-role permission set. The importer copies supported role permissions and explicit channel overwrites, and derives default-role View channel visibility per channel plus Connect access for voice and stage channels. Member-specific overwrites are not recreated. If a member-specific overwrite controls View channel or Connect, or a required role access rule cannot be mapped, the affected channel is deleted instead of importing a less restrictive channel. Other member-specific overwrites are skipped and counted.
+Member-specific overwrites cannot be recreated because members are not imported. Those entries are skipped, but the affected channel is retained; the affected View channel or Connect bits are denied to the default role, while successfully mapped role permissions remain. This is a conservative approximation rather than an exact recreation: individual member exceptions can still differ from Discord, and a channel may be more restrictive than its source. Review every channel with skipped member-specific entries before making it broadly visible or allowing members to connect.
 
 ### What is not copied
 
 - Members and their role assignments, messages, threads or message history.
-- Member-specific channel overwrites are not recreated because users are not imported. A channel that relies on a member-specific View channel or Connect rule is skipped to avoid broadening access; other member-specific overrides are counted as skipped.
+- Member-specific channel overwrites and other exceptions that refer to individual Discord users.
 - Server-wide `@everyone` base permission bits other than the per-channel View channel visibility and voice/stage Connect access derived above.
 - Discord role icons, channel topics, channel slow mode, member limits and other platform-specific settings not supported by the pinned Matator SDK.
-- Discord role or channel positions as exact numeric positions; resources are created in source order.
 
-The importer does not delete or merge existing Matator resources. Each confirmed import creates a new set of roles and channels; running the same import again can create duplicates. If Matator rejects an optional role colour or parent-category field, it retries without that optional field and reports the omission. If Matator rejects a channel's default-role privacy overwrite, the new channel is deleted rather than left potentially visible. If deletion also fails, the command reports the channel ID so it can be checked manually.
-
-The Matator SDK currently documents role creation with `name` and `permissions`, and channel creation with `name` and `kind`; it does not formally document role colour or category-parent fields. Those optional fields therefore need a live test on the configured Matator test server. Matator's API remains authoritative.
+Matador's API remains authoritative. Role and channel reorder operations use the SDK's `roles.reorder` and `channels.reorder` methods; role changes use `roles.edit`, and channel name changes use `channels.edit`. The SDK/API reference documents these operations, but the final display order and default-role overwrite behaviour still need confirmation in the configured live Matator test server.
 
 ### Integration boundary
 
