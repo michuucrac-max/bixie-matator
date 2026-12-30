@@ -35,6 +35,18 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /autorole-list
 /counter-setup channel:#member-counter kind:members
 /counter-remove channel:#member-counter
+/welcome-setup channel:#welcome message:Welcome {user} to {server}!
+/farewell-setup channel:#farewell message:{user_id} has left {server}.
+/verification-setup channel:#rules role:Verified title:Community rules rules:Please read and accept the rules.
+/suggestion-setup channel:#suggestions
+/suggest
+/suggestion-review channel:#suggestions message_id:123456 status:accepted
+/introduction-setup channel:#introductions
+/introduce
+/community-poll question:Which game next? choices:Chess | Trivia | Drawing hours:24
+/community-event name:Game night starts:2030-01-03T18:00:00-05:00 ends:2030-01-03T20:00:00-05:00 place:General voice room
+/community-announce channel:#announcements title:Weekend event message:Join us this Saturday.
+/community-status
 /import
 ```
 
@@ -49,6 +61,18 @@ These are examples of the registered command names and option labels. Select mem
 | `/help` | List the registered commands. | Updated with the central command registry. |
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
+| `/welcome-setup` / `/welcome-disable` | Configure or disable new-member greetings. | Requires Matador Admin or Manage server. Template placeholders: `{user}`, `{user_id}`, `{server}`. |
+| `/farewell-setup` / `/farewell-disable` | Configure or disable departure messages. | Requires Matador Admin or Manage server. The leave event supplies a user ID, not a full member profile. |
+| `/verification-setup` / `/verification-disable` | Publish or disable a rules card with a verification button. | Requires Matador Admin or Manage server. The assigned role must not have Admin, Manage server or Manage roles. |
+| `/suggestion-setup` / `/suggestion-disable` | Configure or disable the suggestions channel. | Requires Matador Admin or Manage server. |
+| `/suggest` | Submit a suggestion through a private form. | Publishes a suggestion card with one vote per member; members can change or remove their vote. |
+| `/suggestion-review` | Accept, decline or reopen a suggestion. | Requires Matador Admin or Manage server and the suggestion's channel/message ID. |
+| `/introduction-setup` / `/introduction-disable` | Configure or disable member introductions. | Requires Matador Admin or Manage server. |
+| `/introduce` | Publish a member introduction through a private form. | Requires an introduction channel to be configured. |
+| `/community-poll` | Publish a native Matator poll. | Run it in a server channel; 2–10 unique choices, duration 1–168 hours. |
+| `/community-event` | Create a planned Matator server event. | Requires Matador Admin or Manage server. Start/end times must include a UTC offset and be in the future. |
+| `/community-announce` | Publish an announcement card. | Requires Matador Admin or Manage server; destination must be a channel in the current server. |
+| `/community-status` | Show configured community features. | Private server-scoped status. |
 | `/role-create` | Create a role. | Defaults to zero permissions; optional permissions must pass the safe allow-list. |
 | `/role-rename` | Rename a selected role. | Requires Matador Admin or Manage roles. |
 | `/role-delete` | Delete a selected role. | Requires Matador Admin or Manage roles and `confirm=true`. |
@@ -79,6 +103,85 @@ The title is required and may contain 1–256 characters. The description is opt
 Each form is private and contains only one short input (the field editor separates its name and value too). The preview is private and bound to the person and channel that started the draft. Drafts expire after 15 minutes and are discarded when the process restarts. Nothing is published until **Publish card** is selected.
 
 The publisher uses Matador's documented `cards` payload with `title`, `text`, `color` and `fields`. It does not use Discord embed builders or Discord message payloads.
+
+## Community system
+
+Community settings and records are stored separately from Discord under `$MATATOR_HOME/.state/community.json`, grouped by Matator server ID.
+
+### Welcome and farewell messages
+
+Configure a channel and message:
+
+```text
+/welcome-setup channel:#welcome message:Welcome {user} to {server}!
+/farewell-setup channel:#farewell message:{user_id} has left {server}.
+```
+
+The welcome event can fill in `{user}`, `{user_id}` and `{server}`. The member-leave event only supplies the user ID to the bot, so farewell messages use `{user_id}` as the reliable identity placeholder. Disable either feature with `/welcome-disable` or `/farewell-disable`.
+
+### Rules and verification
+
+Publish a rules card:
+
+```text
+/verification-setup channel:#rules role:Verified title:Community rules rules:Please read and accept the rules.
+```
+
+The card includes an **I agree · Verify** button. When a member selects it, Bixie assigns the configured safe role. Use `/verification-disable` to stop the old panel from assigning roles.
+
+**Access-control warning:** the button itself only assigns a role. It does not create private channels or change channel permissions. To use it as a gate, configure the relevant Matator channel permissions so only verified members can see the member areas. Review those permissions in Matator before opening the server.
+
+### Suggestions and moderation decisions
+
+Configure a destination and let members submit privately:
+
+```text
+/suggestion-setup channel:#suggestions
+/suggest
+/suggestion-review channel:#suggestions message_id:123456 status:accepted
+```
+
+The suggestion is posted as a card with upvote/downvote buttons. Each member has one vote per suggestion and can change or remove it. A moderator can set the status to `accepted`, `declined` or `open`; closed suggestions have their voting buttons removed. The message ID is returned by Matator and is the `message_id` option for review. Use `/suggestion-disable` to stop new submissions without deleting the existing cards.
+
+### Member introductions
+
+```text
+/introduction-setup channel:#introductions
+/introduce
+```
+
+The member receives a private text form. Bixie publishes the response as a card in the configured channel. Use `/introduction-disable` to stop new introductions.
+
+### Polls, events and announcements
+
+Create a native Matator poll:
+
+```text
+/community-poll question:Which game next? choices:Chess | Trivia | Drawing hours:24
+```
+
+Choices are separated by `|`; enter 2–10 unique choices. Poll duration is 1–168 hours (24 by default).
+
+Create a planned server event:
+
+```text
+/community-event name:Game night starts:2030-01-03T18:00:00-05:00 ends:2030-01-03T20:00:00-05:00 place:General voice room
+```
+
+Start and end times must be ISO 8601 values with an explicit UTC offset, such as `-05:00` or `+00:00`. The start must be in the future and the end must be later.
+
+Publish an announcement card:
+
+```text
+/community-announce channel:#announcements title:Weekend event message:Join us this Saturday.
+/community-status
+```
+
+The first command sends an announcement to the selected channel; the second privately reports which community features are configured in the current server.
+
+All community configuration commands require Matador Admin or Manage server. Member actions such as `/suggest` and `/introduce` are available to regular members when the corresponding feature is configured. Verification roles are filtered to exclude Admin, Manage server and Manage roles.
+
+Community features depend on the Matador Gateway and the permissions granted to the bot. Welcome/farewell events, suggestion buttons, and the event-creation endpoint must still be confirmed in the live Matador server after deployment.
 
 ## Reaction roles, autoroles and counters
 
