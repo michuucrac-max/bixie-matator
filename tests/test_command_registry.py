@@ -54,6 +54,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "counter-setup"),
             ("command", "counter-remove"),
             ("command", "import"),
+            ("command", "bridge"),
             ("menu", "bixie_community_section"),
             ("button", "bixie_community_navigation"),
             ("menu", "bixie_community_channel"),
