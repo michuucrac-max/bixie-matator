@@ -14,11 +14,11 @@ Bixie Matator connects to the Matador platform through the community-maintained,
 | --- | --- |
 | Python package | [PyPI: matador-chat](https://pypi.org/project/matador-chat/) |
 | Python library documentation | [matador.bjarnos.dev](https://matador.bjarnos.dev/) |
-| Python library source | [Bjarnos/matador-chat](https://github.com/Bjarnos/matador-chat/) |
+| Python library source | [Bjarnos/matador-chat](/matador?doc=sdk) |
 | REST API documentation | [API reference](https://matador.bjarnos.dev/api/) |
 | REST API specification | [OpenAPI JSON](https://matador.bjarnos.dev/api/openapi.json) |
 | Matador-hosted Python integration page | [matador.chat/i/python](http://matador.chat/i/python) |
-| Expanded Bixie reference | [SDK, API and compatibility guide](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md) |
+| Expanded Bixie reference | [SDK, API and compatibility guide](/matador?doc=reference) |
 
 These are external references, not Bixie-owned services. They may change independently. A platform-hosted integration page does not prove that Bixie or the SDK is officially endorsed.
 
@@ -56,7 +56,7 @@ The bot also rotates its Matator custom profile status by default. Set `MATATOR_
 
 ### Bixie Bridge toolkit
 
-The standalone [Bixie Bridge project](https://github.com/michuucrac-max/bixie-bridge) is a bot-portability and API-compatibility toolkit. It is separate from the `/bridge` message-relay command described below. Use [docs/BIXIE_BRIDGE.md](docs/BIXIE_BRIDGE.md) for installation and migration examples, or open the toolkit's [integration guide](https://github.com/michuucrac-max/bixie-bridge/blob/main/docs/INTEGRATION.md) and [compatibility matrix](https://github.com/michuucrac-max/bixie-bridge/blob/main/docs/COMPATIBILITY.md).
+The standalone [Bixie Bridge project](/matador?doc=bridge) is a bot-portability and API-compatibility toolkit. It is separate from the `/bridge` message-relay command described below. Use [docs/BIXIE_BRIDGE.md](docs/BIXIE_BRIDGE.md) for installation and migration examples, or open the toolkit's [integration guide](/matador?doc=bridge#requirements-and-installation) and [compatibility matrix](/matador?doc=bridge#current-capabilities-and-limits).
 
 ### Bixie Relay
 
@@ -80,7 +80,7 @@ Role commands require the Matator Admin or Manage roles permission in the intera
 
 The obsolete quick-report component is not included. The visible command and response language is British English.
 
-The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md). Practical examples and Spanish command meanings are in [docs/EXAMPLES.md](docs/EXAMPLES.md). The external SDK/API overview and compatibility warning are available in the [Bixie Matator external reference](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md).
+The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md). Practical examples and Spanish command meanings are in [docs/EXAMPLES.md](docs/EXAMPLES.md). The external SDK/API overview and compatibility warning are available in the [Bixie Matator external reference](/matador?doc=reference).
 
 ## Requirements
 
