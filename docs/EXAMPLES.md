@@ -203,7 +203,7 @@ Each panel supports an expiry of 60–1,800 seconds and 1–10 attempts. Wrong a
 
 The reward role must not have Admin, Manage server or Manage roles permissions. Bixie also checks that the panel is still active and that the role is still safe when the challenge finishes.
 
-**Important access-control note:** passing the CAPTCHA assigns the verified role; it does not set channel visibility. Configure Matador's channel permissions separately so only verified members can see the intended member channels. Check those rules before inviting members. For code and maths challenges, members must be able to receive DMs from the bot, and the bot's **Message content** Gateway intent must be enabled to read replies. The word-sequence challenge uses private buttons instead.
+**Important access-control note:** passing the CAPTCHA assigns the verified role; it does not set channel visibility. Configure Matador's channel permissions separately so only verified members can see the intended member channels. Check those rules before inviting members. For code and maths challenges, members must be able to receive DMs from the bot and Matator must deliver the corresponding private-message `MESSAGE_CREATE` events. The word-sequence challenge uses private buttons instead.
 
 The current Matator version does not copy Bixie's website-only wait, Cloudflare Turnstile or website challenge modes. It uses methods that can run natively through Matator's bot SDK.
 
