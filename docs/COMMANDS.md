@@ -58,8 +58,8 @@ These are examples of the registered command names and option labels. Select mem
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
 | `/autorole-remove` | Remove a role from the automatic join-role list. | Existing members keep the role; only future assignments stop. |
 | `/autorole-list` | List automatic join roles. | Private response. |
-| `/counter-setup` | Turn an existing channel into a live count label. | Supports `members`, `channels` and `roles`; renames the selected channel. Member totals require the Matador **Server members** bot setting. |
-| `/counter-remove` | Stop a channel counter and restore its previous name. | Only removes the counter configuration for the selected channel. |
+| `/counter-setup` | Turn an existing channel into a live count label. | Requires Matador Admin or Manage server. Supports `members`, `channels` and `roles`; member totals require the Matador **Server members** bot setting. |
+| `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matador Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 
 The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
@@ -110,7 +110,7 @@ The counter uses the Matator Gateway cache and only renames the selected channel
 
 **Member-counter requirement:** enable **Server members** in the Matador developer portal for this bot, then restart Bixie Matator. Without it, the SDK exposes only the bot in the member list, so a complete member count cannot be calculated. The member counter refuses to start rather than display a misleading number. Channel and role counters do not depend on this setting.
 
-All role setup commands require Matador Admin or Manage roles from the invoking member. The bot itself must also be allowed to assign roles or rename the selected channel. Matador's API and role hierarchy remain authoritative.
+Reaction-role and autorole commands require Matador Admin or Manage roles from the invoking member. Counter commands require Matador Admin or Manage server because they rename channels. The bot itself must also be allowed to assign the selected roles or rename the selected channel. Matador's API and role hierarchy remain authoritative.
 
 ## Role-management permissions
 
