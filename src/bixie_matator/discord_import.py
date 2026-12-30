@@ -889,50 +889,53 @@ async def import_discord_structure(
     existing_channel_ids = {
         str(channel.get("id")) for channel in destination_channels if channel.get("id")
     }
-    if channel_manifest:
-        channel_map: dict[str, str] = {}
-        for source_channel_id, target_channel_id in channel_manifest.items():
-            target_channel_id = str(target_channel_id)
-            if target_channel_id in existing_channel_ids:
-                channel_map[str(source_channel_id)] = target_channel_id
-    else:
-        channel_map = {}
-        categories = [
-            channel for channel in source_channels
-            if matator_channel_kind(channel.get("type")) == "category"
-        ]
-        regular_channels = [
-            channel for channel in source_channels
-            if matator_channel_kind(channel.get("type")) != "category"
-        ]
-        categories.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
-        regular_channels.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
+    channel_map: dict[str, str] = {}
+    for source_channel_id, target_channel_id in channel_manifest.items():
+        target_channel_id = str(target_channel_id)
+        if target_channel_id in existing_channel_ids:
+            channel_map[str(source_channel_id)] = target_channel_id
+    reused_channel_ids = set(channel_map)
 
-        for source_channel in [*categories, *regular_channels]:
-            source_channel_id = str(source_channel.get("id") or "")
-            try:
-                target_id = await _create_channel(
-                    bot, destination_server_id, source_channel
-                )
-            except (ApiError, DiscordImportError):
-                report["failed_resources"] += 1
-                continue
-            channel_map[source_channel_id] = target_id
-            channel_manifest[source_channel_id] = target_id
-            destination_channels.append({
-                "id": target_id,
-                "name": _safe_resource_name(source_channel.get("name"), "imported-channel"),
-                "kind": matator_channel_kind(source_channel.get("type")),
-                "position": 0,
-                "parent_id": None,
-                "overwrites": [],
-            })
-            existing_channel_ids.add(target_id)
-            report["channels_created"] += 1
-            if matator_channel_kind(source_channel.get("type")) == "category":
-                report["categories_created"] += 1
-            manifest["imports"][key] = {"roles": role_manifest, "channels": channel_manifest}
-            _save_manifest(manifest)
+    # Resume partial imports by creating only source channels that have no saved,
+    # live destination ID. Successfully imported channels are never duplicated.
+    categories = [
+        channel for channel in source_channels
+        if matator_channel_kind(channel.get("type")) == "category"
+    ]
+    regular_channels = [
+        channel for channel in source_channels
+        if matator_channel_kind(channel.get("type")) != "category"
+    ]
+    categories.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
+    regular_channels.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
+
+    for source_channel in [*categories, *regular_channels]:
+        source_channel_id = str(source_channel.get("id") or "")
+        if source_channel_id in channel_map:
+            continue
+        try:
+            target_id = await _create_channel(
+                bot, destination_server_id, source_channel
+            )
+        except (ApiError, DiscordImportError):
+            report["failed_resources"] += 1
+            continue
+        channel_map[source_channel_id] = target_id
+        channel_manifest[source_channel_id] = target_id
+        destination_channels.append({
+            "id": target_id,
+            "name": _safe_resource_name(source_channel.get("name"), "imported-channel"),
+            "kind": matator_channel_kind(source_channel.get("type")),
+            "position": 0,
+            "parent_id": None,
+            "overwrites": [],
+        })
+        existing_channel_ids.add(target_id)
+        report["channels_created"] += 1
+        if matator_channel_kind(source_channel.get("type")) == "category":
+            report["categories_created"] += 1
+        manifest["imports"][key] = {"roles": role_manifest, "channels": channel_manifest}
+        _save_manifest(manifest)
 
     for channel in source_channels:
         source_id = str(channel.get("id") or "")
@@ -940,20 +943,17 @@ async def import_discord_structure(
         if not target_id:
             report["failed_resources"] += 1
             continue
-        if channel_manifest and target_id in existing_channel_ids:
-            # A channel first created in this same run is already named correctly.
-            # Existing mappings are edited on later runs.
-            if source_id in channel_manifest and report["channels_created"] == 0:
-                try:
-                    await bot.channels.edit(
-                        target_id,
-                        name=_safe_resource_name(channel.get("name"), "imported-channel"),
-                    )
-                    report["channels_updated"] += 1
-                    if matator_channel_kind(channel.get("type")) == "category":
-                        report["categories_updated"] += 1
-                except Exception:
-                    report["failed_resources"] += 1
+        if source_id in reused_channel_ids:
+            try:
+                await bot.channels.edit(
+                    target_id,
+                    name=_safe_resource_name(channel.get("name"), "imported-channel"),
+                )
+                report["channels_updated"] += 1
+                if matator_channel_kind(channel.get("type")) == "category":
+                    report["categories_updated"] += 1
+            except Exception:
+                report["failed_resources"] += 1
 
     for channel in source_channels:
         source_id = str(channel.get("id") or "")
