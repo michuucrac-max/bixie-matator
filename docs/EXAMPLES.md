@@ -18,13 +18,13 @@ Matator commands are Matador application commands and start with `/`. They are n
 | `/about` | Información sobre esta instancia | Explains that Bixie Matator is separate from the Discord bot. |
 | `/help` | Ayuda / lista de comandos | Shows the registered Matator commands. |
 | `/status` | Estado del proceso | Shows whether this Matator process is online and its uptime. |
-| `/embed` | Crear una tarjeta | Opens a form to publish a Matador card in the channel where the command was used. |
+| `/embed` | Crear una tarjeta | Opens a compact step-by-step editor with a private preview and buttons to edit or publish. |
 | `/role-create` | Crear un rol | Creates a role. It receives no permissions by default. |
 | `/role-rename` | Cambiar el nombre de un rol | Renames a selected role. |
 | `/role-delete` | Eliminar un rol | Deletes a selected role only when `confirm` is set to `true`. |
 | `/role-assign` | Asignar un rol | Adds a selected role to a selected member. |
 | `/role-remove` | Quitar un rol | Removes a selected role from a selected member. |
-| `/import` | Importar la estructura de Discord | Imports supported roles, channels, categories and permission rules from a verified Discord server. |
+| `/import` | Importar la estructura de Discord | Imports supported roles, channels and categories from a verified Discord server; channel permission overwrites are not copied. |
 
 These names come from the current command registry. A feature that appears in a roadmap, another bot or the upstream SDK is not automatically a Bixie Matator command.
 
@@ -66,11 +66,11 @@ The response includes process uptime. It does not reveal the host name, file pat
 
 ## 4. Create an embed card
 
-Run `/embed` in the Matador server channel where the card should appear. Matador opens a form; this command does not accept the card text as slash-command options.
+Run `/embed` in the channel where the card should appear. The editor deliberately avoids one tall form: it opens a short private form for the title, then a separate short text box for the description. The private preview then offers buttons to edit the title or description, choose a colour, add or edit a field, publish, or cancel.
 
-Example form values:
+Suggested values:
 
-| Form field | Example value |
+| Step | Example |
 | --- | --- |
 | Title | `Community information` |
 | Description | `Welcome! Read the rules before posting and ask a moderator if you need help.` |
@@ -78,17 +78,11 @@ Example form values:
 | Field name | `Need help?` |
 | Field value | `Use /help to see the available Bixie Matator commands.` |
 
-Validation rules:
+The title is required (1–256 characters). The description is optional (up to 4,000 characters). The default colour is `#8b5cf6`; a custom colour must be six-digit hexadecimal. A field name and value must be entered together; their limits are 256 and 1,000 characters respectively. Add a description or a complete field before publishing.
 
-- Title is required and may contain 1–256 characters.
-- Description is optional and may contain up to 4,000 characters.
-- Colour is optional and must be a six-digit hexadecimal colour, with or without `#`. The default is `#8b5cf6`.
-- Field name and field value are optional, but they must be supplied together. The name limit is 256 characters and the value limit is 1,000 characters.
-- You must provide a description or a complete field; a title-only card is rejected.
+The draft belongs to the person and channel that started it, expires after 15 minutes, and is discarded if the process restarts. Nothing is posted until **Publish card** is selected.
 
-The card is sent to the same channel where `/embed` was opened. If the form cannot identify that channel, it asks you to run `/embed` inside a server channel.
-
-**Tiny warning:** the form is not a Discord embed builder. Matador receives its own native `cards` payload. A Discord embed JSON copied from another project is not guaranteed to work here.
+**Tiny warning:** this is not a Discord embed builder. Matador receives its own native `cards` payload. A Discord embed JSON copied from another project is not guaranteed to work here.
 
 ## 5. Manage roles
 
@@ -158,7 +152,7 @@ Run `/import` **inside the Matador server that should receive the new structure*
 1. Run `/import` in the destination Matador server.
 2. Enter a Discord invite URL and the matching Discord server ID in the form.
 3. Bixie's separate Discord process checks that the invite resolves to that exact server, that Bixie is already a member of the source server, and that Bixie has Discord Administrator there.
-4. Review the private preview. It lists categories, channels, roles, role colours and permission entries.
+4. Review the private preview. It lists categories, channels, roles and role colours, and warns that channel permissions are not copied.
 5. Select **Import structure** only after checking that the destination is correct. Select **Cancel** to stop without creating anything.
 
 The preview is private, expires after ten minutes, is bound to the Matador destination where it was created, and is invalidated if the source structure changes before confirmation. The confirmation token is consumed before the import begins, preventing a double-click from starting the same preview twice.
@@ -168,21 +162,20 @@ The preview is private, expires after ten minutes, is bound to the Matador desti
 - Supported text, voice, category, announcement, stage, forum and media channel types. Discord media channels are converted to Matador forum channels.
 - Non-managed roles, excluding Discord's `@everyone` role.
 - Supported role permission bits translated by permission name into Matador's permission bit positions.
-- Supported role-based channel overwrites and the source `@everyone` channel overwrite.
 - Role colours, when Matador accepts the optional colour field.
 
 ### What it does not import
 
 - Members or their role assignments.
 - Messages, message history or threads.
-- Member-specific channel overwrites. Channels relying on member-specific View channel or Connect access that cannot be safely reproduced are skipped.
+- All channel-specific permission overwrites. New channels use Matador defaults; existing destination channel permissions are left unchanged.
 - Unsupported Discord permission bits, role icons, channel topics, slow mode, member limits or exact numeric positions.
 
 ### Critical import warnings
 
 - **It adds resources; it does not merge or replace them.** Existing Matador roles and channels are not deleted. Running the same import again can create duplicates.
 - Unsupported permission bits are omitted and counted. The importer does not guess permission equivalents.
-- If an access rule cannot be reproduced safely, the affected channel is skipped or removed rather than knowingly made more visible or connectable.
+- Channel permissions are not copied. Review imported channels in Matador before opening the server; a private Discord channel may use Matador's default access after import.
 - Optional role colours and category-parent fields are not guaranteed by the pinned SDK. The importer reports when Matador declines them.
 - The Discord bot token never enters the Python process. The Discord side sends a bounded snapshot through a bridge bound to `127.0.0.1`; never paste a Discord token into the Matator form.
 
