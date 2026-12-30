@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 
 from matador import Bot
 
@@ -10,6 +11,54 @@ from .commands import register_all_commands
 from .config import Settings
 
 log = logging.getLogger("bixie_matator")
+
+
+def _cached_server_diagnostics(bot) -> list[str]:
+    """Describe cached server IDs and resource counts without exposing private data."""
+
+    cache = getattr(bot, "cache", None)
+    servers = getattr(cache, "servers", None) if cache is not None else None
+    if not isinstance(servers, Mapping):
+        return [f"cache unavailable ({type(servers).__name__})"]
+
+    details = []
+    for cache_id, server in servers.items():
+        if not isinstance(server, Mapping):
+            details.append(f"{cache_id} (invalid {type(server).__name__})")
+            continue
+        server_id = str(server.get("id") or cache_id)
+        roles = server.get("roles")
+        channels = server.get("channels")
+        role_count = len(roles) if isinstance(roles, list) else "missing"
+        channel_count = len(channels) if isinstance(channels, list) else "missing"
+        details.append(
+            f"{server_id} (roles={role_count}, channels={channel_count})"
+        )
+    return details or ["none"]
+
+
+def _event_server_summary(event) -> str:
+    """Summarise server objects included in a Gateway event."""
+
+    if not isinstance(event, Mapping):
+        return "event payload unavailable"
+    servers = event.get("servers")
+    if isinstance(servers, list):
+        ids = [
+            str(server.get("id"))
+            for server in servers
+            if isinstance(server, Mapping) and server.get("id") is not None
+        ]
+        return ", ".join(ids[:25]) or "none"
+    server_id = event.get("id")
+    if server_id is not None:
+        roles = event.get("roles")
+        channels = event.get("channels")
+        return (
+            f"{server_id} (roles={len(roles) if isinstance(roles, list) else 'missing'}, "
+            f"channels={len(channels) if isinstance(channels, list) else 'missing'})"
+        )
+    return "no server IDs in event"
 
 
 def create_bot(settings: Settings) -> Bot:
@@ -25,9 +74,9 @@ def create_bot(settings: Settings) -> Bot:
     register_all_commands(bot)
 
     @bot.on("READY")
-    async def on_ready(_event):
+    async def on_ready(event):
         cached_servers = getattr(getattr(bot, "cache", None), "servers", {})
-        cached_servers = cached_servers if isinstance(cached_servers, dict) else {}
+        cached_servers = cached_servers if isinstance(cached_servers, Mapping) else {}
         configured_server = str(settings.test_server_id or "").strip()
         loaded_ids = {
             str(server_id)
@@ -36,31 +85,51 @@ def create_bot(settings: Settings) -> Bot:
         loaded_ids.update(
             str(server.get("id"))
             for server in cached_servers.values()
-            if isinstance(server, dict) and server.get("id") is not None
+            if isinstance(server, Mapping) and server.get("id") is not None
         )
         test_server_loaded = (
             not configured_server or configured_server in loaded_ids
         )
         log.info(
-            "Matator Gateway is ready; %d server(s) in cache; configured test server loaded: %s.",
+            "Matator Gateway is ready; %d server(s) in cache; configured test server ID: %s; loaded: %s; READY payload server IDs: %s; cache details: %s.",
             len(cached_servers),
+            configured_server or "not set",
             test_server_loaded,
+            _event_server_summary(event),
+            "; ".join(_cached_server_diagnostics(bot)),
         )
         if configured_server and not test_server_loaded:
             log.warning(
-                "The configured MATADOR_TEST_SERVER_ID is not present in the READY cache. "
-                "Commands can respond, but /import cannot safely reconcile existing roles and channels."
+                "The configured MATADOR_TEST_SERVER_ID (%s) is not present in the READY cache. "
+                "Commands can respond only where installed, but /import needs the destination server's "
+                "roles and channels in this Gateway cache.",
+                configured_server,
             )
+        if not cached_servers:
+            log.warning(
+                "The READY event left Matator's server cache empty. Check whether the Matator bot "
+                "application is a member of the intended destination server and whether the Gateway "
+                "is delivering server snapshots."
+            )
+
+    @bot.on("SERVER_CREATE")
+    async def on_server_create(event):
+        if not isinstance(event, Mapping):
+            return
+        log.info(
+            "Matator Gateway SERVER_CREATE received: %s; current cache: %s.",
+            _event_server_summary(event),
+            "; ".join(_cached_server_diagnostics(bot)),
+        )
 
     @bot.on("SERVER_UPDATE")
     async def on_server_update(event):
-        if not isinstance(event, dict):
+        if not isinstance(event, Mapping):
             return
-        configured_server = str(settings.test_server_id or "").strip()
-        if configured_server and str(event.get("id") or "") == configured_server:
-            log.info(
-                "Matador supplied SERVER_UPDATE for the configured test server; "
-                "its role and channel cache is now available."
-            )
+        log.info(
+            "Matator Gateway SERVER_UPDATE received: %s; current cache: %s.",
+            _event_server_summary(event),
+            "; ".join(_cached_server_diagnostics(bot)),
+        )
 
     return bot
