@@ -22,12 +22,12 @@ class CommandRegistryTests(unittest.TestCase):
             [
                 "ping", "about", "help", "status", "embed",
                 "role-create", "role-rename", "role-delete",
-                "role-assign", "role-remove",
+                "role-assign", "role-remove", "import",
             ],
         )
         self.assertEqual(len(names), len(set(names)))
 
-    def test_every_command_has_one_handler(self):
+    def test_every_command_and_component_has_one_handler(self):
         expected = {
             ("command", "ping"),
             ("command", "about"),
@@ -39,7 +39,11 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "role-delete"),
             ("command", "role-assign"),
             ("command", "role-remove"),
+            ("command", "import"),
             ("form", "bixie_embed_create"),
+            ("form", "bixie_discord_import_form"),
+            ("button", "bixie_import_confirm"),
+            ("button", "bixie_import_cancel"),
         }
         self.assertEqual(set(self.bot._handlers), expected)
         self.assertEqual(len(self.bot._handlers), len(expected))
