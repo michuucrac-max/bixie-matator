@@ -78,6 +78,7 @@ class DiscordImportTranslationTests(unittest.TestCase):
                 "bixie_has_administrator": True,
             },
             "guild": {"id": source_guild_id, "name": "Source community"},
+            "everyone_permissions": "0",
             "roles": [
                 {
                     "id": source_guild_id,
@@ -183,12 +184,108 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(bot.channels.overwrites[0][2]["allow"], "0")
         self.assertEqual(bot.channels.overwrites[0][2]["deny"], str(1 << 10))
 
+    def test_voice_channel_translates_default_connect_and_view_permissions(self):
+        source_guild_id = "12345678901234567"
+        bot = FakeBot()
+        source_mask = (1 << 10) | (1 << 20)
+        snapshot = {
+            "verified": {"bixie_has_administrator": True},
+            "guild": {"id": source_guild_id},
+            "everyone_permissions": str(source_mask),
+            "roles": [{"id": source_guild_id, "permissions": str(source_mask), "colour": 0}],
+            "channels": [{
+                "id": "voice-lounge",
+                "name": "Lounge",
+                "type": 2,
+                "parent_id": None,
+                "overwrites": [],
+            }],
+        }
+
+        import asyncio
+        report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        expected = str((1 << 10) | (1 << 20))
+        self.assertEqual(report["channels_created"], 1)
+        self.assertEqual(bot.channels.overwrites[0][2]["allow"], expected)
+        self.assertEqual(bot.channels.overwrites[0][2]["deny"], "0")
+
+    def test_member_specific_visibility_rule_rejects_channel_instead_of_broadening_access(self):
+        source_guild_id = "12345678901234567"
+        bot = FakeBot()
+        snapshot = {
+            "verified": {"bixie_has_administrator": True},
+            "guild": {"id": source_guild_id},
+            "everyone_permissions": str(1 << 10),
+            "roles": [{"id": source_guild_id, "permissions": str(1 << 10), "colour": 0}],
+            "channels": [{
+                "id": "member-private-room",
+                "name": "private",
+                "type": 0,
+                "parent_id": None,
+                "overwrites": [
+                    {"id": "member-1", "type": 1, "allow": "0", "deny": str(1 << 10)}
+                ],
+            }],
+        }
+
+        import asyncio
+        report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        self.assertEqual(report["channels_created"], 0)
+        self.assertEqual(report["channels_rejected_for_access_rules"], 1)
+        self.assertEqual(report["member_overwrites_skipped"], 1)
+        self.assertEqual(bot.channels.deleted, ["mat-channel-1"])
+
+    def test_visibility_overwrite_for_role_that_was_not_imported_rejects_channel(self):
+        source_guild_id = "12345678901234567"
+        bot = FakeBot()
+        snapshot = {
+            "verified": {"bixie_has_administrator": True},
+            "guild": {"id": source_guild_id},
+            "everyone_permissions": str(1 << 10),
+            "roles": [{"id": source_guild_id, "permissions": str(1 << 10), "colour": 0}],
+            "channels": [{
+                "id": "external-role-private-room",
+                "name": "restricted",
+                "type": 0,
+                "parent_id": None,
+                "overwrites": [
+                    {"id": "missing-role", "type": 0, "allow": "0", "deny": str(1 << 10)}
+                ],
+            }],
+        }
+
+        import asyncio
+        report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        self.assertEqual(report["channels_created"], 0)
+        self.assertEqual(report["channels_rejected_for_access_rules"], 1)
+        self.assertEqual(bot.channels.deleted, ["mat-channel-1"])
+
+    def test_invalid_default_permission_baseline_stops_before_creating_resources(self):
+        source_guild_id = "12345678901234567"
+        bot = FakeBot()
+        snapshot = {
+            "verified": {"bixie_has_administrator": True},
+            "guild": {"id": source_guild_id},
+            "roles": [{"id": source_guild_id, "permissions": "0", "colour": 0}],
+            "channels": [],
+        }
+
+        import asyncio
+        from bixie_matator.discord_import import DiscordImportError
+        with self.assertRaises(DiscordImportError):
+            asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+        self.assertEqual(bot.roles.created, [])
+
     def test_private_channel_is_deleted_when_default_privacy_rule_cannot_be_applied(self):
         bot = FakeBot(fail_default_overwrite=True)
         source_guild_id = "12345678901234567"
         snapshot = {
             "verified": {"bixie_has_administrator": True},
             "guild": {"id": source_guild_id},
+            "everyone_permissions": "0",
             "roles": [{"id": source_guild_id, "permissions": "0", "colour": 0}],
             "channels": [{
                 "id": "private-room",
