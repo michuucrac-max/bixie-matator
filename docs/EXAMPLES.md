@@ -191,6 +191,8 @@ Publish a rules card with a verification button:
 /verification-setup channel:#rules role:Verified title:Community rules
 ```
 
+Bixie then opens a separate private long-text form for the rules (1–3,500 characters). The command stays short, while the rules text is collected on its own screen.
+
 Members who select **I agree · Verify** receive the configured role. To disable the active panel:
 
 ```text
