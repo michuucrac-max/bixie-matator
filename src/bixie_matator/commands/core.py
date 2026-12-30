@@ -47,6 +47,7 @@ def register_core_commands(bot: Bot) -> None:
             "/counter-setup — Show a live member, channel or role count in a channel name.\n"
             "/counter-remove — Stop a live counter and restore the channel name.\n"
             "/import — Import Discord channels, categories and roles.\n"
+            "/bridge — Connect a Matator channel with a Discord channel.\n"
             "/help — Show this command list.",
             private=True,
         )

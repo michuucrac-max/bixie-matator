@@ -1,0 +1,51 @@
+import unittest
+
+from matador import Bot
+
+from bixie_matator.commands.bridge import (
+    _clean_id,
+    _safe_message_text,
+    _validate_discord_invite,
+    register_bridge_commands,
+)
+
+
+class BridgeCommandTests(unittest.TestCase):
+    def setUp(self):
+        self.bot = Bot(
+            "test-token",
+            app="test-application",
+            test_server="test-server",
+        )
+        register_bridge_commands(self.bot)
+
+    def test_registers_one_command_with_three_actions(self):
+        self.assertEqual([item["name"] for item in self.bot._definitions], ["bridge"])
+        self.assertIn(("command", "bridge"), self.bot._handlers)
+        options = self.bot._definitions[0]["options"]
+        self.assertEqual(options[0]["name"], "action")
+        self.assertEqual(
+            [item["value"] for item in options[0]["choices"]],
+            ["setup", "status", "disconnect"],
+        )
+
+    def test_validates_discord_invite_hosts_and_server_ids(self):
+        self.assertEqual(
+            _validate_discord_invite("https://discord.gg/example-code"),
+            "https://discord.gg/example-code",
+        )
+        self.assertEqual(_clean_id("123456789012345678", "Discord server ID"), "123456789012345678")
+        with self.assertRaises(ValueError):
+            _validate_discord_invite("https://example.com/invite")
+        with self.assertRaises(ValueError):
+            _clean_id("bad id", "Discord server ID")
+
+    def test_neutralises_mention_tokens_and_limits_message_length(self):
+        text = _safe_message_text("@everyone hello <@123456789>")
+        self.assertNotIn("@everyone", text)
+        self.assertNotIn("<@123456789>", text)
+        self.assertLessEqual(len(_safe_message_text("x" * 2000)), 1800)
+
+
+if __name__ == "__main__":
+    unittest.main()
