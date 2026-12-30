@@ -228,9 +228,9 @@ def register_import_commands(bot: Bot) -> None:
             f"• {counts['colours']} role colours to translate\n"
             f"• {counts['overwrites']} channel permission entries to review\n\n"
             "Bixie has verified that it is a member of the Discord server and has Administrator there. "
-            "No members, messages or threads will be copied. Channels that rely on member-specific visibility or connection rules that cannot be reproduced safely will be skipped. "
-            "This adds new resources; it does not merge existing roles or channels, so importing the same server again can create duplicates. "
-            "Review the destination before confirming; existing Matator resources will not be deleted."
+            "No members, messages or threads will be copied. Member-specific channel permission exceptions cannot be recreated; affected channels will be kept with conservative default access and should be reviewed after import. "
+            "The importer remembers the Matator IDs it creates. Re-running /import updates and reorders those resources instead of creating a second set. "
+            "Review the destination before confirming; unrelated Matator resources will be retained."
         )
         await interaction.edit(
             preview,
@@ -300,8 +300,14 @@ def register_import_commands(bot: Bot) -> None:
         summary = (
             "**Discord import finished**\n"
             f"Roles created: {report['roles_created']}\n"
+            f"Existing roles updated: {report['roles_updated']}\n"
+            f"Source roles not matched (not recreated): {report['roles_missing']}\n"
+            f"Role order corrected: {'Yes' if report['roles_reordered'] else 'No'}\n"
             f"Channels created: {report['channels_created']} "
             f"(including {report['categories_created']} categories)\n"
+            f"Existing channels updated: {report['channels_updated']} "
+            f"(including {report['categories_updated']} categories)\n"
+            f"Channel hierarchy and order corrected: {'Yes' if report['channels_reordered'] else 'No'}\n"
             f"Channel permission entries applied: {report['channel_overwrites_applied']}\n"
             f"Role colour values sent to Matador: {report['role_colours_sent']}\n"
             f"Role colours skipped by Matador: {report['role_colours_skipped']}\n"
@@ -310,8 +316,9 @@ def register_import_commands(bot: Bot) -> None:
             f"Member-specific overwrites skipped: {report['member_overwrites_skipped']}\n"
             f"Channels rejected to preserve access rules: {report['channels_rejected_for_access_rules']}\n"
             f"Other permission entries skipped: {report['channel_overwrites_skipped']}\n"
-            f"Channels created without their source category: {report['channels_without_parent']}\n"
+            f"Channels without their source category: {report['channels_without_parent']}\n"
             f"Resources skipped or failed: {report['failed_resources']}\n\n"
+            "Member-specific channel exceptions were not copied. Affected channels were retained with default access denied for the affected permission bits; review their role permissions before opening them up. "
             "No Discord members, messages or threads were imported."
         )
         await interaction.edit(summary)
