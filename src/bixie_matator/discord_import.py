@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from collections.abc import Mapping
@@ -10,6 +11,9 @@ from typing import Any
 
 import aiohttp
 from matador import ApiError
+
+
+log = logging.getLogger("bixie_matator.discord_import")
 
 
 # Discord permission bit index -> the documented Matator permission bit index.
@@ -218,18 +222,39 @@ def _cached_server(bot: Any, destination_server_id: str) -> Mapping[str, Any]:
             )
 
     if not isinstance(server, Mapping):
+        cached_ids = (
+            [str(server_id) for server_id in servers.keys()]
+            if isinstance(servers, Mapping)
+            else []
+        )
+        log.error(
+            "Import cache lookup failed: requested destination server ID=%r; "
+            "cache type=%s; cached server count=%d; cached server IDs=%s.",
+            wanted_id,
+            type(servers).__name__,
+            len(cached_ids),
+            ", ".join(cached_ids[:25]) or "none",
+        )
         raise DiscordImportError(
-            "Matador has not supplied this destination server in its Gateway cache. "
-            "No resources were changed. Check that Bixie Matator is connected to this same server "
-            "and that its READY event includes the server."
+            "Matador has not supplied destination server "
+            f"{wanted_id} in its Gateway cache. No resources were changed. "
+            "Check the Matator Gateway READY/SERVER_CREATE/SERVER_UPDATE diagnostics in the Altare console "
+            "and compare the destination ID with the cached server IDs."
         )
 
     roles = server.get("roles")
     channels = server.get("channels")
     if not isinstance(roles, list) or not isinstance(channels, list):
+        log.error(
+            "Import cache entry is incomplete for destination server ID=%r: "
+            "roles type=%s; channels type=%s.",
+            wanted_id,
+            type(roles).__name__,
+            type(channels).__name__,
+        )
         raise DiscordImportError(
             "Matador's cached destination server is missing its role or channel list. "
-            "No resources were changed; reconnect Matator so it can receive a fresh SERVER_UPDATE."
+            "No resources were changed; check the SERVER_UPDATE diagnostics in the Altare console."
         )
     return server
 
