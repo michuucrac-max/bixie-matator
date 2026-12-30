@@ -1,0 +1,42 @@
+import unittest
+
+from matador import Bot
+
+from bixie_matator.commands import register_all_commands
+
+
+class CommandRegistryTests(unittest.TestCase):
+    def setUp(self):
+        self.bot = Bot(
+            "test-token",
+            app="test-application",
+            test_server="test-server",
+        )
+        register_all_commands(self.bot)
+
+    def test_all_command_modules_register_a_unique_catalogue(self):
+        names = [definition["name"] for definition in self.bot._definitions]
+
+        self.assertEqual(names, ["ping", "about", "help", "status"])
+        self.assertEqual(len(names), len(set(names)))
+
+    def test_every_command_has_one_handler(self):
+        expected = {
+            ("command", "ping"),
+            ("command", "about"),
+            ("command", "help"),
+            ("command", "status"),
+        }
+        self.assertEqual(set(self.bot._handlers), expected)
+        self.assertEqual(len(self.bot._handlers), len(expected))
+
+    def test_status_is_a_matator_native_command(self):
+        status = next(
+            definition for definition in self.bot._definitions
+            if definition["name"] == "status"
+        )
+        self.assertIn("Matador", status["about"])
+
+
+if __name__ == "__main__":
+    unittest.main()
