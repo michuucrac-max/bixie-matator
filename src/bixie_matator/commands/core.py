@@ -36,6 +36,7 @@ def register_core_commands(bot: Bot) -> None:
             "/role-delete — Delete a role after confirmation.\n"
             "/role-assign — Assign a role to a member.\n"
             "/role-remove — Remove a role from a member.\n"
+            "/import — Import Discord channels, roles and translated permissions.\n"
             "/help — Show this command list.",
             private=True,
         )
