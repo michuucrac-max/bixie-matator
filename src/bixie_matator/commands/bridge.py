@@ -109,7 +109,7 @@ def _resolve_interaction_channel_id(interaction: Any, server_id: str) -> str:
 
     interaction_server_id = extract_server_id(data) if isinstance(data, Mapping) else None
     if interaction_server_id and str(interaction_server_id) != str(server_id):
-        raise ValueError("The current Matator channel does not belong to the active server context.")
+        raise ValueError("The current Matator channel belongs to a different server context.")
 
     if not channel_id:
         raise ValueError("Run /bridge setup inside the Matator text channel you want to connect.")
