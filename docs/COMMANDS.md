@@ -130,7 +130,7 @@ Discord's `@everyone` baseline can make a channel visible even when the channel 
 
 The adapter uses the destination Matator server ID as the default-role target for `channels.set_overwrite`. If Matator rejects the default-role access overwrite, the new channel is deleted rather than left with unknown visibility; if deletion also fails, the command reports the channel ID for manual review. Other server-wide `@everyone` base permission bits are not rewritten as a global Matator default-role permission set.
 
-Member-specific overwrites cannot be recreated because members are not imported. Those entries are skipped, but the affected channel is retained; the affected View channel or Connect bits are denied to the default role, while successfully mapped role permissions remain. This is a conservative approximation rather than an exact recreation: individual member exceptions can still differ from Discord, and a channel may be more restrictive than its source. Review every channel with skipped member-specific entries before making it broadly visible or allowing members to connect.
+Member-specific overwrites cannot be recreated because members are not imported. Those entries are skipped, but the affected channel is retained. For every affected View channel or Connect bit, the importer denies the default role and neutralises matching role-level channel allows on that channel so a role overwrite cannot undo the conservative default. This may make the channel more restrictive than its Discord source; individual member exceptions are not reproduced. Review every channel with skipped member-specific entries and adjust its access manually after import.
 
 ### What is not copied
 
