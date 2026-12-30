@@ -44,7 +44,7 @@ def register_core_commands(bot: Bot) -> None:
             "/autorole-add — Assign a role automatically to new members.\n"
             "/autorole-remove — Remove an automatic join role.\n"
             "/autorole-list — List automatic join roles.\n"
-            "/counter-setup — Show a live member, channel or role count in a channel name.\n"
+            "/counter-setup — Create a live counter in a new or existing text channel.\n"
             "/counter-remove — Stop a live counter and restore the channel name.\n"
             "/import — Import Discord channels, categories and roles.\n"
             "/bridge — Connect a Matator channel with a Discord channel.\n"
