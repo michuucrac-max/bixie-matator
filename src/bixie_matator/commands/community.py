@@ -463,6 +463,23 @@ def _captcha_buttons(nonce: str, choices: list[str]) -> list[dict[str, Any]]:
     ]
 
 
+def _schedule_button_word_hide(interaction: Any, nonce: str) -> None:
+    async def hide_word() -> None:
+        await asyncio.sleep(_BUTTON_WORD_DISPLAY_SECONDS)
+        current = _ACTIVE_CAPTCHAS.get(nonce)
+        if not current or current.get("method") != "buttons":
+            return
+        try:
+            await interaction.edit(
+                "The word is hidden. Select its letters in the original order.",
+                buttons=_captcha_buttons(nonce, current.get("choices", [])),
+            )
+        except Exception:
+            log.debug("Could not hide a private CAPTCHA word after its display period.")
+
+    asyncio.create_task(hide_word())
+
+
 def _make_button_challenge() -> dict[str, Any]:
     word = secrets.choice(_VERIFICATION_WORDS)
     sequence = list(word)
@@ -499,7 +516,15 @@ def _member_has_role(bot: Any, server_id: str, user_id: str, role_id: str) -> bo
 
 
 async def _assign_verification_role(bot: Any, panel: Mapping[str, Any], server_id: str, user_id: str) -> tuple[bool, str]:
-    role_info = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
+    current = _panel_by_id(_server_config(server_id), str(panel.get("id") or ""))
+    if (
+        not current
+        or not current.get("enabled", True)
+        or str(current.get("message_id") or "") != str(panel.get("message_id") or "")
+        or str(current.get("role_id") or "") != str(panel.get("role_id") or "")
+    ):
+        return False, "This verification panel was disabled or changed before the challenge finished."
+    role_info = _valid_automation_role(bot, server_id, str(current.get("role_id") or ""))
     if not role_info:
         return False, "The verification role is no longer available or is not safe to assign."
     try:
@@ -1039,6 +1064,10 @@ def register_community_commands(bot: Bot) -> None:
             if not panel["method"]:
                 await interaction.reply("The CAPTCHA method is not valid. Start setup again.", private=True)
                 return
+            existing_panels = _verification_panels(_server_config(str(draft["server_id"])))
+            if len(existing_panels) >= _MAX_VERIFICATION_PANELS:
+                await interaction.reply("This server has reached the limit of 20 active CAPTCHA panels. Disable one before creating another.", private=True)
+                return
             await interaction.wait(content="Publishing your rules and CAPTCHA panel…", private=True)
             try:
                 message = await bot.messages.send(
@@ -1221,10 +1250,16 @@ def register_community_commands(bot: Bot) -> None:
             failed_count = sum(1 for status in configured if status == "FAIL")
             warning_count = sum(1 for status in configured if status == "WARN")
             summary = f"Passed: {passed_count} · Failed: {failed_count} · Warnings: {warning_count}"
-            fields = [
-                {"name": f"{status} · {label}"[:256], "value": detail[:1000]}
+            diagnostic_lines = [
+                f"{status} · {label}: {detail}"
                 for label, status, detail in checks
             ]
+            fields = []
+            for start in range(0, len(diagnostic_lines), 8):
+                fields.append({
+                    "name": f"Diagnostics {start + 1}–{min(start + 8, len(diagnostic_lines))}",
+                    "value": "\n".join(diagnostic_lines[start:start + 8])[:1000],
+                })
             await interaction.reply(
                 cards=[{
                     "title": "Bixie · Community Test",
@@ -1324,6 +1359,8 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.reply("You already have a CAPTCHA challenge open. Finish that challenge before starting another.", private=True)
             return
         if active_nonce:
+            if active:
+                _VERIFY_COOLDOWNS[key] = time.monotonic() + 15
             _clear_captcha(active_nonce)
         cooldown = _VERIFY_COOLDOWNS.get(key, 0) - time.monotonic()
         if cooldown > 0:
@@ -1357,14 +1394,7 @@ def register_community_commands(bot: Bot) -> None:
                 buttons=_captcha_buttons(nonce, challenge["choices"]),
                 private=True,
             )
-            if _BUTTON_WORD_DISPLAY_SECONDS:
-                await asyncio.sleep(_BUTTON_WORD_DISPLAY_SECONDS)
-            current = _ACTIVE_CAPTCHAS.get(nonce)
-            if current:
-                try:
-                    await interaction.edit("The word is hidden. Select its letters in the original order.")
-                except Exception:
-                    log.debug("Could not update the private CAPTCHA prompt after hiding the word.")
+            _schedule_button_word_hide(interaction, nonce)
             return
 
         if method not in {"code", "math"}:
@@ -1385,11 +1415,12 @@ def register_community_commands(bot: Bot) -> None:
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
             if not dm_id:
                 raise RuntimeError("Matador did not return a direct-message channel.")
-            await bot.messages.send(dm_id, prompt)
             challenge["dm_channel_id"] = dm_id
             _ACTIVE_CAPTCHAS[nonce] = challenge
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
+            await bot.messages.send(dm_id, prompt)
         except Exception:
+            _clear_captcha(nonce)
             log.exception("Could not open or send a private CAPTCHA message.")
             await interaction.edit("I could not send you a direct message. Check your Matador direct-message settings and try again.")
             return
@@ -1437,10 +1468,13 @@ def register_community_commands(bot: Bot) -> None:
                 _clear_captcha(nonce)
                 await interaction.update("The CAPTCHA attempts are exhausted. You can try again in 60 seconds.", buttons=[])
                 return
+            challenge["ready_at"] = time.monotonic() + _BUTTON_WORD_DISPLAY_SECONDS
             await interaction.update(
-                f"That sequence was not correct. Attempts remaining: {challenge['attempts_left']}. Start again.",
+                f"That sequence was not correct. Attempts remaining: {challenge['attempts_left']}. "
+                f"Memorise the word again: **{challenge['word']}**",
                 buttons=_captcha_buttons(nonce, choices),
             )
+            _schedule_button_word_hide(interaction, nonce)
             return
         challenge["progress"] = progress + 1
         if challenge["progress"] < len(sequence):
