@@ -235,7 +235,6 @@ class CommunityTests(unittest.TestCase):
             channel={"id": "rules"},
             role={"id": "admin-role"},
             title="Rules",
-            rules="Read these rules.",
         ))
         self.assertIn("non-privileged role", setup.replies[0][0])
         self.assertEqual(self.bot.messages.sent, [])
