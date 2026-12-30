@@ -111,7 +111,7 @@ The source `@everyone` role's other server-wide base permission bits are not rew
 - Discord role icons, channel topics, channel slow mode, member limits and other platform-specific settings not supported by the pinned Matator SDK.
 - Discord role or channel positions as exact numeric positions; resources are created in source order.
 
-The importer does not delete existing Matator resources. If Matator rejects an optional role colour or parent-category field, it retries without that optional field and reports the omission. If Matator rejects a channel's default-role privacy overwrite, the new channel is deleted rather than left potentially visible. If deletion also fails, the command reports the channel ID so it can be checked manually.
+The importer does not delete or merge existing Matator resources. Each confirmed import creates a new set of roles and channels; running the same import again can create duplicates. If Matator rejects an optional role colour or parent-category field, it retries without that optional field and reports the omission. If Matator rejects a channel's default-role privacy overwrite, the new channel is deleted rather than left potentially visible. If deletion also fails, the command reports the channel ID so it can be checked manually.
 
 The Matator SDK currently documents role creation with `name` and `permissions`, and channel creation with `name` and `kind`; it does not formally document role colour or category-parent fields. Those optional fields therefore need a live test on the configured Matator test server. Matator's API remains authoritative.
 
