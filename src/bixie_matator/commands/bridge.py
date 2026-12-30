@@ -87,6 +87,28 @@ def _clean_id(value: Any, label: str) -> str:
     return result
 
 
+def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
+    """Resolve a channel picker value and ensure it belongs to the current Matator server."""
+    selected = (value.get("id") or value.get("value")) if isinstance(value, Mapping) else value
+    channel_id = _clean_id(selected, "Matator channel ID")
+    server = cache.server(server_id) if cache is not None and hasattr(cache, "server") else None
+    if not isinstance(server, Mapping):
+        raise ValueError("Matator has not loaded this server into its channel cache yet. Try again after the server finishes loading.")
+    channels = server.get("channels")
+    if not isinstance(channels, list):
+        raise ValueError("Matator's channel list is unavailable for this server.")
+    channel = next((item for item in channels if isinstance(item, Mapping) and str(item.get("id") or "") == channel_id), None)
+    if channel is None:
+        raise ValueError("Choose a channel from the current Matator server, not a channel from another server.")
+    channel_server_id = str(channel.get("server_id") or server.get("id") or server_id)
+    if channel_server_id != str(server_id):
+        raise ValueError("The selected Matator channel belongs to a different server.")
+    channel_kind = str(channel.get("kind") or channel.get("type") or "").strip().lower()
+    if channel_kind in {"voice", "stage", "category", "forum", "media"}:
+        raise ValueError("Choose a text channel that can receive messages.")
+    return channel_id
+
+
 def _validate_discord_invite(value: Any) -> str:
     raw = str(value or "").strip()
     if not raw or len(raw) > 500:
@@ -345,6 +367,12 @@ def register_bridge_commands(bot: Bot) -> None:
                 ],
             },
             {
+                "name": "matator_channel",
+                "about": "Matator text channel that will receive Discord messages (select it for setup)",
+                "kind": "channel",
+                "required": False,
+            },
+            {
                 "name": "discord_invite",
                 "about": "Discord server invite link (required for setup)",
                 "kind": "text",
@@ -358,7 +386,7 @@ def register_bridge_commands(bot: Bot) -> None:
             },
         ],
     )
-    async def bridge(interaction, action, discord_invite=None, discord_server_id=None):
+    async def bridge(interaction, action, matator_channel=None, discord_invite=None, discord_server_id=None):
         server_id = _authorise(interaction)
         if not server_id:
             await interaction.reply(
@@ -366,14 +394,10 @@ def register_bridge_commands(bot: Bot) -> None:
                 private=True,
             )
             return
-        channel_id = str(getattr(interaction, "channel_id", "") or "").strip()
-        if not channel_id:
-            await interaction.reply("Run /bridge in the Matador channel you want to connect.", private=True)
-            return
-
         selected_action = str(action or "").strip().lower()
         if selected_action == "setup":
             try:
+                channel_id = _resolve_selected_channel_id(matator_channel, server_id, getattr(bot, "cache", None))
                 remote_invite = _validate_discord_invite(discord_invite)
                 remote_server_id = _clean_id(discord_server_id, "Discord server ID")
             except ValueError as error:
@@ -395,9 +419,9 @@ def register_bridge_commands(bot: Bot) -> None:
                 return
             active = bool(result.get("active"))
             await interaction.edit(
-                "Bixie Relay is connected. Messages in this Matator channel will be shared with Discord."
+                "Bixie Relay is connected. Messages in the selected Matator channel will be shared with Discord."
                 if active
-                else "Matator side saved. Now run /bridge setup in the Discord channel, using this Matator invite and server ID. Relay activates when both sides match."
+                else "Matator channel saved. Now run /bridge setup in Discord, select the destination Discord channel, and use this Matator invite and server ID. Relay activates when both sides match."
             )
             return
 
