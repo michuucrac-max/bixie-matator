@@ -72,6 +72,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "counter-remove"),
             ("command", "import"),
             ("button", "bixie_community_verify"),
+            ("form", "bixie_verification_rules"),
             ("form", "bixie_suggestion_submit"),
             ("button", "bixie_suggestion_vote"),
             ("form", "bixie_introduction_submit"),
