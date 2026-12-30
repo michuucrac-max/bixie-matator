@@ -20,6 +20,9 @@ class FakeInteraction:
     async def answer(self, **fields):
         self.answers.append(fields)
 
+    async def show_form(self, form_id, title, fields):
+        self.answers.append({"form": {"id": form_id, "title": title, "fields": fields}})
+
     async def reply(self, content=None, **fields):
         self.replies.append((content, fields))
 
@@ -102,14 +105,14 @@ class EmbedCommandTests(unittest.TestCase):
         start = FakeInteraction()
         asyncio.run(bot._handlers[("command", "embed")](start))
         first_form = start.answers[0]
-        self.assertTrue(first_form["private"])
+        self.assertNotIn("private", first_form)
         self.assertEqual(len(first_form["form"]["fields"]), 1)
         self.assertEqual(first_form["form"]["fields"][0]["id"], "title")
 
         title = FakeInteraction(options={"title": "Welcome"})
         asyncio.run(bot._handlers[("form", "bixie_embed_title")](title))
         description_form = title.answers[0]
-        self.assertTrue(description_form["private"])
+        self.assertNotIn("private", description_form)
         self.assertEqual(len(description_form["form"]["fields"]), 1)
         self.assertTrue(description_form["form"]["fields"][0]["long"])
         token = description_form["form"]["id"].partition(":")[2]
