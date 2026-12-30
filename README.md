@@ -67,7 +67,7 @@ The detailed command catalogue, form limits, role permission rules and test inst
 - A bot application and bot token created in the Matador developer portal.
 - A Matador test server ID for the first run.
 
-The project uses the community-maintained `matador-chat` Python SDK. It is not an official Matador package. The current dependency constraint is `matador-chat>=0.1.1,<0.2.0` in `pyproject.toml` and `requirements.txt`; the online SDK documentation may describe newer releases. Verify compatibility and run the test suite before changing this pin.
+The project uses the community-maintained `matador-chat` Python SDK. It is not an official Matador package. The required dependency constraint is `matador-chat>=0.5.0,<0.6.0` in both `pyproject.toml` and `requirements.txt`. The importer relies on the SDK Gateway cache, which was introduced in version `0.2.0`; the older `0.1.x` release does not initialise or update `bot.cache`. The application logs the installed SDK version and refuses to start an import without cache support.
 
 ## Local setup
 
