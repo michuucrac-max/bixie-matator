@@ -136,6 +136,25 @@ def _resolve_setup_channel_id(
     return _resolve_selected_channel_id(value, server_id, cache)
 
 
+def _get_field(value: Any, key: str, default: Any = None) -> Any:
+    """Read a field from either Matator's mapping payloads or SDK model objects."""
+    if isinstance(value, Mapping):
+        return value.get(key, default)
+    try:
+        return getattr(value, key)
+    except (AttributeError, TypeError):
+        return default
+
+
+def _channel_records(value: Any) -> list[Any]:
+    """Normalise channel collections returned as lists, tuples or ID-keyed mappings."""
+    if isinstance(value, Mapping):
+        return list(value.values())
+    if isinstance(value, (list, tuple)):
+        return list(value)
+    return []
+
+
 def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
     """Resolve a Matator channel selection and verify its ownership using the local server cache."""
     channel_reference, selected_server_id, selected_name = _channel_option_details(value)
@@ -152,42 +171,63 @@ def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
         # A visible channel name is not an ID; resolve it only within the active server.
         selected_name = selected_name or channel_reference.lstrip("#").strip()
 
-    server = cache.server(server_id) if cache is not None and hasattr(cache, "server") else None
-    if not isinstance(server, Mapping):
+    server = None
+    server_lookup = getattr(cache, "server", None) if cache is not None else None
+    if callable(server_lookup):
+        try:
+            server = server_lookup(str(server_id))
+        except (KeyError, LookupError, TypeError, ValueError):
+            server = None
+    if server is None:
         servers = getattr(cache, "servers", None) if cache is not None else None
-        server = servers.get(str(server_id)) if isinstance(servers, Mapping) else None
-    if not isinstance(server, Mapping):
+        if isinstance(servers, Mapping):
+            server = servers.get(str(server_id))
+    if server is None:
         raise ValueError("Matator has not loaded this server into its channel cache yet. Try again after the server finishes loading.")
 
-    channels = server.get("channels")
-    if not isinstance(channels, list):
+    channels = _channel_records(_get_field(server, "channels"))
+    if not channels:
         raise ValueError("Matator's channel list is unavailable for this server.")
 
+    server_object_id = str(_get_field(server, "id") or server_id)
     channel = None
     resolution = "id"
+
+    def channel_id_of(item: Any) -> str:
+        return str(_get_field(item, "id") or _get_field(item, "channel_id") or "")
+
+    def channel_name_of(item: Any) -> str:
+        return str(_get_field(item, "name") or "").strip()
+
     if channel_id:
-        channel = next((
-            item for item in channels
-            if isinstance(item, Mapping) and str(item.get("id") or item.get("channel_id") or "") == channel_id
-        ), None)
+        channel = next((item for item in channels if channel_id_of(item) == channel_id), None)
 
-        # The SDK also exposes a global channel lookup. Use it as a fallback, but
-        # still verify the channel's owning server before accepting it.
-        if channel is None and cache is not None and hasattr(cache, "channel"):
-            candidate = cache.channel(channel_id)
-            if isinstance(candidate, Mapping):
-                channel = candidate
+        # A global SDK lookup is accepted only when it explicitly confirms ownership.
+        if channel is None and cache is not None:
+            global_lookup = getattr(cache, "channel", None)
+            if callable(global_lookup):
+                try:
+                    candidate = global_lookup(channel_id)
+                except (KeyError, LookupError, TypeError, ValueError):
+                    candidate = None
+                if candidate is not None:
+                    owner_id = (
+                        _get_field(candidate, "server_id")
+                        or _get_field(candidate, "guild_id")
+                    )
+                    nested_server = _get_field(candidate, "server")
+                    if not owner_id and nested_server is not None:
+                        owner_id = _get_field(nested_server, "id")
+                    if str(owner_id or "") == str(server_id):
+                        channel = candidate
 
-    # Matator may serialise a channel option as its visible name instead of its ID.
-    # Try that exact name only inside the active server, after the ID lookup misses.
     if channel is None and not selected_name and channel_reference:
         selected_name = channel_reference.lstrip("#").strip()
 
     if channel is None and selected_name:
         matches = [
             item for item in channels
-            if isinstance(item, Mapping)
-            and str(item.get("name") or "").strip().casefold() == selected_name.strip().lstrip("#").casefold()
+            if channel_name_of(item).casefold() == selected_name.strip().lstrip("#").casefold()
         ]
         if len(matches) == 1:
             channel = matches[0]
@@ -200,50 +240,56 @@ def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
         other_server_id = None
         if isinstance(servers, Mapping) and channel_id:
             for cached_id, cached_server in servers.items():
-                if str(cached_id) == str(server_id) or not isinstance(cached_server, Mapping):
+                if str(cached_id) == str(server_id):
                     continue
-                other_channels = cached_server.get("channels")
-                if isinstance(other_channels, list) and any(
-                    isinstance(item, Mapping) and str(item.get("id") or item.get("channel_id") or "") == channel_id
-                    for item in other_channels
-                ):
-                    other_server_id = str(cached_server.get("id") or cached_id)
+                other_channels = _channel_records(_get_field(cached_server, "channels"))
+                if any(channel_id_of(item) == channel_id for item in other_channels):
+                    other_server_id = str(_get_field(cached_server, "id") or cached_id)
                     break
+
         if other_server_id:
             raise ValueError("The selected Matator channel belongs to a different server.")
+
         cached_channel_summary = [
             {
-                "id": str(item.get("id") or item.get("channel_id") or ""),
-                "name": str(item.get("name") or "")[:80],
-                "kind": str(item.get("kind") or item.get("type") or ""),
-                "server_id": str(item.get("server_id") or ""),
+                "id": channel_id_of(item),
+                "name": channel_name_of(item)[:80],
+                "kind": str(_get_field(item, "kind") or _get_field(item, "type") or ""),
+                "server_id": str(_get_field(item, "server_id") or _get_field(item, "guild_id") or ""),
             }
-            for item in channels
-            if isinstance(item, Mapping)
-        ][:30]
+            for item in channels[:30]
+        ]
         cached_servers = getattr(cache, "servers", None) if cache is not None else None
         cached_server_ids = list(cached_servers.keys())[:20] if isinstance(cached_servers, Mapping) else []
         log.warning(
             "Matator Relay could not resolve a selected channel in the active server cache "
             "(server_id=%s, selected_value=%s, selected_name=%s, server_object_id=%s, "
-            "cached_channels=%s, cached_channel_summary=%s, cached_server_ids=%s).",
+            "server_object_type=%s, cached_channels=%s, cached_channel_summary=%s, cached_server_ids=%s).",
             server_id,
             channel_reference[:100],
             (selected_name or "")[:100],
-            str(server.get("id") or ""),
+            server_object_id,
+            type(server).__name__,
             len(channels),
             cached_channel_summary,
             cached_server_ids,
         )
-        raise ValueError("Matator returned a channel that is not present in this server's current cache. Reopen /bridge and select the channel again after the channel list has refreshed.")
+        raise ValueError("Matator could not match the selected channel against this server's refreshed channel list. Reopen /bridge and select it again.")
 
-    channel_server_id = str(channel.get("server_id") or server.get("id") or server_id)
-    if channel_server_id != str(server_id):
+    channel_server_id = (
+        _get_field(channel, "server_id")
+        or _get_field(channel, "guild_id")
+        or server_object_id
+    )
+    nested_server = _get_field(channel, "server")
+    if not _get_field(channel, "server_id") and not _get_field(channel, "guild_id") and nested_server is not None:
+        channel_server_id = _get_field(nested_server, "id") or channel_server_id
+    if str(channel_server_id) != str(server_id):
         raise ValueError("The selected Matator channel belongs to a different server.")
 
-    resolved_id = str(channel.get("id") or channel.get("channel_id") or channel_id or "")
-    resolved_id = _clean_id(resolved_id, "Matator channel ID")
-    channel_kind = str(channel.get("kind") or channel.get("type") or "").strip().lower()
+    resolved_id = _clean_id(channel_id_of(channel) or channel_id or "", "Matator channel ID")
+    raw_kind = _get_field(channel, "kind") or _get_field(channel, "type") or ""
+    channel_kind = str(getattr(raw_kind, "value", raw_kind)).strip().lower()
     if channel_kind in {"voice", "stage", "category", "forum", "media"}:
         raise ValueError("Choose a text channel that can receive messages.")
 
@@ -254,7 +300,6 @@ def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
         resolution,
     )
     return resolved_id
-
 
 def _validate_discord_invite(value: Any) -> str:
     raw = str(value or "").strip()
@@ -512,7 +557,7 @@ def register_bridge_commands(bot: Bot) -> None:
             },
             {
                 "name": "matator_channel",
-                "about": "Matator text channel that will receive Discord messages; leave blank to use the channel where /bridge is run",
+                "about": "Matator text channel for Discord messages; blank uses the current channel",
                 "kind": "channel",
                 "required": False,
             },
