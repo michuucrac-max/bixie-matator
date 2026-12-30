@@ -16,6 +16,7 @@ Bixie Matator is an independent bot implementation. This document describes comm
 | `/role-delete` | Delete a selected role. | Requires Matador Admin or Manage roles and `confirm=true`. |
 | `/role-assign` | Assign a role to a selected member. | Requires Matador Admin or Manage roles. |
 | `/role-remove` | Remove a role from a selected member. | Requires Matador Admin or Manage roles. |
+| `/import` | Import Discord channels, categories, roles and supported permissions. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. A private preview requires confirmation. |
 
 The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
 
@@ -60,16 +61,54 @@ The allow-list excludes Admin, Manage server, Manage roles, unmapped bit 12 and 
 
 Never copy Discord permission constants or numbers into this implementation.
 
+## Discord server importer
+
+Run `/import` in the Matador server that should receive the structure. The caller needs the Matador Admin permission. The form requests a Discord invite URL and its server ID. Bixie's Node.js Discord process checks that:
+
+1. The link is an official Discord invite and resolves to the supplied server ID.
+2. Bixie is already a member of that Discord server.
+3. Bixie has the Discord Administrator permission in that source server.
+
+The command then shows a private preview of the categories, channels, roles, role colours and channel permission entries. Nothing is created until the user confirms.
+
+### What is copied
+
+- Supported text, voice, category, announcement, stage, forum and media channel types. Media channels are converted to Matador forum channels.
+- Non-managed roles, excluding Discord's `@everyone` role.
+- Supported role-level permission bits.
+- Supported role-based channel permission overwrites and the source `@everyone` channel overwrite.
+- Role RGB colours converted from Discord decimal values to uppercase Matador-style `#RRGGBB` strings.
+
+The permission translator maps only named permissions documented by Matador. Examples include Discord Administrator to Matador Admin, Manage Roles to Matador Manage roles, View Channel to Matator View channel, and Moderate Members to Matador Time out members. Unsupported Discord permission bits are omitted and counted in the result. Matador bit 12 remains unmapped and is never used.
+
+### What is not copied
+
+- Members, their role assignments, messages, threads or message history.
+- Member-specific channel overwrites, because users are not imported.
+- Discord role icons, channel topics, channel slow mode, member limits and other platform-specific settings not supported by the pinned Matator SDK.
+- Discord role or channel positions as exact numeric positions; resources are created in source order.
+
+The importer does not delete existing Matator resources. If Matator rejects an optional role colour or parent-category field, it creates the resource without that optional field and reports the omission. If Matator rejects a channel's default-role privacy overwrite, the new channel is deleted rather than left potentially visible. If deletion also fails, the command reports the channel ID so it can be checked manually.
+
+The Matator SDK currently documents role creation with `name` and `permissions`, and channel creation with `name` and `kind`; it does not formally document role colour or category-parent fields. Those optional fields therefore need a live test on the configured Matator test server. Matator's API remains authoritative.
+
+### Integration boundary
+
+The Python process never receives the Discord bot token. Bixie Discord starts a localhost-only HTTP bridge, bound to `127.0.0.1`, with a random bearer token that changes on each Node process start. The bridge uses the already-authenticated Discord.js client to validate the invite, guild membership, Administrator permission and source structure. It returns only the import snapshot, not messages, members or credentials.
+
+If the local bridge is unavailable, `/import` stops and reports the problem. It never falls back to a public Discord API endpoint or asks for a Discord token.
+
 ## Implementation boundaries
 
 1. Use Matador's `Bot`, `Interaction`, forms, menus, buttons and native resources.
-2. Do not import Discord.js, Discord.py, Discord payload builders, Discord permission constants or Discord storage.
-3. Keep Matator command names and component IDs in the Matator namespace.
-4. Validate every command option and submitted component value on the server.
-5. Check caller permissions before modifying server resources.
-6. Acknowledge interactions within the SDK's response window. Use `wait()` followed by `edit()` for longer operations.
-7. Scope any future configuration and persistence to the Matador server ID.
-8. Add tests for registration uniqueness, input validation, permission checks and service behaviour before enabling a feature.
+2. Keep the Discord API bridge inside the separate Node.js Discord repository; do not add Discord SDKs or credentials to Matator.
+3. Do not import Discord.js, Discord.py, Discord payload builders, Discord permission constants or Discord storage into this repository.
+4. Keep Matator command names and component IDs in the Matator namespace.
+5. Validate every command option and submitted component value on the server.
+6. Check caller permissions before modifying server resources.
+7. Acknowledge interactions within the SDK's response window. Use `wait()` followed by `edit()` for longer operations.
+8. Scope any future configuration and persistence to the Matator server ID.
+9. Add tests for registration uniqueness, input validation, permission checks and service behaviour before enabling a feature.
 
 Ticket commands are not currently registered. They must be implemented as a Matator-native feature, not by copying the Discord handlers. Do not create a public channel as a fallback for a private ticket. Before enabling private ticket creation, verify the live interaction fields for the server and acting member; the SDK's public interface does not define those raw fields.
 
