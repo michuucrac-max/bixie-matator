@@ -22,14 +22,6 @@ Bixie Matator connects to the Matador platform through the community-maintained,
 
 These are external references, not Bixie-owned services. They may change independently. A platform-hosted integration page does not prove that Bixie or the SDK is officially endorsed.
 
-## Bixie Bridge integration
-
-Bixie Bridge is installed as a Python dependency and imported directly by the existing Matator process. The matching JavaScript package is installed in the Bixie Discord repository. Both applications call the same versioned translation rules in their own runtimes; Bixie Bridge does not run as a central translator server, separate bot, daemon or public API.
-
-The Bridge package is responsible for deterministic payload conversion. Discord and Matator clients, credentials, command registries and primary storage remain inside their respective repositories.
-
-The authenticated localhost endpoint mentioned in the `/import` section below is a separate, narrow handoff used only so the Node.js process can verify a Discord invite and provide a filtered structure snapshot to this Python process. It is not the Bixie Bridge runtime and does not relay ordinary messages or live events.
-
 ## Documentation
 
 - [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
@@ -49,7 +41,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/role-delete` — deletes a selected role only after explicit confirmation.
 - `/role-assign` — assigns a selected role to a selected member.
 - `/role-remove` — removes a selected role from a selected member.
-- `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
+- `/import` — imports channels, categories, roles, supported permissions and role colours from a verified Discord server.
 
 The catalogue is assembled centrally through `commands/registry.py`. Embed cards use Matator's documented `cards` message payload and its native form interactions. Role operations use Matator's own role/member resources and permission bitfield. They do not reuse Discord command definitions, payload builders, permission values or storage.
 
@@ -61,7 +53,7 @@ The Discord bot token stays inside the Node.js Discord process. Matator receives
 
 Discord permission bits are mapped by permission name to the documented Matator permission bit positions. Unsupported permissions are omitted and counted. Discord's decimal RGB role colours are converted to Matator-style hexadecimal strings. Existing roles are edited in place, then Matator's role-order endpoint receives the matched role IDs in source hierarchy order (highest Discord role first). Matator's channel-order endpoint receives the channel IDs and translated parent IDs, which restores both channel order and category nesting instead of relying on channel creation order.
 
-Channel categories, channels, hierarchy and order are imported without copying channel-specific permission overwrites. This includes category rules, channel rules, `@everyone` overrides, role-specific channel rules and member-specific exceptions. The importer does not call Matador's channel-overwrite API, and a permission error can no longer cause an otherwise valid channel or category to be deleted. Newly created channels and categories use Matador's default access settings; existing destination channel permissions are left untouched. Role-level permissions are still translated and imported with their roles. Review destination access settings before opening the server, especially for channels that were private in Discord.
+Channel visibility receives extra care: each imported category and channel gets an explicit Matator default-role View channel allow/deny derived from the source server's `@everyone` baseline and channel/category overwrites. Voice and stage channels also receive an explicit Connect allow/deny. Member-specific overwrites cannot be recreated without importing members, so those entries are skipped. For the affected View channel or Connect bits, the importer denies the default role and neutralises matching role-level channel allows on that channel. This deliberately makes some channels more restrictive than their Discord source; review channels with skipped member-specific entries and adjust access manually after import. If Matator rejects the default-role access overwrite, the channel is deleted rather than retained with unknown visibility; if deletion also fails, its ID is returned for manual review. The importer uses the destination server ID as Matator's default-role reference for channel overwrites. Other server-wide `@everyone` base permissions are not directly rewritten; only the per-channel visibility/connectivity baseline and supported channel overwrites are translated.
 
 Role commands require the Matator Admin or Manage roles permission in the interaction context. The permission check fails closed when Matator does not provide a recognised permission mask or server ID. The pinned community SDK exposes raw interaction data but does not formally specify those context fields; verify them with the configured test server before relying on role management. Matador's API remains the final authority and may reject changes when the bot lacks permission or role hierarchy.
 
