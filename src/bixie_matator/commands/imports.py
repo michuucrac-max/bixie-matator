@@ -61,17 +61,6 @@ def _snapshot_digest(snapshot: Mapping[str, Any]) -> str:
     for channel in snapshot.get("channels", []):
         if not isinstance(channel, Mapping):
             continue
-        overwrites = [
-            {
-                "id": str(overwrite.get("id") or ""),
-                "type": _sort_integer(overwrite.get("type")),
-                "allow": str(overwrite.get("allow", "0")),
-                "deny": str(overwrite.get("deny", "0")),
-            }
-            for overwrite in channel.get("overwrites", [])
-            if isinstance(overwrite, Mapping)
-        ] if isinstance(channel.get("overwrites"), list) else []
-        overwrites.sort(key=lambda overwrite: (overwrite["type"], overwrite["id"]))
         channels.append(
             {
                 "id": str(channel.get("id") or ""),
@@ -79,14 +68,12 @@ def _snapshot_digest(snapshot: Mapping[str, Any]) -> str:
                 "type": _sort_integer(channel.get("type")),
                 "parent_id": str(channel.get("parent_id") or ""),
                 "position": _sort_integer(channel.get("position")),
-                "overwrites": overwrites,
             }
         )
     channels.sort(key=lambda channel: (channel["position"], channel["id"]))
 
     importable_structure = {
         "guild_id": guild_id,
-        "everyone_permissions": str(snapshot.get("everyone_permissions", "0")),
         "roles": roles,
         "channels": channels,
     }
@@ -151,17 +138,11 @@ def _snapshot_counts(snapshot: Mapping[str, Any]) -> dict[str, int]:
     ]
     categories = [channel for channel in channels if int(channel.get("type", -1)) == 4]
     colour_count = sum(1 for role in roles if int(role.get("colour") or 0) > 0)
-    overwrite_count = sum(
-        len(channel.get("overwrites", []))
-        for channel in channels
-        if isinstance(channel.get("overwrites"), list)
-    )
     return {
         "roles": len(roles),
         "channels": len(channels),
         "categories": len(categories),
         "colours": colour_count,
-        "overwrites": overwrite_count,
     }
 
 
@@ -170,7 +151,7 @@ def register_import_commands(bot: Bot) -> None:
 
     @bot.command(
         "import",
-        "Import roles, channels and translated permissions from a Discord server",
+        "Import roles, channels and categories from Discord without channel permission overwrites",
     )
     async def import_server(interaction):
         destination_id = await _destination_server(interaction)
@@ -324,17 +305,13 @@ def register_import_commands(bot: Bot) -> None:
             f"Existing channels updated: {report['channels_updated']} "
             f"(including {report['categories_updated']} categories)\n"
             f"Channel hierarchy and order corrected: {'Yes' if report['channels_reordered'] else 'No'}\n"
-            f"Channel permission entries applied: {report['channel_overwrites_applied']}\n"
+            "Channel permission overwrites copied: No (Matador defaults apply)\n"
             f"Role colour values sent to Matador: {report['role_colours_sent']}\n"
             f"Role colours skipped by Matador: {report['role_colours_skipped']}\n"
             f"Unsupported role permission bits omitted: {report['unsupported_permissions']}\n"
-            f"Unsupported channel permission bits omitted: {report['unsupported_channel_permissions']}\n"
-            f"Member-specific overwrites skipped: {report['member_overwrites_skipped']}\n"
-            f"Channels rejected to preserve access rules: {report['channels_rejected_for_access_rules']}\n"
-            f"Other permission entries skipped: {report['channel_overwrites_skipped']}\n"
             f"Channels without their source category: {report['channels_without_parent']}\n"
             f"Resources skipped or failed: {report['failed_resources']}\n\n"
-            "Member-specific channel exceptions were not copied. Affected channels were retained with default access denied for the affected permission bits; review their role permissions before opening them up. "
+            "Existing destination channel permissions were left unchanged. Newly created channels and categories use Matador's default access settings. Review them before opening the server. "
             "No Discord members, messages or threads were imported."
         )
         await interaction.edit(summary)
