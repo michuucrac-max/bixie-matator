@@ -360,11 +360,8 @@ def register_bridge_commands(bot: Bot) -> None:
                 "about": "Choose setup, status or disconnect",
                 "kind": "text",
                 "required": True,
-                "choices": [
-                    {"name": "Setup", "value": "setup"},
-                    {"name": "Status", "value": "status"},
-                    {"name": "Disconnect", "value": "disconnect"},
-                ],
+                # matador-chat 0.5.x defines choices as plain strings, not Discord-style maps.
+                "choices": ["setup", "status", "disconnect"],
             },
             {
                 "name": "matator_channel",
