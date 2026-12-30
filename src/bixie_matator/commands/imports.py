@@ -19,9 +19,76 @@ _PENDING_IMPORTS: dict[str, dict[str, Any]] = {}
 _PENDING_TTL_SECONDS = 600
 
 
+def _sort_integer(value: Any) -> int:
+    if isinstance(value, bool):
+        return 0
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return 0
+
+
 def _snapshot_digest(snapshot: Mapping[str, Any]) -> str:
+    """Hash only imported data, with unordered Discord collections canonicalised.
+
+    Discord cache iteration can return roles or permission overwrites in a
+    different order between two reads. Their order is not part of the structure
+    copied by this importer; positions and IDs are. Fields that are not imported
+    (for example channel topics and role display flags) are deliberately omitted.
+    """
+
+    guild = snapshot.get("guild")
+    guild_id = str(guild.get("id") or "") if isinstance(guild, Mapping) else ""
+
+    roles = [
+        {
+            "id": str(role.get("id") or ""),
+            "name": role.get("name"),
+            "permissions": str(role.get("permissions", "0")),
+            "colour": _sort_integer(role.get("colour")),
+            "position": _sort_integer(role.get("position")),
+            "managed": bool(role.get("managed")),
+        }
+        for role in snapshot.get("roles", [])
+        if isinstance(role, Mapping)
+    ]
+    roles.sort(key=lambda role: (role["position"], role["id"]))
+
+    channels = []
+    for channel in snapshot.get("channels", []):
+        if not isinstance(channel, Mapping):
+            continue
+        overwrites = [
+            {
+                "id": str(overwrite.get("id") or ""),
+                "type": _sort_integer(overwrite.get("type")),
+                "allow": str(overwrite.get("allow", "0")),
+                "deny": str(overwrite.get("deny", "0")),
+            }
+            for overwrite in channel.get("overwrites", [])
+            if isinstance(overwrite, Mapping)
+        ] if isinstance(channel.get("overwrites"), list) else []
+        overwrites.sort(key=lambda overwrite: (overwrite["type"], overwrite["id"]))
+        channels.append(
+            {
+                "id": str(channel.get("id") or ""),
+                "name": channel.get("name"),
+                "type": _sort_integer(channel.get("type")),
+                "parent_id": str(channel.get("parent_id") or ""),
+                "position": _sort_integer(channel.get("position")),
+                "overwrites": overwrites,
+            }
+        )
+    channels.sort(key=lambda channel: (channel["position"], channel["id"]))
+
+    importable_structure = {
+        "guild_id": guild_id,
+        "everyone_permissions": str(snapshot.get("everyone_permissions", "0")),
+        "roles": roles,
+        "channels": channels,
+    }
     encoded = json.dumps(
-        snapshot,
+        importable_structure,
         sort_keys=True,
         ensure_ascii=False,
         separators=(",", ":"),
@@ -52,7 +119,7 @@ async def _destination_server(interaction) -> str | None:
         return None
     if permission_mask is None or not (permission_mask & ADMIN_PERMISSION):
         await interaction.reply(
-            "You need the Matador Admin permission in this destination server to import its structure.",
+            "You need the Matator Admin permission in this destination server to import its structure.",
             private=True,
         )
         return None
@@ -211,7 +278,7 @@ def register_import_commands(bot: Bot) -> None:
             )
             if _snapshot_digest(latest_snapshot) != pending["snapshot_digest"]:
                 await interaction.edit(
-                    "The Discord server changed after the preview was created. Nothing was imported. Run /import again to review the latest structure."
+                    "The importable Discord structure changed after the preview was created. Nothing was imported. Run /import again to review the latest structure."
                 )
                 return
             report = await import_discord_structure(
