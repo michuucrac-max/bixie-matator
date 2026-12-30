@@ -745,10 +745,12 @@ async def import_discord_structure(
     existing_record = manifest["imports"].get(key)
     has_saved_record = isinstance(existing_record, Mapping)
     record = dict(existing_record) if has_saved_record else {}
-    role_manifest = dict(record.get("roles") or {})
-    channel_manifest = dict(record.get("channels") or {})
-    if not isinstance(record.get("roles", {}), Mapping) or not isinstance(record.get("channels", {}), Mapping):
+    raw_role_manifest = record.get("roles", {})
+    raw_channel_manifest = record.get("channels", {})
+    if not isinstance(raw_role_manifest, Mapping) or not isinstance(raw_channel_manifest, Mapping):
         raise DiscordImportError("The saved import map is invalid. No resources were changed.")
+    role_manifest = dict(raw_role_manifest)
+    channel_manifest = dict(raw_channel_manifest)
 
     source_roles = _importable_roles(roles, source_guild_id)
     source_channels = [
@@ -1013,6 +1015,12 @@ async def import_discord_structure(
                 ) from delete_error
             channel_map.pop(source_channel_id, None)
             channel_manifest.pop(source_channel_id, None)
+            category_map.pop(source_channel_id, None)
+            existing_channel_ids.discard(target_channel_id)
+            destination_channels[:] = [
+                channel for channel in destination_channels
+                if str(channel.get("id") or "") != target_channel_id
+            ]
             if source_channel_id in reused_channel_ids:
                 report["channels_updated"] = max(0, report["channels_updated"] - 1)
                 if matator_channel_kind(source_channel.get("type")) == "category":
