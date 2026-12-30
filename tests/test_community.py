@@ -593,8 +593,13 @@ class CommunityTests(unittest.TestCase):
 
         symbol, label = _COUNTERS["channels"]
         expected = f"{symbol} {label}: {len(self.bot.cache.servers['server-1']['channels'])}"
-        self.assertEqual(counter_channel["name"], expected)
-        self.assertIn("channel name(s) refreshed", test.replies[-1][0])
+        self.assertEqual(counter_channel["name"], "old-counter")
+        self.assertEqual(
+            self.bot.channels.edited,
+            [("counter-channel", expected), ("counter-channel", "old-counter")],
+        )
+        self.assertIn("channel name(s) refreshed", test.edits[-1][0])
+        self.assertIn("Original names restored: **1**", test.edits[-1][0])
 
     def test_community_test_embed_sends_a_private_matator_card(self):
         from bixie_matator.commands.embeds import register_embed_commands
