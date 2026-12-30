@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from collections.abc import Mapping
 from importlib.metadata import PackageNotFoundError, version as package_version
@@ -11,6 +12,7 @@ from matador import Bot
 from .commands import register_all_commands
 from .commands.bridge import install_bridge_runtime
 from .config import Settings
+from .presence import rotate_statuses
 
 log = logging.getLogger("bixie_matator")
 
@@ -98,9 +100,11 @@ def create_bot(settings: Settings) -> Bot:
 
     register_all_commands(bot)
     install_bridge_runtime(bot)
+    status_rotation_task: asyncio.Task | None = None
 
     @bot.on("READY")
     async def on_ready(event):
+        nonlocal status_rotation_task
         cached_servers = getattr(getattr(bot, "cache", None), "servers", {})
         cached_servers = cached_servers if isinstance(cached_servers, Mapping) else {}
         configured_server = str(settings.test_server_id or "").strip()
@@ -137,6 +141,25 @@ def create_bot(settings: Settings) -> Bot:
                 "application is a member of the intended destination server and whether the Gateway "
                 "is delivering server snapshots."
             )
+
+        if settings.rotating_statuses and (
+            status_rotation_task is None or status_rotation_task.done()
+        ):
+            log.info(
+                "Starting rotating Matator custom statuses: %d message(s), every %d seconds.",
+                len(settings.rotating_statuses),
+                settings.status_rotation_interval,
+            )
+            status_rotation_task = asyncio.create_task(
+                rotate_statuses(
+                    bot,
+                    settings.rotating_statuses,
+                    settings.status_rotation_interval,
+                ),
+                name="bixie-matator-status-rotation",
+            )
+        elif not settings.rotating_statuses:
+            log.info("Matator rotating custom statuses are disabled.")
 
     @bot.on("SERVER_CREATE")
     async def on_server_create(event):
