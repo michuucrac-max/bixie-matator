@@ -29,6 +29,8 @@ _COUNTERS = {
     "channels": ("💬", "Channels"),
     "roles": ("🎭", "Roles"),
 }
+# Reaction and autoroles must never grant administrator or server/role management.
+_PRIVILEGED_ROLE_BITS = (1 << 0) | (1 << 1) | (1 << 2)
 
 
 def _state_path() -> Path:
@@ -140,6 +142,12 @@ def _available_roles(bot: Any, server_id: str) -> list[dict[str, str]]:
         role_id = str(role["id"])
         name = str(role.get("name") or "Unnamed role")
         if role_id == server_id or name.casefold() == "@everyone":
+            continue
+        try:
+            permissions = int(role.get("permissions") or 0)
+        except (TypeError, ValueError):
+            continue
+        if permissions & _PRIVILEGED_ROLE_BITS:
             continue
         result.append({
             "id": role_id,
