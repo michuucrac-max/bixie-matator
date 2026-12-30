@@ -70,9 +70,22 @@ class FakeMembers:
 class FakeChannels:
     def __init__(self):
         self.edited = []
+        self.created = []
+        self.deleted = []
+        self.fail_edits = False
 
     async def edit(self, channel_id, **fields):
+        if self.fail_edits:
+            raise RuntimeError("channel edit rejected")
         self.edited.append((channel_id, fields))
+
+    async def create(self, server_id, **fields):
+        channel = {"id": f"new-channel-{len(self.created) + 1}", **fields}
+        self.created.append((server_id, dict(fields)))
+        return channel
+
+    async def delete(self, channel_id):
+        self.deleted.append(channel_id)
 
 
 class FakeInteraction:
@@ -153,6 +166,67 @@ class RoleSetupTests(unittest.TestCase):
         labels = [choice["label"] for choice in start.replies[0][1]["menus"][0]["choices"]]
         self.assertEqual(labels, ["Members", "Games"])
         
+    def test_counter_setup_wizard_creates_a_real_text_channel(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "counter-setup")](start))
+        kind_menu = start.replies[0][1]["menus"][0]
+        token = kind_menu["id"].partition(":")[2]
+        self.assertEqual(
+            [item["value"] for item in kind_menu["choices"]],
+            ["members", "channels", "roles"],
+        )
+
+        choose_kind = FakeInteraction(argument=token, values=["channels"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_kind")](choose_kind))
+        self.assertEqual(len(choose_kind.updates[0][1]["buttons"]), 2)
+
+        choose_mode = FakeInteraction(argument=f"{token}:create")
+        asyncio.run(self.bot._handlers[("button", "bixie_counter_setup_mode")](choose_mode))
+        self.assertEqual(choose_mode.forms[0]["fields"][0]["id"], "name")
+
+        create = FakeInteraction(argument=token, options={"name": "channel-count"})
+        asyncio.run(self.bot._handlers[("form", "bixie_counter_setup_new_channel")](create))
+        self.assertEqual(
+            self.bot.channels.created,
+            [("server-1", {"name": "channel-count", "kind": "text"})],
+        )
+        self.assertEqual(
+            self.bot.channels.edited[-1],
+            ("new-channel-1", {"name": "💬 Channels: 2"}),
+        )
+        counter = _read_state()["counters"][0]
+        self.assertEqual(counter["channel_id"], "new-channel-1")
+        self.assertEqual(counter["original_name"], "channel-count")
+        self.assertTrue(counter["created_by_bixie"])
+
+        remove = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "counter-remove")](remove, channel={"id": "new-channel-1"}))
+        self.assertEqual(self.bot.channels.edited[-1], ("new-channel-1", {"name": "channel-count"}))
+        self.assertEqual(_read_state()["counters"], [])
+
+    def test_counter_configuration_is_not_saved_when_channel_edit_fails(self):
+        self.bot.channels.fail_edits = True
+        interaction = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "counter-setup")](
+            interaction, channel={"id": "channel-1"}, kind="channels"
+        ))
+        self.assertIn("could not configure", interaction.replies[-1][0].lower())
+        self.assertEqual(_read_state()["counters"], [])
+
+    def test_counter_remove_keeps_configuration_when_restore_fails(self):
+        from bixie_matator.commands.role_setup import _change_state
+        _change_state(lambda state: state["counters"].append({
+            "server_id": "server-1",
+            "channel_id": "channel-1",
+            "kind": "channels",
+            "original_name": "roles",
+        }))
+        self.bot.channels.fail_edits = True
+        interaction = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "counter-remove")](interaction, channel={"id": "channel-1"}))
+        self.assertIn("could not be removed cleanly", interaction.replies[-1][0].lower())
+        self.assertEqual(len(_read_state()["counters"]), 1)
+
     def test_counter_type_is_a_native_choice_and_ready_refreshes_counters(self):
         counter = next(
             item for item in self.bot._definitions if item["name"] == "counter-setup"
@@ -239,6 +313,33 @@ class RoleSetupTests(unittest.TestCase):
 
         self.assertEqual(self.bot.members.added, [("server-1", "member-1", "role-1")])
         self.assertEqual(self.bot.members.removed, [("server-1", "member-1", "role-1")])
+
+    def test_reaction_add_matches_unicode_variation_and_rechecks_role_safety(self):
+        from bixie_matator.commands.role_setup import _change_state
+
+        _change_state(lambda state: state["reaction_panels"].append({
+            "server_id": "server-1",
+            "channel_id": "roles-channel",
+            "message_id": "panel-message-variation",
+            "roles": [{"emoji": "❤️", "role_id": "role-1", "role_name": "Members"}],
+        }))
+        add = self.bot._events["REACTION_ADD"][0]
+        asyncio.run(add({
+            "channel_id": "roles-channel",
+            "message_id": "panel-message-variation",
+            "user_id": "member-1",
+            "emoji": "❤",
+        }))
+        self.assertEqual(self.bot.members.added, [("server-1", "member-1", "role-1")])
+
+        self.bot.cache.servers["server-1"]["roles"][1]["permissions"] = "1"
+        asyncio.run(add({
+            "channel_id": "roles-channel",
+            "message_id": "panel-message-variation",
+            "user_id": "member-2",
+            "emoji": "❤️",
+        }))
+        self.assertEqual(self.bot.members.added, [("server-1", "member-1", "role-1")])
 
     def test_autorole_add_is_applied_on_member_join(self):
         add_command = self.bot._handlers[("command", "autorole-add")]
