@@ -24,6 +24,8 @@ class FakeCache:
                     {"id": "server-1", "name": "@everyone", "position": 0},
                     {"id": "role-1", "name": "Members", "position": 1},
                     {"id": "role-2", "name": "Games", "position": 2},
+                    {"id": "role-admin", "name": "Server Admin", "position": 3, "permissions": "1"},
+                    {"id": "role-manager", "name": "Role Manager", "position": 4, "permissions": "4"},
                 ],
                 "channels": [
                     {"id": "channel-1", "kind": "text", "name": "roles"},
@@ -144,6 +146,33 @@ class RoleSetupTests(unittest.TestCase):
         self.assertIn("REACTION_REMOVE", self.bot._events)
         self.assertIn("MEMBER_JOIN", self.bot._events)
         self.assertIn("MEMBER_LEAVE", self.bot._events)
+
+    def test_reaction_role_picker_excludes_privileged_roles(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "role-setup")](start))
+        labels = [choice["label"] for choice in start.replies[0][1]["menus"][0]["choices"]]
+        self.assertEqual(labels, ["Members", "Games"])
+        
+    def test_counter_type_is_a_native_choice_and_ready_refreshes_counters(self):
+        counter = next(
+            item for item in self.bot._definitions if item["name"] == "counter-setup"
+        )
+        kind = next(option for option in counter["options"] if option["name"] == "kind")
+        self.assertEqual(kind["choices"], ["members", "channels", "roles"])
+
+        from bixie_matator.commands.role_setup import _change_state
+        _change_state(lambda state: state["counters"].append({
+            "server_id": "server-1",
+            "channel_id": "channel-1",
+            "kind": "channels",
+            "original_name": "channels",
+        }))
+        ready = self.bot._events["READY"][0]
+        asyncio.run(ready({"servers": [{"id": "server-1"}]}))
+        self.assertEqual(
+            self.bot.channels.edited,
+            [("channel-1", {"name": "💬 Channels: 1"})],
+        )
 
     def test_role_setup_builds_a_real_emoji_reaction_panel(self):
         start = FakeInteraction()
