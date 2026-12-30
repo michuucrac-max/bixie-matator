@@ -256,6 +256,24 @@ class RoleSetupTests(unittest.TestCase):
         }))
         self.assertIn(("server-1", "member-2", "role-2"), self.bot.members.added)
 
+    def test_counter_commands_require_manage_server_not_only_manage_roles(self):
+        setup = self.bot._handlers[("command", "counter-setup")]
+
+        denied = FakeInteraction()
+        denied.data["permissions"] = "4"  # Manage roles only
+        asyncio.run(setup(denied, channel={"id": "channel-1"}, kind="channels"))
+        self.assertIn("Manage server", denied.replies[0][0])
+        self.assertEqual(self.bot.channels.edited, [])
+
+        allowed = FakeInteraction()
+        allowed.data["permissions"] = "2"  # Manage server
+        asyncio.run(setup(allowed, channel={"id": "channel-1"}, kind="channels"))
+        self.assertIn("configured", allowed.replies[0][0].lower())
+        self.assertEqual(
+            self.bot.channels.edited,
+            [("channel-1", {"name": "💬 Channels: 1"})],
+        )
+
     def test_counters_use_cached_members_channels_and_roles(self):
         self.assertEqual(_counter_value(self.bot, "server-1", "members"), 2)
         self.assertEqual(_counter_value(self.bot, "server-1", "channels"), 1)
