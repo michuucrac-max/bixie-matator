@@ -349,7 +349,12 @@ async def _assign_autoroles(bot: Any, event: Mapping[str, Any]) -> None:
     role_ids = state["autoroles"].get(server_id, [])
     if not isinstance(role_ids, list) or not role_ids:
         return
-    current_roles = set(str(item) for item in (member.get("roles", []) if isinstance(member, Mapping) else []))
+    current_roles = set()
+    for item in (member.get("roles", []) if isinstance(member, Mapping) else []):
+        if isinstance(item, Mapping):
+            item = item.get("id") or item.get("role_id")
+        if item is not None:
+            current_roles.add(str(item))
     for role_id in role_ids:
         role_id = str(role_id)
         if role_id in current_roles:
@@ -388,8 +393,7 @@ def _counter_value(bot: Any, server_id: str, kind: str) -> int | None:
         return sum(
             1 for item in channels
             if isinstance(item, Mapping)
-            and str(item.get("kind") or item.get("type") or "").casefold() != "category"
-            and int(item.get("type", -1)) != 4
+            and str(item.get("kind") or item.get("type") or "").casefold() not in {"category", "4"}
         )
     if kind == "roles":
         roles = server.get("roles")
