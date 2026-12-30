@@ -256,6 +256,11 @@ def _safe_message_text(value: Any) -> str:
     )
 
 
+def _is_permanent_channel_access_error(error: ApiError) -> bool:
+    """A 401/403/404 cannot succeed until credentials or channel access change."""
+    return error.status in {401, 403, 404}
+
+
 async def _poll_discord_outbox(bot: Bot, server_id: str) -> None:
     while True:
         config = _config_for_server(server_id)
@@ -288,7 +293,7 @@ async def _poll_discord_outbox(bot: Bot, server_id: str) -> None:
                 try:
                     await bot.messages.send(channel_id, formatted)
                 except ApiError as error:
-                    if error.status in {401, 403, 404}:
+                    if _is_permanent_channel_access_error(error):
                         log.error(
                             "Bixie Relay delivery paused for Matator server %s and channel %s "
                             "(HTTP %s, %s). The queued message was kept. For 403/404, give the "
