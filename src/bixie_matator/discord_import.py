@@ -578,6 +578,12 @@ async def _apply_channel_overwrites(
         if not target_id:
             skipped += 1
             continue
+        if forced_default_deny:
+            # A missing member-specific exception cannot safely be represented.
+            # Prevent a role-level channel allow from undoing the conservative
+            # default deny for the affected visibility/connectivity bits.
+            allow &= ~forced_default_deny
+            deny |= forced_default_deny
         ordered.append((target_id, allow, deny))
 
     applied = 0
