@@ -214,7 +214,7 @@ class RoleSetupTests(unittest.TestCase):
     def test_autorole_add_is_applied_on_member_join(self):
         add_command = self.bot._handlers[("command", "autorole-add")]
         interaction = FakeInteraction(options={"role": {"id": "role-2"}})
-        asyncio.run(add_command(interaction))
+        asyncio.run(add_command(interaction, role={"id": "role-2"}))
 
         self.assertIn("Games", interaction.replies[0][0])
         join = self.bot._events["MEMBER_JOIN"][0]
