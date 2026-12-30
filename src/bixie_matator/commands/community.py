@@ -441,53 +441,81 @@ def register_community_commands(bot: Bot) -> None:
             {"name": "channel", "about": "Channel for the rules and verification card", "kind": "channel", "required": True},
             {"name": "role", "about": "Safe role to assign after acceptance", "kind": "role", "required": True},
             {"name": "title", "about": "Rules card title", "kind": "text", "required": True},
-            {"name": "rules", "about": "Rules shown before verification", "kind": "text", "required": True},
         ],
     )
-    async def verification_setup(interaction, channel, role, title, rules):
+    async def verification_setup(interaction, channel, role, title):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
             return
         channel_id = _valid_channel(bot, server_id, channel)
         role_info = _valid_automation_role(bot, server_id, role)
         title_text = str(title or "").strip()
-        rules_text = str(rules or "").strip()
-        if not channel_id or not role_info or not title_text or len(title_text) > 100 or not rules_text or len(rules_text) > 3500:
+        if not channel_id or not role_info or not title_text or len(title_text) > 100:
             await interaction.reply(
-                "Choose a channel and a non-privileged role from this server. The title limit is 100 characters and the rules limit is 3,500.",
+                "Choose a channel and a non-privileged role from this server. The title limit is 100 characters.",
                 private=True,
             )
             return
         role_id, role_name = role_info
+        _prune_drafts()
+        token = secrets.token_urlsafe(9)
+        _DRAFTS[token] = {
+            "kind": "verification",
+            "created_at": time.monotonic(),
+            "user_id": _interaction_user_id(interaction),
+            "server_id": server_id,
+            "channel_id": channel_id,
+            "role_id": role_id,
+            "role_name": role_name,
+            "title": title_text,
+        }
+        await interaction.show_form(
+            f"bixie_verification_rules:{token}",
+            "Community setup · Rules",
+            [{"id": "rules", "label": "Rules shown before verification", "long": True}],
+        )
+
+    @bot.form("bixie_verification_rules")
+    async def publish_verification_rules(interaction):
+        token = interaction.argument
+        draft = _draft_for(interaction, token)
+        if not draft or draft.get("kind") != "verification":
+            await interaction.reply("This verification setup expired or belongs to someone else. Run /verification-setup again.", private=True)
+            return
+        rules_text = str(interaction.options.get("rules") or "").strip()
+        if not rules_text or len(rules_text) > 3500:
+            await interaction.reply("Rules must contain 1–3,500 characters. Start /verification-setup again to retry.", private=True)
+            return
         await interaction.wait(content="Publishing the rules and verification card…", private=True)
         try:
             message = await bot.messages.send(
-                channel_id,
+                draft["channel_id"],
                 cards=[{
-                    "title": title_text,
+                    "title": draft["title"],
                     "text": rules_text,
                     "color": _DEFAULT_CARD_COLOUR,
-                    "fields": [{"name": "Verification", "value": f"Select the button below to accept and receive **{role_name}**."}],
+                    "fields": [{"name": "Verification", "value": f"Select the button below to accept and receive **{draft['role_name']}**."}],
                 }],
                 buttons=[{"id": "bixie_community_verify", "label": "I agree · Verify", "main": True}],
             )
             message_id = _message_id(message)
             if not message_id:
                 raise RuntimeError("Matador did not return a message ID.")
-            _change_server(server_id, lambda config: config.update({
+            _change_server(draft["server_id"], lambda config: config.update({
                 "verification": {
-                    "channel_id": channel_id,
+                    "channel_id": draft["channel_id"],
                     "message_id": message_id,
-                    "role_id": role_id,
-                    "role_name": role_name,
-                    "title": title_text,
+                    "role_id": draft["role_id"],
+                    "role_name": draft["role_name"],
+                    "title": draft["title"],
                 }
             }))
         except Exception:
             log.exception("Could not publish or save the verification card.")
             await interaction.edit("The verification card could not be published and saved. Check the bot's channel permissions.")
             return
-        await interaction.edit(f"Rules and verification card published. The button assigns **{role_name}** after a member accepts.")
+        _DRAFTS.pop(token, None)
+        await interaction.edit(f"Rules and verification card published. The button assigns **{draft['role_name']}** after a member accepts.")
 
     @bot.button("bixie_community_verify")
     async def verify_member(interaction):
