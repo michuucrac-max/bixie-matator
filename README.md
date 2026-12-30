@@ -66,19 +66,28 @@ Before enabling global registration, review the complete command catalogue and c
 
 ## Altare deployment notes
 
-Bixie Matator is intended to run as a child process inside the existing Altare application, alongside the Node.js Discord bot. It does not require a second Altare application.
+Bixie Matator runs as a child process inside the existing Altare application, alongside the Node.js Discord bot. It does not require a second Altare application.
 
-The Node.js process manager and the Discord command that starts Matator are a separate integration task in the Discord repository. This repository will not contain Discord.js code or modify the Discord runtime.
+The small control-plane bridge lives in the separate Bixie Discord repository. It clones or fast-forward updates this repository in its own working directory, installs Python packages into a Matator-local dependency folder, then starts `python -m bixie_matator` as a separate process. This repository contains no Discord.js code and does not modify the Discord runtime.
 
-The Matator process must be started on demand, not automatically at every Bixie startup. The future Bixie control command must:
+Matator starts only when a verified Bixie developer uses `b;ejecutar matator`. The bridge checks the developer allow-list, detects an already-running process, prevents duplicate starts, reports setup failures to the console, and stops the child process during Bixie's graceful shutdown.
 
-1. Check the developer allow-list.
-2. Detect whether the Matator process is already running.
-3. Start only this project in its own working directory.
-4. Report startup failures without terminating the Discord bot.
-5. Prevent duplicate Matator instances.
+Add these protected environment variables to the existing Altare application:
 
-Both processes will share the Altare container's CPU, memory and filesystem limits.
+```env
+MATADOR_TOKEN=
+MATADOR_APP_ID=
+MATADOR_TEST_SERVER_ID=
+MATADOR_ALLOW_GLOBAL_COMMANDS=false
+MATATOR_HOME=/tmp/bixie-matator
+MATATOR_PYTHON=python3
+```
+
+Use the bot token and application ID from the Matador developer portal. Keep `MATADOR_TEST_SERVER_ID` set while developing. Do not enable global command registration until the complete production command catalogue is ready: Matador's SDK replaces the application's whole command list when the bot starts.
+
+The Pelican Node.js 22 image used by this style of Altare server includes Python 3, Git and curl. The bridge downloads the pip zip application and installs dependencies under the Matator checkout, rather than modifying the container's system Python packages. Python 3.11 or newer is required.
+
+Both processes share the Altare container's CPU, memory and filesystem limits.
 
 ## Project structure
 
