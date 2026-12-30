@@ -262,7 +262,7 @@ async def _apply_channel_overwrites(
     destination_channel_id: str,
     source_overwrites: Any,
     role_map: Mapping[str, str],
-) -> tuple[bool, int, int]:
+) -> tuple[bool, int, int, int]:
     """Apply translated role overwrites.
 
     Returns (default-role-overwrite-failed, applied_count, skipped_count).
@@ -270,7 +270,7 @@ async def _apply_channel_overwrites(
     """
 
     if not isinstance(source_overwrites, list):
-        return False, 0, 0
+        return False, 0, 0, 0
 
     ordered = sorted(
         source_overwrites,
@@ -278,6 +278,7 @@ async def _apply_channel_overwrites(
     )
     applied = 0
     skipped = 0
+    unsupported_total = 0
 
     for overwrite in ordered:
         if not isinstance(overwrite, Mapping):
@@ -298,6 +299,7 @@ async def _apply_channel_overwrites(
         try:
             allow, unsupported_allow = translate_discord_permissions(overwrite.get("allow", "0"))
             deny, unsupported_deny = translate_discord_permissions(overwrite.get("deny", "0"))
+            unsupported_total += unsupported_allow + unsupported_deny
         except ValueError:
             skipped += 1
             continue
@@ -314,14 +316,20 @@ async def _apply_channel_overwrites(
                 deny=str(deny),
             )
             applied += 1
-        except ApiError:
+        except Exception as error:
             if source_target_id == source_guild_id:
                 # Never leave a channel with failed @everyone rules: it could become public.
-                await bot.channels.delete(destination_channel_id)
-                return True, applied, skipped + 1
+                try:
+                    await bot.channels.delete(destination_channel_id)
+                except Exception as delete_error:
+                    raise DiscordImportError(
+                        f"Matator could not apply the default-role privacy rule or remove channel {destination_channel_id}. "
+                        "Check that channel manually before retrying."
+                    ) from delete_error
+                return True, applied, skipped + 1, unsupported_total
             skipped += 1
 
-    return False, applied, skipped
+    return False, applied, skipped, unsupported_total
 
 
 async def import_discord_structure(
@@ -359,6 +367,7 @@ async def import_discord_structure(
         "role_colours_sent": 0,
         "role_colours_skipped": 0,
         "unsupported_permissions": 0,
+        "unsupported_channel_permissions": 0,
         "member_overwrites_skipped": 0,
         "channels_without_parent": 0,
         "failed_resources": 0,
@@ -397,6 +406,7 @@ async def import_discord_structure(
         channel for channel in channels
         if isinstance(channel, Mapping) and matator_channel_kind(channel.get("type"))
     ]
+    source_channels_by_id = {str(channel.get("id")): channel for channel in supported if channel.get("id")}
     categories = sorted(
         [channel for channel in supported if matator_channel_kind(channel.get("type")) == "category"],
         key=lambda channel: _integer(channel.get("position")),
@@ -410,6 +420,7 @@ async def import_discord_structure(
         source_channel_id = str(source_channel.get("id") or "")
         parent_source_id = str(source_channel.get("parent_id") or "")
         parent_target_id = category_map.get(parent_source_id) if parent_source_id else None
+        parent_source = source_channels_by_id.get(parent_source_id) if parent_source_id else None
 
         try:
             target_channel_id, parent_sent = await _create_channel(
@@ -425,8 +436,19 @@ async def import_discord_structure(
         if parent_target_id and not parent_sent:
             report["channels_without_parent"] += 1
 
-        overwrites = source_channel.get("overwrites", [])
-        default_failed, applied, skipped = await _apply_channel_overwrites(
+        # Discord category rules are inherited by synced channels. Replicate those
+        # rules on the child as well, so a missing Matator parent_id cannot expose it.
+        inherited = parent_source.get("overwrites", []) if isinstance(parent_source, Mapping) else []
+        own = source_channel.get("overwrites", [])
+        merged: dict[tuple[str, int], Mapping[str, Any]] = {}
+        for overwrite in inherited if isinstance(inherited, list) else []:
+            if isinstance(overwrite, Mapping):
+                merged[(str(overwrite.get("id") or ""), _integer(overwrite.get("type"), default=-1))] = overwrite
+        for overwrite in own if isinstance(own, list) else []:
+            if isinstance(overwrite, Mapping):
+                merged[(str(overwrite.get("id") or ""), _integer(overwrite.get("type"), default=-1))] = overwrite
+        overwrites = list(merged.values())
+        default_failed, applied, skipped, unsupported_overwrites = await _apply_channel_overwrites(
             bot,
             destination_server_id,
             source_guild_id,
@@ -436,6 +458,7 @@ async def import_discord_structure(
         )
         report["channel_overwrites_applied"] += applied
         report["channel_overwrites_skipped"] += skipped
+        report["unsupported_channel_permissions"] += unsupported_overwrites
 
         if default_failed:
             report["failed_resources"] += 1
