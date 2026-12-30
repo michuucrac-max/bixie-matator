@@ -192,7 +192,17 @@ def _cached_server(bot: Any, destination_server_id: str) -> Mapping[str, Any]:
 
     wanted_id = str(destination_server_id).strip()
     cache = getattr(bot, "cache", None)
-    servers = getattr(cache, "servers", None) if cache is not None else None
+    if cache is None or not hasattr(cache, "servers"):
+        log.error(
+            "Import cannot access the Matador Gateway cache. The installed matador-chat SDK "
+            "is too old or does not expose Cache; required range is >=0.5.0,<0.6.0."
+        )
+        raise DiscordImportError(
+            "The installed matador-chat SDK does not provide the Gateway cache required by /import. "
+            "Bixie Matator requires matador-chat>=0.5.0,<0.6.0. Refresh Matator's isolated "
+            "dependencies and restart the process. No resources were changed."
+        )
+    servers = getattr(cache, "servers", None)
 
     server = None
     getter = getattr(cache, "server", None) if cache is not None else None
