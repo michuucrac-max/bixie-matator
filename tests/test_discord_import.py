@@ -245,6 +245,8 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(report["categories_created"], 1)
         self.assertEqual(report["channels_reordered"], 1)
         self.assertEqual(report["channels_without_parent"], 0)
+        self.assertEqual(bot.channels.overwrites, [])
+        self.assertEqual(bot.channels.deleted, [])
         self.assertEqual(bot.roles.created[1][1]["color"], "#FF0000")
         role_order = bot.roles.reorders[0][1]
         self.assertEqual(role_order, ["mat-role-2", "mat-role-1"])
@@ -352,21 +354,45 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(report["roles_missing"], 1)
         self.assertEqual(bot.roles.created, [])
 
-    def test_member_specific_access_is_skipped_but_channel_is_kept_private_by_default(self):
-        bot = FakeBot()
+    def test_channel_overwrites_are_ignored_and_never_delete_channels(self):
+        bot = FakeBot(fail_default_overwrite=True)
         snapshot = make_snapshot(
-            everyone_permissions=str(1 << 10),
-            channels=[{
-                "id": "member-private-room",
-                "name": "private",
-                "type": 0,
-                "parent_id": None,
-                "position": 0,
-                "overwrites": [
-                    {"id": "member-1", "type": 1, "allow": "0", "deny": str(1 << 10)}
-                ],
-            }],
+            channels=[
+                {
+                    "id": "source-category",
+                    "name": "Staff",
+                    "type": 4,
+                    "parent_id": None,
+                    "position": 0,
+                    "overwrites": [
+                        {
+                            "id": "12345678901234567",
+                            "type": 0,
+                            "allow": "0",
+                            "deny": str(1 << 10),
+                        }
+                    ],
+                },
+                {
+                    "id": "member-private-room",
+                    "name": "staff-chat",
+                    "type": 0,
+                    "parent_id": "source-category",
+                    "position": 1,
+                    "overwrites": [
+                        {
+                            "id": "member-1",
+                            "type": 1,
+                            "allow": "0",
+                            "deny": str(1 << 10),
+                        }
+                    ],
+                },
+            ],
         )
+        # The source @everyone baseline is no longer required because channel
+        # permission data is deliberately excluded from this import.
+        snapshot.pop("everyone_permissions")
 
         with tempfile.TemporaryDirectory() as directory, patch.dict(
             os.environ,
@@ -374,142 +400,19 @@ class DiscordImportTranslationTests(unittest.TestCase):
         ):
             report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
 
-        self.assertEqual(report["channels_created"], 1)
-        self.assertEqual(report["channels_rejected_for_access_rules"], 0)
-        self.assertEqual(report["member_overwrites_skipped"], 1)
+        self.assertEqual(report["channels_created"], 2)
+        self.assertEqual(report["categories_created"], 1)
+        self.assertEqual(report["channel_permissions_copied"], 0)
+        self.assertEqual(bot.channels.overwrites, [])
         self.assertEqual(bot.channels.deleted, [])
-        self.assertEqual(bot.channels.overwrites[0][2]["allow"], "0")
-        self.assertEqual(bot.channels.overwrites[0][2]["deny"], str(1 << 10))
-
-    def test_member_specific_exception_cannot_be_overridden_by_role_channel_allow(self):
-        bot = FakeBot()
-        source_guild_id = "12345678901234567"
-        view_channel = 1 << 10
-        snapshot = make_snapshot(
-            everyone_permissions=str(view_channel),
-            roles=[{
-                "id": "source-staff",
-                "name": "Staff",
-                "permissions": "0",
-                "colour": 0,
-                "position": 1,
-                "managed": False,
-            }],
-            channels=[{
-                "id": "member-private-room",
-                "name": "staff-room",
-                "type": 0,
-                "parent_id": None,
-                "position": 0,
-                "overwrites": [
-                    {
-                        "id": "source-staff",
-                        "type": 0,
-                        "allow": str(view_channel),
-                        "deny": "0",
-                    },
-                    {
-                        "id": "member-1",
-                        "type": 1,
-                        "allow": "0",
-                        "deny": str(view_channel),
-                    },
-                ],
-            }],
+        self.assertEqual(report["channels_reordered"], 1)
+        self.assertEqual(
+            bot.channels.reorders[0][1],
+            [
+                {"id": "mat-channel-1", "parent_id": None},
+                {"id": "mat-channel-2", "parent_id": "mat-channel-1"},
+            ],
         )
-
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ,
-            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
-        ):
-            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
-
-        self.assertEqual(report["channels_created"], 1)
-        self.assertEqual(report["member_overwrites_skipped"], 1)
-        self.assertEqual(bot.channels.deleted, [])
-        everyone = next(item for item in bot.channels.overwrites if item[1] == "destination-server")
-        staff = next(item for item in bot.channels.overwrites if item[1] == "mat-role-1")
-        self.assertEqual(everyone[2]["deny"], str(view_channel))
-        self.assertEqual(staff[2]["allow"], "0")
-        self.assertEqual(staff[2]["deny"], str(view_channel))
-
-    def test_missing_role_access_rule_keeps_channel_and_denies_default_access(self):
-        bot = FakeBot()
-        snapshot = make_snapshot(
-            everyone_permissions=str(1 << 10),
-            channels=[{
-                "id": "external-role-private-room",
-                "name": "restricted",
-                "type": 0,
-                "parent_id": None,
-                "position": 0,
-                "overwrites": [
-                    {"id": "missing-role", "type": 0, "allow": "0", "deny": str(1 << 10)}
-                ],
-            }],
-        )
-
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ,
-            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
-        ):
-            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
-
-        self.assertEqual(report["channels_created"], 1)
-        self.assertEqual(report["channels_rejected_for_access_rules"], 0)
-        self.assertEqual(bot.channels.deleted, [])
-        self.assertEqual(bot.channels.overwrites[0][2]["deny"], str(1 << 10))
-
-    def test_default_role_visibility_is_explicit_when_source_has_no_channel_overwrite(self):
-        bot = FakeBot()
-        snapshot = make_snapshot(
-            everyone_permissions=str(1 << 10),
-            channels=[{
-                "id": "public-room",
-                "name": "general",
-                "type": 0,
-                "parent_id": None,
-                "position": 0,
-                "overwrites": [],
-            }],
-        )
-
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ,
-            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
-        ):
-            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
-
-        self.assertEqual(report["channels_created"], 1)
-        self.assertEqual(bot.channels.overwrites[0][1], "destination-server")
-        self.assertEqual(bot.channels.overwrites[0][2]["allow"], str(1 << 10))
-        self.assertEqual(bot.channels.overwrites[0][2]["deny"], "0")
-
-    def test_voice_channel_translates_default_connect_and_view_permissions(self):
-        source_mask = (1 << 10) | (1 << 20)
-        bot = FakeBot()
-        snapshot = make_snapshot(
-            everyone_permissions=str(source_mask),
-            channels=[{
-                "id": "voice-lounge",
-                "name": "Lounge",
-                "type": 2,
-                "parent_id": None,
-                "position": 0,
-                "overwrites": [],
-            }],
-        )
-
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ,
-            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
-        ):
-            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
-
-        expected = str((1 << 10) | (1 << 20))
-        self.assertEqual(report["channels_created"], 1)
-        self.assertEqual(bot.channels.overwrites[0][2]["allow"], expected)
-        self.assertEqual(bot.channels.overwrites[0][2]["deny"], "0")
 
     def test_rerunning_import_updates_mapped_roles_and_channels_without_creating_duplicates(self):
         snapshot = make_snapshot(
@@ -569,40 +472,10 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(second_report["channels_updated"], 1)
         self.assertEqual(len(second_bot.roles.created), 0)
         self.assertEqual(len(second_bot.channels.created), 0)
+        self.assertEqual(second_bot.channels.overwrites, [])
+        self.assertEqual(second_bot.channels.deleted, [])
         self.assertEqual(second_bot.channels.updated, [("mat-channel-1", {"name": "general"})])
 
-    def test_default_permission_failure_deletes_channel_to_avoid_exposing_it(self):
-        bot = FakeBot(fail_default_overwrite=True)
-        snapshot = make_snapshot(
-            everyone_permissions="0",
-            channels=[{
-                "id": "private-room",
-                "name": "private",
-                "type": 0,
-                "parent_id": None,
-                "position": 0,
-                "overwrites": [],
-            }],
-        )
-
-        with tempfile.TemporaryDirectory() as directory, patch.dict(
-            os.environ,
-            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
-        ):
-            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
-
-        self.assertEqual(report["channels_created"], 0)
-        self.assertEqual(report["failed_resources"], 1)
-        self.assertEqual(bot.channels.deleted, ["mat-channel-1"])
-
-    def test_invalid_default_permission_baseline_stops_before_creating_resources(self):
-        bot = FakeBot()
-        snapshot = make_snapshot(channels=[])
-        snapshot.pop("everyone_permissions")
-
-        with self.assertRaises(Exception):
-            asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
-        self.assertEqual(bot.roles.created, [])
 
 
 if __name__ == "__main__":
