@@ -299,6 +299,16 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(self.bot.members.added, [("server-1", "new-member", "verified")])
         self.assertFalse(community._ACTIVE_CAPTCHAS)
 
+    def test_a_member_cannot_open_overlapping_dm_captchas_from_multiple_panels(self):
+        first_panel = self.configure_verification_panel(method="code", name="Code gate")
+        self.start_captcha(first_panel, user_id="same-member")
+        second_panel = self.configure_verification_panel(method="math", name="Math gate")
+        second = self.start_captcha(second_panel, user_id="same-member")
+
+        self.assertEqual(self.bot.dms.opened, [["same-member"]])
+        self.assertIn("private CAPTCHA open", second.replies[-1][0])
+        self.assertEqual(len(community._ACTIVE_CAPTCHAS), 1)
+
     def test_math_captcha_uses_a_private_dm_challenge(self):
         panel = self.configure_verification_panel(method="math", name="Math gate")
         self.start_captcha(panel, user_id="math-member")
