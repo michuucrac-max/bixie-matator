@@ -12,50 +12,16 @@ from typing import Any
 import aiohttp
 from matador import ApiError
 
+from bixie_bridge import (
+    discord_colour_to_matador as bridge_discord_colour_to_matador,
+    discord_role_to_matador,
+    discord_channel_to_matador,
+    translate_discord_permissions as bridge_translate_discord_permissions,
+)
+
 
 log = logging.getLogger("bixie_matator.discord_import")
 
-
-# Discord permission bit index -> the documented Matator permission bit index.
-# Unsupported permissions are deliberately omitted, never guessed.
-DISCORD_TO_MATATOR_PERMISSION_BITS = {
-    0: 4,    # Create invites
-    1: 5,    # Kick members
-    2: 6,    # Ban members
-    3: 0,    # Administrator -> Matator Admin
-    4: 3,    # Manage channels
-    5: 1,    # Manage server
-    6: 18,   # Add reactions
-    7: 8,    # View audit log
-    9: 22,   # Stream -> Share screen and camera
-    10: 10,  # View channel
-    11: 11,  # Send messages
-    13: 13,  # Manage messages (Matator bit 12 is unmapped)
-    14: 14,  # Embed links
-    15: 15,  # Attach files
-    16: 16,  # Read history
-    17: 17,  # Mention everyone
-    20: 20,  # Connect
-    21: 21,  # Speak
-    22: 23,  # Mute members
-    24: 24,  # Move members
-    27: 26,  # Manage nicknames
-    28: 2,   # Manage roles
-    29: 9,   # Manage webhooks
-    31: 19,  # Use app commands
-    33: 25,  # Manage events
-    40: 7,   # Moderate members -> Time out members
-}
-
-DISCORD_CHANNEL_KINDS = {
-    0: "text",
-    2: "voice",
-    4: "category",
-    5: "announcement",
-    13: "stage",
-    15: "forum",
-    16: "forum",  # Matator has no separate media-channel kind.
-}
 
 MAX_IMPORT_ROLES = 250
 MAX_IMPORT_CHANNELS = 500
@@ -76,42 +42,41 @@ def _integer(value: Any, *, default: int = 0) -> int:
 
 
 def translate_discord_permissions(value: Any) -> tuple[int, int]:
-    """Translate a Discord permission bitfield into Matator bits.
-
-    Returns (translated_mask, unsupported_permission_count).
-    """
-
-    discord_mask = _integer(value, default=-1)
-    if discord_mask < 0:
-        raise ValueError("A source permission mask is invalid.")
-
-    matator_mask = 0
-    unsupported = 0
-    bit = 0
-    remaining = discord_mask
-    while remaining:
-        if remaining & 1:
-            target_bit = DISCORD_TO_MATATOR_PERMISSION_BITS.get(bit)
-            if target_bit is None:
-                unsupported += 1
-            else:
-                matator_mask |= 1 << target_bit
-        remaining >>= 1
-        bit += 1
-    return matator_mask, unsupported
+    """Compatibility wrapper around the shared Bixie Bridge permission map."""
+    translated = bridge_translate_discord_permissions(value)
+    return _integer(translated["bitfield"], default=-1), len(translated["unsupported"])
 
 
 def discord_colour_to_matator(value: Any) -> str | None:
-    """Convert Discord's decimal RGB role colour to Matator's hex colour form."""
-
-    colour = _integer(value)
-    if colour <= 0:
-        return None
-    return f"#{colour & 0xFFFFFF:06X}"
+    """Use the shared Bixie Bridge RGB-to-hex converter."""
+    return bridge_discord_colour_to_matador(value)
 
 
 def matator_channel_kind(discord_type: Any) -> str | None:
-    return DISCORD_CHANNEL_KINDS.get(_integer(discord_type, default=-1))
+    """Resolve a Discord channel type through the shared Bixie Bridge mapping."""
+    translated = discord_channel_to_matador({"name": "channel", "type": discord_type})
+    payload = translated.get("payload")
+    return str(payload["kind"]) if isinstance(payload, Mapping) and payload.get("kind") else None
+
+
+def _translated_role(source_role: Mapping[str, Any]) -> dict[str, Any]:
+    """Convert a source role locally and cross-check any Discord-side conversion."""
+    translated = discord_role_to_matador(source_role)
+    incoming = source_role.get("bridge_translation")
+    if isinstance(incoming, Mapping):
+        candidate = incoming.get("matador_role")
+        if (
+            incoming.get("spec") == "bixie-bridge"
+            and incoming.get("version") == 1
+            and isinstance(candidate, Mapping)
+            and dict(candidate) != translated["payload"]
+        ):
+            log.warning(
+                "Discord and Matator Bixie Bridge role conversions differ for source role ID=%r; "
+                "using the Matator-side conversion.",
+                source_role.get("id"),
+            )
+    return translated
 
 
 def _optional_field_rejected(error: Exception, field: str) -> bool:
@@ -433,12 +398,15 @@ async def fetch_discord_snapshot(invite_url: str, guild_id: str) -> dict[str, An
 
 
 async def _create_role(bot: Any, destination_server_id: str, source_role: Mapping[str, Any]):
-    source_permissions, unsupported = translate_discord_permissions(
-        source_role.get("permissions", "0")
-    )
-    name = _safe_resource_name(source_role.get("name"), "Imported role")
-    colour = discord_colour_to_matator(source_role.get("colour"))
-    fields = {"name": name, "permissions": str(source_permissions)}
+    translated = _translated_role(source_role)
+    payload = translated["payload"]
+    name = str(payload["name"])
+    unsupported = len(translated["metadata"]["unsupported_permissions"])
+    colour = payload.get("color")
+    fields = {
+        "name": name,
+        "permissions": str(payload["permissions"]),
+    }
 
     colour_sent = False
     if colour:
@@ -464,18 +432,17 @@ async def _update_role(
     target_role_id: str,
     source_role: Mapping[str, Any],
 ) -> int:
-    permissions, unsupported = translate_discord_permissions(
-        source_role.get("permissions", "0")
-    )
+    translated = _translated_role(source_role)
+    payload = translated["payload"]
     fields = {
-        "name": _safe_resource_name(source_role.get("name"), "Imported role"),
-        "permissions": str(permissions),
-        "color": discord_colour_to_matator(source_role.get("colour")),
-        "hoist": bool(source_role.get("hoist")),
-        "mentionable": bool(source_role.get("mentionable")),
+        "name": str(payload["name"]),
+        "permissions": str(payload["permissions"]),
+        "color": payload.get("color"),
+        "hoist": bool(payload.get("hoist")),
+        "mentionable": bool(payload.get("mentionable")),
     }
     await bot.roles.edit(destination_server_id, target_role_id, **fields)
-    return unsupported
+    return len(translated["metadata"]["unsupported_permissions"])
 
 
 async def _apply_role_order(
