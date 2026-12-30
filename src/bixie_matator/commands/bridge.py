@@ -95,7 +95,7 @@ def _channel_option_details(value: Any) -> tuple[str, str | None, str | None]:
 
     if isinstance(value, Mapping):
         selected_server_id = value.get("server_id") or value.get("guild_id")
-        selected_name = value.get("name") or value.get("channel_name")
+        selected_name = value.get("name") or value.get("channel_name") or value.get("label")
         nested_server = value.get("server")
         if not selected_server_id and isinstance(nested_server, Mapping):
             selected_server_id = nested_server.get("id")
@@ -164,6 +164,11 @@ def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
             candidate = cache.channel(channel_id)
             if isinstance(candidate, Mapping):
                 channel = candidate
+
+    # Matator may serialise a channel option as its visible name instead of its ID.
+    # Try that exact name only inside the active server, after the ID lookup misses.
+    if channel is None and not selected_name and channel_reference:
+        selected_name = channel_reference.lstrip("#").strip()
 
     if channel is None and selected_name:
         matches = [
