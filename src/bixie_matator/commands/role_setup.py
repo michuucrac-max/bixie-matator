@@ -586,17 +586,21 @@ async def _apply_counter(
     return True, f"Live {label.casefold()} counter configured: **{desired_name}**."
 
 
-async def _refresh_server_counters(bot: Any, server_id: str) -> None:
+async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, int]:
+    """Refresh this server's live counters and report what the API accepted."""
+    result = {"total": 0, "updated": 0, "unchanged": 0, "failed": 0, "unavailable": 0}
     if not server_id:
-        return
+        return result
     state = _read_state()
     counters = [
         item for item in state["counters"]
         if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
     ]
+    result["total"] = len(counters)
     server = _cached_server(bot, server_id)
     if not server:
-        return
+        result["unavailable"] = len(counters)
+        return result
     channels = server.get("channels", [])
     by_id = {
         str(channel.get("id")): channel
@@ -610,16 +614,22 @@ async def _refresh_server_counters(bot: Any, server_id: str) -> None:
         value = _counter_value(bot, server_id, kind)
         channel = by_id.get(channel_id)
         if value is None or not channel:
+            result["unavailable"] += 1
             continue
         desired_name = f"{symbol} {label}: {value}"[:100]
         if str(channel.get("name") or "") == desired_name:
+            result["unchanged"] += 1
             continue
         try:
             await bot.channels.edit(channel_id, name=desired_name)
+            result["updated"] += 1
         except ApiError as error:
+            result["failed"] += 1
             log.warning("Could not update %s counter channel %s (HTTP %s).", kind, channel_id, error.status)
         except Exception:
+            result["failed"] += 1
             log.exception("Could not update %s counter channel %s.", kind, channel_id)
+    return result
 
 
 def register_role_setup_commands(bot: Bot) -> None:
