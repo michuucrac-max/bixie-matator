@@ -35,18 +35,10 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /autorole-list
 /counter-setup channel:#member-counter kind:members
 /counter-remove channel:#member-counter
-/welcome-setup channel:#welcome message:Welcome {user} to {server}!
-/farewell-setup channel:#farewell message:{user_id} has left {server}.
-/verification-setup channel:#rules role:Verified title:Community rules
-/suggestion-setup channel:#suggestions
+/community-setup
+/community-test
 /suggest
-/suggestion-review channel:#suggestions message_id:123456 status:accepted
-/introduction-setup channel:#introductions
 /introduce
-/community-poll question:Which game next? choices:Chess | Trivia | Drawing hours:24
-/community-event name:Game night starts:2030-01-03T18:00:00-05:00 ends:2030-01-03T20:00:00-05:00 place:General voice room
-/community-announce channel:#announcements title:Weekend event message:Join us this Saturday.
-/community-status
 /import
 ```
 
@@ -106,82 +98,78 @@ The publisher uses Matador's documented `cards` payload with `title`, `text`, `c
 
 ## Community system
 
-Community settings and records are stored separately from Discord under `$MATATOR_HOME/.state/community.json`, grouped by Matator server ID.
+Community settings and records are stored separately from Discord under \`$MATATOR_HOME/.state/community.json\`, grouped by Matator server ID. The setup experience is deliberately centralised: administrators run one command, then configure each feature from a private panel. It does not create a separate slash command for every setting.
+
+### Open Community Setup
+
+~~~text
+/community-setup
+~~~
+
+The private panel contains six sections: welcome messages, farewell messages, CAPTCHA verification, suggestions, introductions, and community activities. Select a section, choose channels or roles from Matator's native menus, and complete the short forms. Buttons return to the dashboard, disable a feature or manage an existing verification panel.
+
+Configuration actions require Matador Admin or Manage server. The setup session is bound to the member and server that opened it and expires after 15 minutes. Saved settings remain scoped to that Matator server.
 
 ### Welcome and farewell messages
 
-Configure a channel and message:
+Open **Community Setup → Welcome messages** or **Farewell messages**. Choose a text channel and enter the message template.
 
-```text
-/welcome-setup channel:#welcome message:Welcome {user} to {server}!
-/farewell-setup channel:#farewell message:{user_id} has left {server}.
-```
+Welcome messages support \`{user}\`, \`{user_id}\` and \`{server}\`. The member-leave event only supplies the user ID, so farewell messages use \`{user_id}\` and \`{server}\` as the reliable placeholders. The Gateway events send messages automatically when members join or leave.
 
-The welcome event can fill in `{user}`, `{user_id}` and `{server}`. The member-leave event only supplies the user ID to the bot, so farewell messages use `{user_id}` as the reliable identity placeholder. Disable either feature with `/welcome-disable` or `/farewell-disable`.
+### CAPTCHA verification
 
-### Rules and verification
+Open **Community Setup → CAPTCHA verification → Create CAPTCHA panel**. Choose the destination channel, a safe verified role, the CAPTCHA method, and then enter the panel name, title, rules, expiry and attempt limit. Each panel has its own channel, role and challenge configuration; up to 20 active panels may be configured per Matator server.
 
-Publish a rules card:
+The available Matator-native challenge methods are adapted from Bixie's Discord verification:
 
-```text
-/verification-setup channel:#rules role:Verified title:Community rules
-```
+| Method | Member experience |
+| --- | --- |
+| **Private code** | Bixie opens a direct message and sends a six-digit, one-use code. The member replies in that DM. |
+| **Maths challenge** | Bixie sends a small arithmetic challenge by direct message. The member replies with the result. |
+| **Word sequence** | Bixie shows a word briefly in a private interaction, hides it, then asks the member to rebuild it by selecting letter buttons in the correct order. |
 
-The command then opens a separate private long-text form for the rules, avoiding a long command parameter. The card includes an **I agree · Verify** button. When a member selects it, Bixie assigns the configured safe role. Use `/verification-disable` to stop the old panel from assigning roles.
+Challenges expire after 60–1,800 seconds. Each panel allows 1–10 attempts. A wrong answer consumes an attempt; exhausting the attempts starts a 60-second cooldown. Expired challenges cannot grant a role, and each active challenge is bound to the member, server and panel that created it. Bixie checks that the panel is still active and the reward role is still safe before assigning anything.
 
-**Access-control warning:** the button itself only assigns a role. It does not create private channels or change channel permissions. To use it as a gate, configure the relevant Matator channel permissions so only verified members can see the member areas. Review those permissions in Matator before opening the server.
+The verified role must not contain Admin, Manage server or Manage roles. The bot must have the Matador permissions and role hierarchy needed to assign it. The direct-message methods require the member to be able to receive DMs from the bot and the bot's **Message content** Gateway intent to be enabled so replies can be read. The word-sequence method uses private buttons and does not need a DM reply.
 
-### Suggestions and moderation decisions
+**Access-control warning:** a successful CAPTCHA assigns the configured role; it does not automatically hide channels or edit channel permissions. Configure Matador's channel access rules separately so unverified members cannot see restricted areas. Review those rules in Matador before opening the server. This first Matator adaptation does not implement Bixie's website-only wait, Cloudflare Turnstile or website verification modes.
 
-Configure a destination and let members submit privately:
+Existing rules-only panels from the earlier community release are recognised as legacy panels and now start the word-sequence challenge. Disable or replace any legacy panel from the same Community Setup section.
 
-```text
-/suggestion-setup channel:#suggestions
+### Suggestions and member introductions
+
+Open **Community Setup → Suggestions** or **Introductions** and choose the destination channel. Members can then use:
+
+~~~text
 /suggest
-/suggestion-review channel:#suggestions message_id:123456 status:accepted
-```
-
-The suggestion is posted as a card with upvote/downvote buttons. Each member has one vote per suggestion and can change or remove it. A moderator can set the status to `accepted`, `declined` or `open`; closed suggestions have their voting buttons removed. The message ID is returned by Matator and is the `message_id` option for review. Use `/suggestion-disable` to stop new submissions without deleting the existing cards.
-
-### Member introductions
-
-```text
-/introduction-setup channel:#introductions
 /introduce
-```
+~~~
 
-The member receives a private text form. Bixie publishes the response as a card in the configured channel. Use `/introduction-disable` to stop new introductions.
+Both commands open a private form. Suggestions are published as cards with 👍 and 👎 buttons; each member has one active vote per suggestion and may change or remove it. Moderators can accept or decline a suggestion using the card's review buttons. Closed suggestions no longer accept votes. The system retains up to 250 suggestion records per server.
+
+Introductions are published as cards in the configured channel. Member-facing commands remain separate because ordinary members need a simple way to submit content without opening the administrator setup panel.
 
 ### Polls, events and announcements
 
-Create a native Matator poll:
+Open **Community Setup → Community activities** to create one of the following:
 
-```text
-/community-poll question:Which game next? choices:Chess | Trivia | Drawing hours:24
-```
+- **Poll:** choose a text channel, enter a question and 2–10 unique choices separated by \`|\`, and set a duration of 1–168 hours.
+- **Event:** enter a name, start and end timestamps in ISO 8601 format with an explicit UTC offset, and a location. The start must be in the future and the end must be later.
+- **Announcement:** choose a text channel and enter a title and message. Bixie publishes it as a Matator card.
 
-Choices are separated by `|`; enter 2–10 unique choices. Poll duration is 1–168 hours (24 by default).
+These features use Matador's native poll, server-event and message-card capabilities rather than Discord payloads.
 
-Create a planned server event:
+### Community Test
 
-```text
-/community-event name:Game night starts:2030-01-03T18:00:00-05:00 ends:2030-01-03T20:00:00-05:00 place:General voice room
-```
+~~~text
+/community-test
+~~~
 
-Start and end times must be ISO 8601 values with an explicit UTC offset, such as `-05:00` or `+00:00`. The start must be in the future and the end must be later.
+This private, read-only diagnostic checks the current server's saved setup. It reports missing text channels, missing or privileged verification roles, unsupported CAPTCHA methods, invalid challenge limits, missing panel message IDs, an unavailable Gateway cache and community state-read problems.
 
-Publish an announcement card:
+Community Test does not publish test messages, send CAPTCHA challenges, assign/remove roles, rename channels or modify permissions. A PASS means the saved references and local configuration pass the checks available to Bixie; it is not a substitute for testing real member DMs, Matador permissions, bot role hierarchy or channel visibility in the live server.
 
-```text
-/community-announce channel:#announcements title:Weekend event message:Join us this Saturday.
-/community-status
-```
-
-The first command sends an announcement to the selected channel; the second privately reports which community features are configured in the current server.
-
-All community configuration commands require Matador Admin or Manage server. Member actions such as `/suggest` and `/introduce` are available to regular members when the corresponding feature is configured. Verification roles are filtered to exclude Admin, Manage server and Manage roles.
-
-Community features depend on the Matador Gateway and the permissions granted to the bot. Welcome/farewell events, suggestion buttons, and the event-creation endpoint must still be confirmed in the live Matador server after deployment.
+All community setup and diagnostic commands require Matador Admin or Manage server. Members can use \`/suggest\` and \`/introduce\` after the corresponding destination has been configured.
 
 ## Reaction roles, autoroles and counters
 
