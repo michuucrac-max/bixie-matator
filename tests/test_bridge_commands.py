@@ -5,6 +5,7 @@ from matador import Bot
 from bixie_matator.commands.bridge import (
     _clean_id,
     _resolve_selected_channel_id,
+    _resolve_setup_channel_id,
     _safe_message_text,
     _validate_discord_invite,
     register_bridge_commands,
@@ -50,6 +51,10 @@ class BridgeCommandTests(unittest.TestCase):
         cache = FakeCache()
         self.assertEqual(
             _resolve_selected_channel_id("123456789012345678", "current-server", cache),
+            "123456789012345678",
+        )
+        self.assertEqual(
+            _resolve_setup_channel_id(None, "123456789012345678", "current-server", cache),
             "123456789012345678",
         )
         self.assertEqual(
