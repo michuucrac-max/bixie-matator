@@ -33,7 +33,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /import
 ```
 
-These are examples of the registered command names and option labels. Select members and roles using Matador's native pickers. `/embed` and `/import` open forms; they are not one-line commands that accept the full form content inline. The complete walkthroughs and translations are in [EXAMPLES.md](EXAMPLES.md).
+These are examples of the registered command names and option labels. Select members and roles using Matador's native pickers. `/embed` opens a compact sequence of private forms and preview buttons; `/import` opens a source-details form and a confirmation preview. The commands do not accept their full content inline. The complete walkthroughs and translations are in [EXAMPLES.md](EXAMPLES.md).
 
 ## Command catalogue
 
@@ -43,13 +43,13 @@ These are examples of the registered command names and option labels. Select mem
 | `/about` | Describe this Matator instance. | Confirms that its runtime, commands and data are separate from the Discord bot. |
 | `/help` | List the registered commands. | Updated with the central command registry. |
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
-| `/embed` | Open the native embed-card form. | Validates every field before publishing a Matador card in the original channel. |
+| `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
 | `/role-create` | Create a role. | Defaults to zero permissions; optional permissions must pass the safe allow-list. |
 | `/role-rename` | Rename a selected role. | Requires Matador Admin or Manage roles. |
 | `/role-delete` | Delete a selected role. | Requires Matador Admin or Manage roles and `confirm=true`. |
 | `/role-assign` | Assign a role to a selected member. | Requires Matador Admin or Manage roles. |
 | `/role-remove` | Remove a role from a selected member. | Requires Matador Admin or Manage roles. |
-| `/import` | Import Discord channels, categories, roles and supported permissions. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. A private preview requires confirmation. |
+| `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 
 The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
 
@@ -57,19 +57,17 @@ The catalogue is assembled only by `commands/registry.py`. Each feature module e
 
 ## Embed-card editor
 
-Run `/embed` to open a Matador form. The current form accepts:
+Run `/embed` in the channel where the card should appear. Instead of one tall form, the editor asks for one small item at a time:
 
-| Field | Rule |
-| --- | --- |
-| Title | Required; 1–256 characters. |
-| Description | Optional; up to 4,000 characters. |
-| Colour | Optional six-digit hexadecimal value; defaults to `#8b5cf6`. |
-| Field name | Optional; up to 256 characters. |
-| Field value | Optional; up to 1,000 characters. |
+1. Enter the title.
+2. Enter the description in its own text box.
+3. Review the preview. Use the buttons to edit the title or description, choose a colour, add or edit one field, publish, or cancel.
 
-A field name and field value must either both be provided or both be empty. A title and at least a description or one complete field are required.
+The title is required and may contain 1–256 characters. The description is optional and may contain up to 4,000 characters. The colour defaults to `#8b5cf6`; a custom value must be a six-digit hexadecimal colour. A field name may contain up to 256 characters and its value up to 1,000 characters. Add a description or a complete field before publishing.
 
-The publisher uses Matador's documented `cards` payload with `title`, `text`, `color` and `fields`. It does not use Discord embed builders or Discord message payloads. The card is sent to the channel where the form was opened. If the interaction has no channel context, the command declines to publish.
+Each form is private and contains only one short input (the field editor separates its name and value too). The preview is private and bound to the person and channel that started the draft. Drafts expire after 15 minutes and are discarded when the process restarts. Nothing is published until **Publish card** is selected.
+
+The publisher uses Matador's documented `cards` payload with `title`, `text`, `color` and `fields`. It does not use Discord embed builders or Discord message payloads.
 
 ## Role-management permissions
 
@@ -104,14 +102,13 @@ Run `/import` in the Matator server that should receive the structure. The calle
 2. Bixie is already a member of that Discord server.
 3. Bixie has the Discord Administrator permission in that source server.
 
-The command then shows a private preview of the categories, channels, roles, role colours and channel permission entries. Nothing changes until the user confirms. The preview expires after ten minutes.
+The command then shows a private preview of the categories, channels, roles and role colours. It states clearly that channel-specific permission overwrites will not be copied. Nothing changes until the user confirms. The preview expires after ten minutes.
 
 ### What is copied and reconciled
 
 - Supported text, voice, category, announcement, stage, forum and media channel types. Media channels are converted to Matator forum channels.
 - Non-managed roles, excluding Discord's `@everyone` role.
 - Supported role-level permission bits and role RGB colours.
-- Supported role-based channel permission overwrites and the source `@everyone` channel overwrite.
 - Role order, channel order and channel-to-category parent relationships.
 
 The permission translator maps only named permissions documented by Matador. Examples include Discord Administrator to Matator Admin, Manage Roles to Matator Manage roles, View Channel to Matator View channel, and Moderate Members to Matator Time out members. Unsupported Discord permission bits are omitted and counted in the result. Matator bit 12 remains unmapped and is never used.
@@ -124,22 +121,21 @@ The previous importer release did not save this mapping. On the first run after 
 
 Role ordering uses Matador's role reorder operation with the highest Discord role position first, followed by lower roles. Channel ordering uses Matador's channel reorder operation with each channel's translated `parent_id`, so child channels are placed under the correct imported category. Unrelated destination roles and channels are retained; the importer does not delete them.
 
-### Channel visibility and permissions
+### Channel permissions
 
-Discord's `@everyone` baseline can make a channel visible even when the channel itself has no `@everyone` overwrite. The importer reads the source `@everyone` role permission mask and derives an explicit Matator View channel allow/deny for every imported category and channel. Voice and stage channels also receive an explicit Connect allow/deny derived from the source baseline and overwrites. Category overwrites are merged into children before the channel reorder operation assigns their parent categories.
+Channel-specific permission overwrites are intentionally **not imported**. This includes category overwrites, channel overwrites, `@everyone` overrides, role-specific channel rules and member-specific exceptions. The importer does not call `channels.set_overwrite`, and a permission failure can no longer cause a channel or category to be deleted.
 
-The adapter uses the destination Matator server ID as the default-role target for `channels.set_overwrite`. If Matator rejects the default-role access overwrite, the new channel is deleted rather than left with unknown visibility; if deletion also fails, the command reports the channel ID for manual review. Other server-wide `@everyone` base permission bits are not rewritten as a global Matator default-role permission set.
+Newly created channels and categories use Matador's own default access settings. Existing destination channels are only renamed and reordered; their current permissions are left untouched. Role-level permissions are still translated and applied to imported roles.
 
-Member-specific overwrites cannot be recreated because members are not imported. Those entries are skipped, but the affected channel is retained. For every affected View channel or Connect bit, the importer denies the default role and neutralises matching role-level channel allows on that channel so a role overwrite cannot undo the conservative default. This may make the channel more restrictive than its Discord source; individual member exceptions are not reproduced. Review every channel with skipped member-specific entries and adjust its access manually after import.
+A channel that was private or staff-only in Discord may not remain private in Matador. Review destination access in Matador before opening the server or inviting members, then adjust permissions directly in Matador where needed.
 
 ### What is not copied
 
 - Members and their role assignments, messages, threads or message history.
-- Member-specific channel overwrites and other exceptions that refer to individual Discord users.
-- Server-wide `@everyone` base permission bits other than the per-channel View channel visibility and voice/stage Connect access derived above.
+- All channel-specific permission overwrites, including category, channel, `@everyone`, role and member overrides.
 - Discord role icons, channel topics, channel slow mode, member limits and other platform-specific settings not supported by the pinned Matator SDK.
 
-Matador's API remains authoritative. Role and channel reorder operations use the SDK's `roles.reorder` and `channels.reorder` methods; role changes use `roles.edit`, and channel name changes use `channels.edit`. The SDK/API reference documents these operations, but the final display order and default-role overwrite behaviour still need confirmation in the configured live Matator test server.
+Matador's API remains authoritative. Role and channel reorder operations use the SDK's `roles.reorder` and `channels.reorder` methods; role changes use `roles.edit`, and channel name changes use `channels.edit`. The SDK/API reference documents these operations, but the final display order still needs confirmation in the configured live Matator test server. Channel-overwrite behaviour is intentionally outside this importer.
 
 ### Integration boundary
 
@@ -157,7 +153,7 @@ Acknowledge interactions within the SDK response window. For longer tasks, call 
 
 The SDK's `ApiError` exposes an HTTP status, an optional code and a message. Treat permission and authentication errors as failures, check the bot's access and role hierarchy, and respect rate-limit responses instead of retrying an action blindly. Use the external OpenAPI specification to verify any route or field not covered by the pinned SDK reference.
 
-The dependency currently remains constrained to `matador-chat>=0.1.1,<0.2.0`. The latest online docs may cover newer versions. Do not use newer SDK methods or expand the dependency range without a compatibility review and test run. Bixie Matator does not currently implement every upstream SDK feature, including optional voice, OAuth, sharding or normal-user account automation.
+The dependency is constrained to `matador-chat>=0.5.0,<0.6.0` so the importer can use the Gateway cache introduced in the 0.5 series. Check the pinned dependency and compatibility tests before adopting a newer SDK release. Bixie Matator does not currently implement every upstream SDK feature, including optional voice, OAuth, sharding or normal-user account automation.
 
 ## Implementation boundaries
 
