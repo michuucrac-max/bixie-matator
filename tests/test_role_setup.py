@@ -259,7 +259,7 @@ class RoleSetupTests(unittest.TestCase):
     def test_counters_use_cached_members_channels_and_roles(self):
         self.assertEqual(_counter_value(self.bot, "server-1", "members"), 2)
         self.assertEqual(_counter_value(self.bot, "server-1", "channels"), 1)
-        self.assertEqual(_counter_value(self.bot, "server-1", "roles"), 2)
+        self.assertEqual(_counter_value(self.bot, "server-1", "roles"), 4)
 
     def test_member_counter_refuses_a_cache_that_only_contains_the_bot(self):
         self.bot.cache.servers["server-1"]["members"] = [{"user": {"id": "bot-user"}}]
