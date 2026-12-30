@@ -1061,6 +1061,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         return
 
     if feature == "counters":
+        deferred = False
         try:
             from .role_setup import _read_state as read_role_state, _refresh_server_counters
             role_state = read_role_state()
@@ -1079,6 +1080,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 if isinstance(channel, Mapping) and channel.get("id")
             }
             await interaction.wait(content="Testing the live counter refresh…", private=True)
+            deferred = True
             result = await _refresh_server_counters(bot, server_id)
             restored = 0
             restore_failed = 0
@@ -1109,20 +1111,22 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             unchanged = int(result.get("unchanged", 0))
             failed = int(result.get("failed", 0))
             unavailable = int(result.get("unavailable", 0))
-            await interaction.edit(
+            summary = (
                 f"Counter test finished: **{updated}** channel name(s) refreshed, **{unchanged}** already current, "
                 f"**{failed}** update(s) rejected and **{unavailable}** counter(s) unavailable. "
                 f"Original names restored: **{restored}**; restore failures: **{restore_failed}**. "
-                f"Checked **{total}** configured counter(s).",
+                f"Checked **{total}** configured counter(s)."
             )
             if restore_failed:
-                await interaction.edit(
-                    f"Counter refresh test finished, but Bixie could not restore **{restore_failed}** original channel name(s). "
-                    "Check the counter channel names manually."
-                )
+                summary += " Check the affected channel names manually."
+            await interaction.edit(summary)
         except Exception:
             log.exception("Community Test could not refresh live counters.")
-            await interaction.reply("The counter test failed. Check the counter state, Gateway cache and channel permissions.", private=True)
+            message = "The counter test failed. Check the counter state, Gateway cache and channel permissions."
+            if deferred:
+                await interaction.edit(message)
+            else:
+                await interaction.reply(message, private=True)
         return
 
     if feature == "embed":
