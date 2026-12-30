@@ -32,6 +32,28 @@ class CoreCommandTests(unittest.TestCase):
         self.assertIn("About Bixie", descriptions[1])
         self.assertIn("Show the available", descriptions[2])
 
+    def test_help_includes_new_role_setup_features(self):
+        class Interaction:
+            def __init__(self):
+                self.replies = []
+
+            async def reply(self, content, **fields):
+                self.replies.append((content, fields))
+
+        import asyncio
+
+        interaction = Interaction()
+        asyncio.run(self.bot._handlers[("command", "help")](interaction))
+        help_text = interaction.replies[0][0]
+        for command in (
+            "/role-setup",
+            "/autorole-add",
+            "/autorole-remove",
+            "/counter-setup",
+            "/counter-remove",
+        ):
+            self.assertIn(command, help_text)
+
     def test_translated_legacy_names_are_not_registered(self):
         names = {definition["name"] for definition in self.bot._definitions}
 
