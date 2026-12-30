@@ -1,8 +1,26 @@
 # Bixie Matator
 
-The independent Matator implementation of Bixie.
+> **UNOFFICIAL COMMUNITY PROJECT — NOT AFFILIATED WITH MATADOR.** Bixie Matator is created and maintained independently by the Bixie project. It is not made, published, approved, endorsed, operated or supported by Matador or its team. It is not a built-in platform feature or an official integration. If a server member describes it as official, that statement is incorrect; members cannot confer official status or create an affiliation.
+
+Bixie Matator is the independent Matador implementation maintained by Bixie.
 
 This repository is deliberately separate from the Discord bot repository. It owns its own runtime, commands, dependencies, configuration and future storage. It must never import Discord modules or write to Discord storage.
+
+## External Matador SDK and API references
+
+Bixie Matator connects to the Matador platform through the community-maintained, third-party `matador-chat` Python package. The SDK is explicitly described by its maintainer as unofficial and not connected to Matador.
+
+| Resource | Link |
+| --- | --- |
+| Python package | [PyPI: matador-chat](https://pypi.org/project/matador-chat/) |
+| Python library documentation | [matador.bjarnos.dev](https://matador.bjarnos.dev/) |
+| Python library source | [Bjarnos/matador-chat](https://github.com/Bjarnos/matador-chat/) |
+| REST API documentation | [API reference](https://matador.bjarnos.dev/api/) |
+| REST API specification | [OpenAPI JSON](https://matador.bjarnos.dev/api/openapi.json) |
+| Matador-hosted Python integration page | [matador.chat/i/python](http://matador.chat/i/python) |
+| Expanded Bixie reference | [SDK, API and compatibility guide](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md) |
+
+These are external references, not Bixie-owned services. They may change independently. A platform-hosted integration page does not prove that Bixie or the SDK is officially endorsed.
 
 ## Current status
 
@@ -36,7 +54,7 @@ Role commands require the Matator Admin or Manage roles permission in the intera
 
 The obsolete quick-report component is not included. The visible command and response language is British English.
 
-The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md).
+The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md). The external SDK/API overview and compatibility warning are available in the [Bixie Matator external reference](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md).
 
 ## Requirements
 
@@ -44,7 +62,7 @@ The detailed command catalogue, form limits, role permission rules and test inst
 - A bot application and bot token created in the Matador developer portal.
 - A Matador test server ID for the first run.
 
-The project uses the community-maintained `matador-chat` Python SDK. It is not an official Matador package.
+The project uses the community-maintained `matador-chat` Python SDK. It is not an official Matador package. The current dependency constraint is `matador-chat>=0.1.1,<0.2.0` in `pyproject.toml` and `requirements.txt`; the online SDK documentation may describe newer releases. Verify compatibility and run the test suite before changing this pin.
 
 ## Local setup
 
