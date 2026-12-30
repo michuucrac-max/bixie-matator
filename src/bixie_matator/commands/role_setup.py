@@ -586,9 +586,9 @@ async def _apply_counter(
     return True, f"Live {label.casefold()} counter configured: **{desired_name}**."
 
 
-async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, int]:
+async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, Any]:
     """Refresh this server's live counters and report what the API accepted."""
-    result = {"total": 0, "updated": 0, "unchanged": 0, "failed": 0, "unavailable": 0}
+    result = {"total": 0, "updated": 0, "unchanged": 0, "failed": 0, "unavailable": 0, "changed_channel_ids": []}
     if not server_id:
         return result
     state = _read_state()
@@ -623,6 +623,7 @@ async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, int]:
         try:
             await bot.channels.edit(channel_id, name=desired_name)
             result["updated"] += 1
+            result["changed_channel_ids"].append(channel_id)
         except ApiError as error:
             result["failed"] += 1
             log.warning("Could not update %s counter channel %s (HTTP %s).", kind, channel_id, error.status)
