@@ -123,6 +123,19 @@ def _channel_option_details(value: Any) -> tuple[str, str | None, str | None]:
     return raw, str(selected_server_id or "").strip() or None, name_hint or None
 
 
+def _resolve_setup_channel_id(
+    selected_channel: Any,
+    interaction_channel_id: Any,
+    server_id: str,
+    cache: Any,
+) -> str:
+    """Use the explicit channel selection, or the command's current channel when omitted."""
+    value = selected_channel if selected_channel is not None else interaction_channel_id
+    if value is None:
+        raise ValueError("Run /bridge setup inside the Matator text channel you want to connect, or select a channel.")
+    return _resolve_selected_channel_id(value, server_id, cache)
+
+
 def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
     """Resolve a Matator channel selection and verify its ownership using the local server cache."""
     channel_reference, selected_server_id, selected_name = _channel_option_details(value)
@@ -499,7 +512,7 @@ def register_bridge_commands(bot: Bot) -> None:
             },
             {
                 "name": "matator_channel",
-                "about": "Matator text channel that will receive Discord messages (select it for setup)",
+                "about": "Matator text channel that will receive Discord messages; leave blank to use the channel where /bridge is run",
                 "kind": "channel",
                 "required": False,
             },
@@ -528,7 +541,7 @@ def register_bridge_commands(bot: Bot) -> None:
         selected_action = str(action or "").strip().lower()
         if selected_action == "setup":
             try:
-                channel_id = _resolve_selected_channel_id(matator_channel, server_id, getattr(bot, "cache", None))
+                channel_id = _resolve_setup_channel_id(matator_channel, getattr(interaction, "channel_id", None), server_id, getattr(bot, "cache", None))
                 remote_invite = _validate_discord_invite(discord_invite)
                 remote_server_id = _clean_id(discord_server_id, "Discord server ID")
             except ValueError as error:
