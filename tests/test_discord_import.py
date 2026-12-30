@@ -258,7 +258,7 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(len(bot.roles.updated), 2)
         self.assertEqual(
             bot.roles.reorders[0][1],
-            ["destination-server", "role-high", "role-low", "role-other"],
+            ["role-high", "role-low", "role-other"],
         )
 
     def test_member_specific_access_is_skipped_but_channel_is_kept_private_by_default(self):
