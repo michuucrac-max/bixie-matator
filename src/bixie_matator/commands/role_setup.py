@@ -1,0 +1,855 @@
+"""Reaction roles, join roles and live channel counters for Matator."""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import secrets
+import threading
+import time
+import unicodedata
+from pathlib import Path
+from typing import Any, Mapping
+
+from matador import ApiError, Bot
+
+from .roles import _authorise, extract_option_id
+
+log = logging.getLogger("bixie_matator.role_setup")
+
+_DRAFT_TTL_SECONDS = 15 * 60
+_MAX_PANEL_ROLES = 15
+_MENU_PAGE_SIZE = 25
+_DRAFTS: dict[str, dict[str, Any]] = {}
+_STATE_LOCK = threading.RLock()
+
+_COUNTERS = {
+    "members": ("👥", "Members"),
+    "channels": ("💬", "Channels"),
+    "roles": ("🎭", "Roles"),
+}
+
+
+def _state_path() -> Path:
+    home = Path(os.environ.get("MATATOR_HOME", ".")).expanduser()
+    return home / ".state" / "role-setup.json"
+
+
+def _empty_state() -> dict[str, Any]:
+    return {
+        "version": 1,
+        "reaction_panels": [],
+        "autoroles": {},
+        "counters": [],
+    }
+
+
+def _read_state_unlocked() -> dict[str, Any]:
+    path = _state_path()
+    if not path.exists():
+        return _empty_state()
+    try:
+        state = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        log.exception("Could not read role-setup state at %s", path)
+        raise RuntimeError("The saved role-setup configuration could not be read.") from error
+    if not isinstance(state, dict) or state.get("version") != 1:
+        raise RuntimeError("The saved role-setup configuration has an unsupported format.")
+    state.setdefault("reaction_panels", [])
+    state.setdefault("autoroles", {})
+    state.setdefault("counters", [])
+    return state
+
+
+def _write_state_unlocked(state: Mapping[str, Any]) -> None:
+    path = _state_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(path.name + ".tmp")
+    temporary.write_text(
+        json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True),
+        encoding="utf-8",
+    )
+    os.replace(temporary, path)
+
+
+def _read_state() -> dict[str, Any]:
+    with _STATE_LOCK:
+        return _read_state_unlocked()
+
+
+def _change_state(change):
+    with _STATE_LOCK:
+        state = _read_state_unlocked()
+        result = change(state)
+        _write_state_unlocked(state)
+        return result
+
+
+def _interaction_user_id(interaction: Any) -> str:
+    user = getattr(interaction, "user", None)
+    if isinstance(user, Mapping):
+        return str(user.get("id") or "")
+    data = getattr(interaction, "data", None)
+    if isinstance(data, Mapping) and isinstance(data.get("user"), Mapping):
+        return str(data["user"].get("id") or "")
+    return ""
+
+
+def _interaction_server_id(interaction: Any) -> str:
+    server_id = getattr(interaction, "server_id", None)
+    if server_id:
+        return str(server_id)
+    data = getattr(interaction, "data", None)
+    if isinstance(data, Mapping):
+        value = data.get("server_id")
+        if value:
+            return str(value)
+        server = data.get("server")
+        if isinstance(server, Mapping) and server.get("id"):
+            return str(server["id"])
+    return ""
+
+
+def _cached_server(bot: Any, server_id: str) -> Mapping[str, Any] | None:
+    cache = getattr(bot, "cache", None)
+    getter = getattr(cache, "server", None)
+    if callable(getter):
+        server = getter(server_id)
+        if isinstance(server, Mapping):
+            return server
+    servers = getattr(cache, "servers", None)
+    if isinstance(servers, Mapping):
+        server = servers.get(server_id)
+        if isinstance(server, Mapping):
+            return server
+    return None
+
+
+def _available_roles(bot: Any, server_id: str) -> list[dict[str, str]]:
+    server = _cached_server(bot, server_id)
+    if not isinstance(server, Mapping):
+        return []
+    roles = server.get("roles")
+    if not isinstance(roles, list):
+        return []
+    result = []
+    for role in roles:
+        if not isinstance(role, Mapping) or not role.get("id"):
+            continue
+        role_id = str(role["id"])
+        name = str(role.get("name") or "Unnamed role")
+        if role_id == server_id or name.casefold() == "@everyone":
+            continue
+        result.append({
+            "id": role_id,
+            "name": name[:90],
+            "position": str(role.get("position", "0")),
+        })
+    result.sort(key=lambda item: (int(item["position"]) if item["position"].lstrip("-").isdigit() else 0, item["name"].casefold()))
+    return result
+
+
+def _role_name(bot: Any, server_id: str, role_id: str) -> str | None:
+    return next(
+        (role["name"] for role in _available_roles(bot, server_id) if role["id"] == role_id),
+        None,
+    )
+
+
+def _prune_drafts() -> None:
+    now = time.monotonic()
+    expired = [
+        token for token, draft in _DRAFTS.items()
+        if now - float(draft.get("created_at", 0)) > _DRAFT_TTL_SECONDS
+    ]
+    for token in expired:
+        _DRAFTS.pop(token, None)
+
+
+def _get_draft(interaction: Any, token: str) -> dict[str, Any] | None:
+    _prune_drafts()
+    draft = _DRAFTS.get(token)
+    if not draft:
+        return None
+    if draft["creator_id"] != _interaction_user_id(interaction):
+        return None
+    if draft["server_id"] != _interaction_server_id(interaction):
+        return None
+    return draft
+
+
+def _emoji_key(value: Any) -> str:
+    if isinstance(value, Mapping):
+        value = value.get("name") or value.get("id") or ""
+    return str(value or "").strip()
+
+
+def _valid_unicode_emoji(value: str) -> bool:
+    """Accept a single emoji grapheme, including joined and flag emoji."""
+
+    if not value or len(value) > 16 or any(char.isspace() for char in value):
+        return False
+    has_symbol = False
+    for char in value:
+        category = unicodedata.category(char)
+        codepoint = ord(char)
+        if category in {"So", "Sk"}:
+            has_symbol = True
+            continue
+        if category in {"Mn", "Me", "Cf"} or codepoint in {0xFE0E, 0xFE0F, 0x20E3, 0x200D}:
+            continue
+        return False
+    return has_symbol
+
+
+def _picker_components(token: str, roles: list[dict[str, str]], page: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    start = page * _MENU_PAGE_SIZE
+    subset = roles[start:start + _MENU_PAGE_SIZE]
+    menus = [{
+        "id": f"bixie_role_setup_pick:{token}",
+        "hint": "Choose a role",
+        "choices": [{"value": role["id"], "label": role["name"]} for role in subset],
+    }]
+    buttons = [{"id": f"bixie_role_setup_cancel:{token}", "label": "Cancel"}]
+    if page > 0:
+        buttons.insert(0, {"id": f"bixie_role_setup_page:{token}:previous", "label": "Previous"})
+    if start + _MENU_PAGE_SIZE < len(roles):
+        buttons.insert(0, {"id": f"bixie_role_setup_page:{token}:next", "label": "Next roles"})
+    return menus, buttons
+
+
+async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: bool = False) -> None:
+    draft = _get_draft(interaction, token)
+    if not draft:
+        await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+        return
+    roles = _available_roles(bot, draft["server_id"])
+    if not roles:
+        await interaction.reply(
+            "I cannot read the destination server's roles. Check the Matador Gateway cache and restart the bot.",
+            private=True,
+        )
+        return
+    page = min(int(draft.get("role_page", 0)), max(0, (len(roles) - 1) // _MENU_PAGE_SIZE))
+    draft["role_page"] = page
+    menus, buttons = _picker_components(token, roles, page)
+    content = (
+        "Choose the role to pair with an emoji. The panel will add the role when someone reacts "
+        "and remove it when they remove their reaction."
+    )
+    fields = {"menus": menus, "buttons": buttons, "private": True}
+    if update:
+        await interaction.update(content, **fields)
+    else:
+        await interaction.reply(content, **fields)
+
+
+def _role_preview(draft: Mapping[str, Any]) -> str:
+    lines = [
+        "**Reaction role panel draft**",
+        "React with the emoji beside a role to receive it. Remove the reaction to remove the role.",
+        "",
+    ]
+    lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in draft["roles"])
+    lines.extend(["", f"**{len(draft['roles'])}/{_MAX_PANEL_ROLES} roles configured**"])
+    return "\n".join(lines)
+
+
+async def _show_role_preview(interaction: Any, token: str, draft: Mapping[str, Any], *, update: bool = False) -> None:
+    fields = {
+        "buttons": [
+            {"id": f"bixie_role_setup_action:{token}:add", "label": "Add another role"},
+            {"id": f"bixie_role_setup_action:{token}:publish", "label": "Publish panel", "main": True},
+            {"id": f"bixie_role_setup_cancel:{token}", "label": "Cancel"},
+        ],
+        "private": True,
+    }
+    if update:
+        await interaction.update(_role_preview(draft), **fields)
+    else:
+        await interaction.reply(_role_preview(draft), **fields)
+
+
+def _message_id(message: Any) -> str | None:
+    if isinstance(message, Mapping):
+        value = message.get("id")
+    else:
+        value = getattr(message, "id", None)
+    return str(value) if value else None
+
+
+async def _reaction_role_event(bot: Any, event: Mapping[str, Any], *, added: bool) -> None:
+    channel_id = str(event.get("channel_id") or "")
+    message_id = str(event.get("message_id") or "")
+    user_id = str(event.get("user_id") or "")
+    emoji = _emoji_key(event.get("emoji"))
+    if not channel_id or not message_id or not user_id or not emoji:
+        return
+
+    me = getattr(getattr(bot, "cache", None), "me", None)
+    if isinstance(me, Mapping) and str(me.get("id") or "") == user_id:
+        return
+
+    state = _read_state()
+    panel = next(
+        (
+            item for item in state["reaction_panels"]
+            if isinstance(item, Mapping)
+            and str(item.get("channel_id")) == channel_id
+            and str(item.get("message_id")) == message_id
+        ),
+        None,
+    )
+    if not panel:
+        return
+    entry = next(
+        (item for item in panel.get("roles", []) if _emoji_key(item.get("emoji")) == emoji),
+        None,
+    )
+    if not entry:
+        return
+    server_id = str(panel.get("server_id") or "")
+    role_id = str(entry.get("role_id") or "")
+    if not server_id or not role_id:
+        return
+
+    try:
+        if added:
+            await bot.members.add_role(server_id, user_id, role_id)
+        else:
+            await bot.members.remove_role(server_id, user_id, role_id)
+        log.info(
+            "Reaction role %s: server=%s message=%s emoji=%s role=%s user=%s",
+            "added" if added else "removed",
+            server_id,
+            message_id,
+            emoji,
+            role_id,
+            user_id,
+        )
+    except ApiError as error:
+        log.warning("Matador rejected reaction role change (HTTP %s) for role %s.", error.status, role_id)
+    except Exception:
+        log.exception("Could not apply reaction role for message %s.", message_id)
+
+
+async def _assign_autoroles(bot: Any, event: Mapping[str, Any]) -> None:
+    server_id = str(event.get("server_id") or "")
+    member = event.get("member")
+    user = member.get("user") if isinstance(member, Mapping) else None
+    user_id = str(user.get("id") or "") if isinstance(user, Mapping) else ""
+    if not server_id or not user_id:
+        return
+    me = getattr(getattr(bot, "cache", None), "me", None)
+    if isinstance(me, Mapping) and str(me.get("id") or "") == user_id:
+        return
+
+    state = _read_state()
+    role_ids = state["autoroles"].get(server_id, [])
+    if not isinstance(role_ids, list) or not role_ids:
+        return
+    current_roles = set(str(item) for item in (member.get("roles", []) if isinstance(member, Mapping) else []))
+    for role_id in role_ids:
+        role_id = str(role_id)
+        if role_id in current_roles:
+            continue
+        try:
+            await bot.members.add_role(server_id, user_id, role_id)
+        except ApiError as error:
+            log.warning("Could not assign autorole %s after MEMBER_JOIN (HTTP %s).", role_id, error.status)
+        except Exception:
+            log.exception("Could not assign autorole %s after MEMBER_JOIN.", role_id)
+
+
+def _counter_value(bot: Any, server_id: str, kind: str) -> int | None:
+    server = _cached_server(bot, server_id)
+    if not isinstance(server, Mapping):
+        return None
+    if kind == "members":
+        members = server.get("members")
+        if not isinstance(members, list):
+            return None
+        me = getattr(getattr(bot, "cache", None), "me", None)
+        bot_id = str(me.get("id") or "") if isinstance(me, Mapping) else ""
+        visible_people = [
+            item for item in members
+            if isinstance(item, Mapping)
+            and str((item.get("user") or {}).get("id") or "") != bot_id
+        ]
+        # Without the Server members setting, the cache usually contains only the bot.
+        if not visible_people:
+            return None
+        return len(members)
+    if kind == "channels":
+        channels = server.get("channels")
+        if not isinstance(channels, list):
+            return None
+        return sum(
+            1 for item in channels
+            if isinstance(item, Mapping)
+            and str(item.get("kind") or item.get("type") or "").casefold() != "category"
+            and int(item.get("type", -1)) != 4
+        )
+    if kind == "roles":
+        roles = server.get("roles")
+        if not isinstance(roles, list):
+            return None
+        return sum(
+            1 for item in roles
+            if isinstance(item, Mapping)
+            and str(item.get("id") or "") != server_id
+            and str(item.get("name") or "").casefold() != "@everyone"
+        )
+    return None
+
+
+async def _refresh_server_counters(bot: Any, server_id: str) -> None:
+    if not server_id:
+        return
+    state = _read_state()
+    counters = [
+        item for item in state["counters"]
+        if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
+    ]
+    server = _cached_server(bot, server_id)
+    if not server:
+        return
+    channels = server.get("channels", [])
+    by_id = {
+        str(channel.get("id")): channel
+        for channel in channels
+        if isinstance(channel, Mapping) and channel.get("id")
+    }
+    for counter in counters:
+        channel_id = str(counter.get("channel_id") or "")
+        kind = str(counter.get("kind") or "")
+        symbol, label = _COUNTERS.get(kind, ("", kind.title()))
+        value = _counter_value(bot, server_id, kind)
+        channel = by_id.get(channel_id)
+        if value is None or not channel:
+            continue
+        desired_name = f"{symbol} {label}: {value}"[:100]
+        if str(channel.get("name") or "") == desired_name:
+            continue
+        try:
+            await bot.channels.edit(channel_id, name=desired_name)
+        except ApiError as error:
+            log.warning("Could not update %s counter channel %s (HTTP %s).", kind, channel_id, error.status)
+        except Exception:
+            log.exception("Could not update %s counter channel %s.", kind, channel_id)
+
+
+def register_role_setup_commands(bot: Bot) -> None:
+    """Register emoji reaction roles, join autoroles and live channel counters."""
+
+    @bot.command("role-setup", "Build a reaction-role panel using emoji reactions")
+    async def role_setup(interaction):
+        server_id = await _authorise(interaction)
+        if not server_id:
+            return
+        channel_id = str(getattr(interaction, "channel_id", None) or "")
+        creator_id = _interaction_user_id(interaction)
+        if not channel_id or not creator_id:
+            await interaction.reply("Run /role-setup in the server channel where the panel should be published.", private=True)
+            return
+        _prune_drafts()
+        token = secrets.token_urlsafe(9)
+        _DRAFTS[token] = {
+            "created_at": time.monotonic(),
+            "creator_id": creator_id,
+            "server_id": server_id,
+            "channel_id": channel_id,
+            "role_page": 0,
+            "roles": [],
+            "pending_role": None,
+        }
+        await _show_role_picker(interaction, bot, token)
+
+    @bot.menu("bixie_role_setup_pick")
+    async def pick_reaction_role(interaction):
+        token = interaction.argument
+        draft = _get_draft(interaction, token)
+        if not draft:
+            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            return
+        selected = interaction.values[0] if getattr(interaction, "values", None) else None
+        role_id = extract_option_id(selected)
+        role_name = _role_name(bot, draft["server_id"], role_id or "")
+        if not role_id or not role_name:
+            await interaction.reply("Choose a role that still exists in this server.", private=True)
+            return
+        if any(entry["role_id"] == role_id for entry in draft["roles"]):
+            await _show_role_preview(interaction, token, draft)
+            return
+        if len(draft["roles"]) >= _MAX_PANEL_ROLES:
+            await interaction.reply(f"A reaction panel can contain up to {_MAX_PANEL_ROLES} roles.", private=True)
+            return
+        draft["pending_role"] = {"role_id": role_id, "role_name": role_name}
+        draft["created_at"] = time.monotonic()
+        await interaction.show_form(
+            f"bixie_role_setup_emoji:{token}",
+            "Role setup · Choose emoji",
+            [{"id": "emoji", "label": f"Emoji for {role_name}"}],
+        )
+
+    @bot.button("bixie_role_setup_page")
+    async def page_reaction_roles(interaction):
+        token, separator, direction = interaction.argument.partition(":")
+        draft = _get_draft(interaction, token)
+        if not separator or not draft:
+            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            return
+        roles = _available_roles(bot, draft["server_id"])
+        maximum = max(0, (len(roles) - 1) // _MENU_PAGE_SIZE)
+        current = int(draft.get("role_page", 0))
+        draft["role_page"] = min(maximum, current + (1 if direction == "next" else -1))
+        await _show_role_picker(interaction, bot, token, update=True)
+
+    @bot.button("bixie_role_setup_cancel")
+    async def cancel_reaction_roles(interaction):
+        token = interaction.argument
+        _DRAFTS.pop(token, None)
+        await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
+
+    @bot.form("bixie_role_setup_emoji")
+    async def set_reaction_emoji(interaction):
+        token = interaction.argument
+        draft = _get_draft(interaction, token)
+        if not draft:
+            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            return
+        emoji = _emoji_key(interaction.options.get("emoji"))
+        if not _valid_unicode_emoji(emoji):
+            await interaction.reply("Enter one Unicode emoji, such as 🎮 or 🌸. Custom emoji names are not supported here.", private=True)
+            return
+        if any(entry["emoji"] == emoji for entry in draft["roles"]):
+            await interaction.reply("That emoji is already used in this panel. Choose a different emoji.", private=True)
+            return
+        pending = draft.get("pending_role")
+        if not isinstance(pending, Mapping):
+            await interaction.reply("Choose a role first, then enter its emoji.", private=True)
+            return
+        draft["roles"].append({
+            "emoji": emoji,
+            "role_id": str(pending["role_id"]),
+            "role_name": str(pending["role_name"]),
+        })
+        draft["pending_role"] = None
+        draft["created_at"] = time.monotonic()
+        await _show_role_preview(interaction, token, draft)
+
+    @bot.button("bixie_role_setup_action")
+    async def reaction_role_action(interaction):
+        token, separator, action = interaction.argument.partition(":")
+        draft = _get_draft(interaction, token)
+        if not separator or not draft:
+            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            return
+        if action == "add":
+            if len(draft["roles"]) >= _MAX_PANEL_ROLES:
+                await interaction.reply(f"A panel can contain up to {_MAX_PANEL_ROLES} roles.", private=True)
+                return
+            draft["role_page"] = 0
+            await _show_role_picker(interaction, bot, token, update=True)
+            return
+        if action != "publish" or not draft["roles"]:
+            await interaction.reply("Add at least one role before publishing the panel.", private=True)
+            return
+
+        await interaction.wait(content="Publishing the reaction-role panel…", private=True)
+        lines = [
+            "React with the emoji beside a role to receive it. Remove your reaction to remove the role.",
+            "",
+        ]
+        lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in draft["roles"])
+        try:
+            message = await bot.messages.send(draft["channel_id"], "\n".join(lines))
+            message_id = _message_id(message)
+            if not message_id:
+                raise RuntimeError("Matador did not return the new panel message ID.")
+            panel = {
+                "server_id": draft["server_id"],
+                "channel_id": draft["channel_id"],
+                "message_id": message_id,
+                "roles": list(draft["roles"]),
+            }
+
+            def save_panel(state):
+                state["reaction_panels"] = [
+                    item for item in state["reaction_panels"]
+                    if not (
+                        str(item.get("channel_id")) == panel["channel_id"]
+                        and str(item.get("message_id")) == panel["message_id"]
+                    )
+                ]
+                state["reaction_panels"].append(panel)
+
+            _change_state(save_panel)
+        except Exception:
+            log.exception("Could not publish or save a reaction-role panel.")
+            await interaction.edit(
+                "The panel could not be published or saved. Check the bot's channel permissions and try again."
+            )
+            return
+
+        seeded = 0
+        for entry in draft["roles"]:
+            try:
+                await bot.messages.react(draft["channel_id"], message_id, entry["emoji"])
+                seeded += 1
+            except ApiError as error:
+                log.warning("Could not add starter reaction %s (HTTP %s).", entry["emoji"], error.status)
+            except Exception:
+                log.exception("Could not add starter reaction %s.", entry["emoji"])
+
+        _DRAFTS.pop(token, None)
+        warning = "" if seeded == len(draft["roles"]) else (
+            f"\nI added {seeded} of {len(draft['roles'])} starter reactions. "
+            "The saved emoji mappings still work if a member adds a missing reaction manually."
+        )
+        await interaction.edit(
+            f"Reaction-role panel published. Members can add and remove roles using the reactions.{warning}",
+            buttons=[],
+            menus=[],
+        )
+
+    @bot.on("REACTION_ADD")
+    async def reaction_role_add(event):
+        if isinstance(event, Mapping):
+            await _reaction_role_event(bot, event, added=True)
+
+    @bot.on("REACTION_REMOVE")
+    async def reaction_role_remove(event):
+        if isinstance(event, Mapping):
+            await _reaction_role_event(bot, event, added=False)
+
+    @bot.command(
+        "autorole-add",
+        "Give this role automatically to members who join from now on",
+        options=[{"name": "role", "about": "Role to assign to new members", "kind": "role", "required": True}],
+    )
+    async def autorole_add(interaction, role):
+        server_id = await _authorise(interaction)
+        if not server_id:
+            return
+        role_id = extract_option_id(role)
+        role_name = _role_name(bot, server_id, role_id or "")
+        if not role_id or not role_name:
+            await interaction.reply("Choose a role that exists in this server. The @everyone role cannot be an autorole.", private=True)
+            return
+
+        def add_role(state):
+            current = state["autoroles"].setdefault(server_id, [])
+            if role_id in current:
+                return False
+            current.append(role_id)
+            return True
+
+        try:
+            added = _change_state(add_role)
+        except Exception:
+            await interaction.reply("I could not save the autorole configuration.", private=True)
+            return
+        await interaction.reply(
+            f"**{role_name}** will be assigned automatically to members who join from now on."
+            if added else f"**{role_name}** is already configured as an autorole.",
+            private=True,
+        )
+
+    @bot.command(
+        "autorole-remove",
+        "Stop assigning a role automatically to new members",
+        options=[{"name": "role", "about": "Autorole to remove", "kind": "role", "required": True}],
+    )
+    async def autorole_remove(interaction, role):
+        server_id = await _authorise(interaction)
+        if not server_id:
+            return
+        role_id = extract_option_id(role)
+        if not role_id:
+            await interaction.reply("Choose a valid role.", private=True)
+            return
+
+        def remove_role(state):
+            current = state["autoroles"].get(server_id, [])
+            if role_id not in current:
+                return False
+            state["autoroles"][server_id] = [item for item in current if item != role_id]
+            return True
+
+        try:
+            removed = _change_state(remove_role)
+        except Exception:
+            await interaction.reply("I could not save the autorole configuration.", private=True)
+            return
+        await interaction.reply(
+            "That autorole has been removed. Existing members keep the role."
+            if removed else "That role was not configured as an autorole.",
+            private=True,
+        )
+
+    @bot.command("autorole-list", "List this server's automatic join roles")
+    async def autorole_list(interaction):
+        server_id = await _authorise(interaction)
+        if not server_id:
+            return
+        state = _read_state()
+        role_ids = state["autoroles"].get(server_id, [])
+        names = [name for role_id in role_ids if (name := _role_name(bot, server_id, str(role_id)))]
+        if not names:
+            await interaction.reply("No autoroles are configured for this server.", private=True)
+            return
+        await interaction.reply("**Autoroles for new members**\n" + "\n".join(f"• {name}" for name in names), private=True)
+
+    @bot.on("MEMBER_JOIN")
+    async def assign_join_roles(event):
+        if isinstance(event, Mapping):
+            await _assign_autoroles(bot, event)
+
+    @bot.command(
+        "counter-setup",
+        "Rename a channel to show a live member, channel or role count",
+        options=[
+            {"name": "channel", "about": "Existing channel to use as the counter", "kind": "channel", "required": True},
+            {"name": "kind", "about": "Type: members, channels or roles", "kind": "text", "required": True},
+        ],
+    )
+    async def counter_setup(interaction, channel, kind):
+        server_id = await _authorise(interaction)
+        if not server_id:
+            return
+        channel_id = extract_option_id(channel)
+        kind = str(kind or "").strip().casefold()
+        if kind not in _COUNTERS:
+            await interaction.reply("Counter kind must be members, channels or roles.", private=True)
+            return
+        server = _cached_server(bot, server_id)
+        channels = server.get("channels", []) if isinstance(server, Mapping) else []
+        selected = next(
+            (item for item in channels if isinstance(item, Mapping) and str(item.get("id")) == str(channel_id)),
+            None,
+        )
+        if not channel_id or not selected:
+            await interaction.reply("Choose a channel from this Matador server.", private=True)
+            return
+        current_value = _counter_value(bot, server_id, kind)
+        if current_value is None:
+            await interaction.reply(
+                "I cannot read a complete counter value from the Gateway cache. For the member counter, enable **Server members** in the Matador developer portal, restart Bixie Matator and try again.",
+                private=True,
+            )
+            return
+
+        def set_counter(state):
+            existing = next(
+                (
+                    item for item in state["counters"]
+                    if str(item.get("server_id")) == server_id
+                    and str(item.get("channel_id")) == channel_id
+                ),
+                None,
+            )
+            original_name = (
+                str(existing.get("original_name") or selected.get("name") or "counter")
+                if existing else str(selected.get("name") or "counter")
+            )
+            state["counters"] = [
+                item for item in state["counters"]
+                if not (
+                    str(item.get("server_id")) == server_id
+                    and str(item.get("channel_id")) == channel_id
+                )
+            ]
+            state["counters"].append({
+                "server_id": server_id,
+                "channel_id": channel_id,
+                "kind": kind,
+                "original_name": original_name,
+            })
+
+        try:
+            _change_state(set_counter)
+            await bot.channels.edit(channel_id, name=f"{_COUNTERS[kind][0]} {_COUNTERS[kind][1]}: {current_value}"[:100])
+        except ApiError as error:
+            await interaction.reply(f"Matador rejected the counter channel update (HTTP {error.status}). Check the bot's channel permissions.", private=True)
+            return
+        except Exception:
+            log.exception("Could not save or apply a counter configuration.")
+            await interaction.reply("I could not save or apply that counter. No channel was deleted.", private=True)
+            return
+        await interaction.reply("The live counter has been configured. It updates when the corresponding server resources change.", private=True)
+
+    @bot.command(
+        "counter-remove",
+        "Stop updating a channel counter and restore its previous name",
+        options=[{"name": "channel", "about": "Counter channel to restore", "kind": "channel", "required": True}],
+    )
+    async def counter_remove(interaction, channel):
+        server_id = await _authorise(interaction)
+        if not server_id:
+            return
+        channel_id = extract_option_id(channel)
+        if not channel_id:
+            await interaction.reply("Choose a valid channel.", private=True)
+            return
+        state = _read_state()
+        existing = next(
+            (
+                item for item in state["counters"]
+                if str(item.get("server_id")) == server_id
+                and str(item.get("channel_id")) == channel_id
+            ),
+            None,
+        )
+        if not existing:
+            await interaction.reply("That channel is not configured as a counter.", private=True)
+            return
+
+        def remove_counter(current):
+            current["counters"] = [
+                item for item in current["counters"]
+                if not (
+                    str(item.get("server_id")) == server_id
+                    and str(item.get("channel_id")) == channel_id
+                )
+            ]
+
+        try:
+            _change_state(remove_counter)
+            original_name = str(existing.get("original_name") or "counter")
+            await bot.channels.edit(channel_id, name=original_name)
+        except ApiError as error:
+            await interaction.reply(f"The counter was removed from configuration, but Matador rejected the channel rename (HTTP {error.status}). Rename it manually if needed.", private=True)
+            return
+        except Exception:
+            log.exception("Could not remove a counter.")
+            await interaction.reply("The counter could not be removed cleanly. Check the channel name and saved configuration.", private=True)
+            return
+        await interaction.reply("Counter removed and the channel's previous name restored.", private=True)
+
+    async def refresh_counter_event(event, *, server_key="server_id"):
+        if isinstance(event, Mapping):
+            server_id = str(event.get(server_key) or event.get("id") or "")
+            if server_id:
+                await _refresh_server_counters(bot, server_id)
+
+    @bot.on("MEMBER_JOIN")
+    async def update_counters_member_join(event):
+        await refresh_counter_event(event)
+
+    @bot.on("MEMBER_LEAVE")
+    async def update_counters_member_leave(event):
+        await refresh_counter_event(event)
+
+    @bot.on("CHANNEL_CREATE")
+    async def update_counters_channel_create(event):
+        await refresh_counter_event(event)
+
+    @bot.on("CHANNEL_DELETE")
+    async def update_counters_channel_delete(event):
+        await refresh_counter_event(event)
+
+    @bot.on("SERVER_UPDATE")
+    async def update_counters_server(event):
+        await refresh_counter_event(event, server_key="id")
