@@ -11,7 +11,7 @@ from bixie_matator.commands.imports import (
 
 
 class ImportCommandTests(unittest.TestCase):
-    def test_snapshot_digest_is_order_independent_and_detects_changes(self):
+    def test_snapshot_digest_ignores_channel_permissions_but_detects_imported_changes(self):
         first = {
             "guild": {"id": "server-1", "name": "Bixie's Heaven"},
             "everyone_permissions": "1024",
@@ -76,8 +76,17 @@ class ImportCommandTests(unittest.TestCase):
         changed_role["roles"][0]["colour"] = 65280
 
         self.assertEqual(_snapshot_digest(first), _snapshot_digest(reordered))
-        self.assertNotEqual(_snapshot_digest(first), _snapshot_digest(changed))
+        # Channel overwrites and the @everyone baseline are intentionally not imported.
+        self.assertEqual(_snapshot_digest(first), _snapshot_digest(changed))
+        changed_baseline = copy.deepcopy(first)
+        changed_baseline["everyone_permissions"] = "0"
+        self.assertEqual(_snapshot_digest(first), _snapshot_digest(changed_baseline))
+        # Role permission and colour changes still affect the import preview.
+        changed_role["roles"][0]["permissions"] = "16"
         self.assertNotEqual(_snapshot_digest(first), _snapshot_digest(changed_role))
+        changed_role_colour = copy.deepcopy(first)
+        changed_role_colour["roles"][0]["colour"] = 65280
+        self.assertNotEqual(_snapshot_digest(first), _snapshot_digest(changed_role_colour))
 
     def test_destination_server_uses_matador_interaction_server_id(self):
         class Interaction:
