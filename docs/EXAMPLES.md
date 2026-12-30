@@ -188,7 +188,7 @@ Matator's member-leave event supplies the user ID rather than a complete member 
 Publish a rules card with a verification button:
 
 ```text
-/verification-setup channel:#rules role:Verified title:Community rules rules:Please read the rules and be kind to one another.
+/verification-setup channel:#rules role:Verified title:Community rules
 ```
 
 Members who select **I agree · Verify** receive the configured role. To disable the active panel:
