@@ -19,6 +19,18 @@ Matator commands are Matador application commands and start with `/`. They are n
 | `/help` | Ayuda / lista de comandos | Shows the registered Matator commands. |
 | `/status` | Estado del proceso | Shows whether this Matator process is online and its uptime. |
 | `/embed` | Crear una tarjeta | Opens a compact step-by-step editor with a private preview and buttons to edit or publish. |
+| `/welcome-setup` / `/welcome-disable` | Bienvenida | Configures or disables new-member greetings. |
+| `/farewell-setup` / `/farewell-disable` | Despedidas | Configures or disables member-departure messages. |
+| `/verification-setup` / `/verification-disable` | Reglas y verificación | Publishes or disables a rules card with a role-assignment button. |
+| `/suggestion-setup` / `/suggestion-disable` | Sugerencias | Configures or disables the community suggestions channel. |
+| `/suggest` | Enviar sugerencia | Opens a private form and publishes a card with voting buttons. |
+| `/suggestion-review` | Revisar sugerencia | Lets moderators accept, decline or reopen a suggestion. |
+| `/introduction-setup` / `/introduction-disable` | Presentaciones | Configures or disables the introduction channel. |
+| `/introduce` | Presentarse | Opens a private form and publishes a member introduction. |
+| `/community-poll` | Encuesta | Publishes a native Matator poll. |
+| `/community-event` | Evento | Creates a planned Matator server event. |
+| `/community-announce` | Anuncio | Publishes an announcement card. |
+| `/community-status` | Estado de comunidad | Shows which community modules are configured. |
 | `/role-create` | Crear un rol | Creates a role. It receives no permissions by default. |
 | `/role-rename` | Cambiar el nombre de un rol | Renames a selected role. |
 | `/role-delete` | Eliminar un rol | Deletes a selected role only when `confirm` is set to `true`. |
@@ -149,7 +161,100 @@ Select the role and set `confirm` to `true`. The command refuses to delete a rol
 
 Admin or Manage roles is sufficient for the caller-side check. Missing or unrecognised permission context is denied. Matador's API still makes the final decision and can reject an operation because of the bot's own permissions or role hierarchy.
 
-## 6. Reaction roles, autoroles and counters
+## 6. Community features
+
+These settings belong to the current Matator server. They are stored under `$MATATOR_HOME/.state/community.json`; they do not share configuration with the Discord bot.
+
+### Welcome and farewell
+
+Set up a greeting:
+
+```text
+/welcome-setup channel:#welcome message:Welcome {user} to {server}!
+```
+
+Available welcome placeholders are `{user}`, `{user_id}` and `{server}`.
+
+A departure message can be configured separately:
+
+```text
+/farewell-setup channel:#farewell message:{user_id} has left {server}.
+```
+
+Matator's member-leave event supplies the user ID rather than a complete member profile, so `{user_id}` is the reliable departure placeholder. Turn either feature off with `/welcome-disable` or `/farewell-disable`.
+
+### Rules and verification
+
+Publish a rules card with a verification button:
+
+```text
+/verification-setup channel:#rules role:Verified title:Community rules rules:Please read the rules and be kind to one another.
+```
+
+Members who select **I agree · Verify** receive the configured role. To disable the active panel:
+
+```text
+/verification-disable
+```
+
+**Important:** the button assigns a role; it does not itself hide channels or modify channel permissions. To make verification a real access gate, configure the member-area permissions in Matator so only the verified role can see those channels. Check the result before inviting everyone. Admin, Manage server and Manage roles roles cannot be used as verification rewards.
+
+### Suggestions
+
+Set the destination and invite members to submit:
+
+```text
+/suggestion-setup channel:#suggestions
+/suggest
+```
+
+The suggestion is entered in a private form, then posted as a card with 👍 and 👎 buttons. A member can change their vote or press the same choice again to remove it.
+
+Moderators can review a suggestion using its message ID:
+
+```text
+/suggestion-review channel:#suggestions message_id:123456 status:accepted
+```
+
+The supported statuses are `accepted`, `declined` and `open`. Accepted and declined cards lose their voting buttons. Use `/suggestion-disable` to stop new submissions; existing suggestions stay in the channel.
+
+### Introductions
+
+```text
+/introduction-setup channel:#introductions
+/introduce
+```
+
+Members submit an introduction through a private form. Bixie publishes it as a card in the configured channel. Use `/introduction-disable` to stop new posts.
+
+### Polls
+
+```text
+/community-poll question:Which game next? choices:Chess | Trivia | Drawing hours:24
+```
+
+Separate the choices with `|`. Use 2–10 unique choices, each up to 100 characters. The duration must be 1–168 hours; 24 hours is the default. This uses Matator's native poll message field.
+
+### Scheduled events
+
+```text
+/community-event name:Game night starts:2030-01-03T18:00:00-05:00 ends:2030-01-03T20:00:00-05:00 place:General voice room
+```
+
+Both date/time values must include a UTC offset, such as `-05:00` or `+00:00`. The start must be in the future, and the end must be later. This creates a planned Matator server event.
+
+### Announcements and configuration overview
+
+```text
+/community-announce channel:#announcements title:Weekend event message:Join us this Saturday.
+/community-status
+```
+
+The announcement is published as a card. The status command privately lists whether welcome, farewell, verification, suggestions and introductions are configured.
+
+Community configuration requires Matator Admin or Manage server. Member commands such as `/suggest` and `/introduce` are available to regular members after the relevant destination is configured.
+
+## 7. Reaction roles, autoroles and counters
 
 These features use Matator's own Gateway events and role/member resources. They are separate from the Discord bot's reaction-role and autorole configuration.
 
@@ -216,7 +321,7 @@ To stop a counter and restore the channel's previous name:
 
 Reaction-role and autorole commands require Matador Admin or Manage roles. Counter commands require Matador Admin or Manage server, because they rename channels. The bot itself must have permission and role hierarchy to make the requested change. The counter feature renames an existing channel; it does not create or delete channels.
 
-## 7. Import a Discord server structure
+## 8. Import a Discord server structure
 
 Run `/import` **inside the Matador server that should receive the new structure**. The caller needs Matador **Admin** in that destination.
 
@@ -254,7 +359,7 @@ The preview is private, expires after ten minutes, is bound to the Matador desti
 
 **Before you confirm:** check the server name, server ID, destination and preview counts. The preview is the last easy checkpoint before new resources are created.
 
-## 8. Matator commands vs Discord controls
+## 9. Matator commands vs Discord controls
 
 These are two separate command systems. Do not run the Discord control commands in Matador, and do not expect Matator slash commands to control the Discord process.
 
@@ -266,7 +371,7 @@ These are two separate command systems. Do not run the Discord control commands 
 
 Those three commands belong to the Discord control layer. They are not part of the Matador application command catalogue.
 
-## 9. Important rules to remember
+## 10. Important rules to remember
 
 1. **Command registration replaces the full list.** The upstream SDK replaces the application's complete command list when a bot with commands starts. Do not start a partial development catalogue against the production application.
 2. **Use a test server.** Keep `MATADOR_TEST_SERVER_ID` set during development. Global registration is blocked by default and requires an explicit `MATADOR_ALLOW_GLOBAL_COMMANDS=true` setting after the full catalogue has been reviewed.
@@ -276,7 +381,7 @@ Those three commands belong to the Discord control layer. They are not part of t
 6. **Do not assume every upstream SDK feature exists here.** Bixie Matator currently registers only the commands listed in this guide. Voice, OAuth, sharding and other upstream features are not automatically Bixie features.
 7. **Keep the projects separate.** Matator has its own Python process, command registry, dependencies and server resources. Discord commands, storage and payloads remain in the Discord repository.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
@@ -289,7 +394,7 @@ Those three commands belong to the Discord control layer. They are not part of t
 | An import reports skipped channels or permissions | Review the result summary. Unsupported or unsafe rules are deliberately skipped rather than guessed. |
 | A role operation is rejected by Matador | Check the bot's permissions and role hierarchy. A caller's permission to invoke the command does not automatically grant the bot permission to perform it. |
 
-## 11. A small note about humour
+## 12. A small note about humour
 
 If `/ping` replies, Bixie is awake. That does not mean the API is having a good day. If `/status` shows uptime, it is not a promise that every feature is healthy. And if `/role-delete` asks for confirmation, it is not being dramatic: it is trying to save you from a very avoidable afternoon.
 
