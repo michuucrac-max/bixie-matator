@@ -40,13 +40,21 @@ The project registers a modular, test-server-only command catalogue:
 - `/role-rename` — renames a selected role.
 - `/role-delete` — deletes a selected role only after explicit confirmation.
 - `/role-assign` — assigns a selected role to a selected member.
+- `/welcome-setup`, `/welcome-disable`, `/farewell-setup` and `/farewell-disable` — configure member join and departure messages.
+- `/verification-setup` and `/verification-disable` — publish rules cards with a button that assigns a safe verified role.
+- `/suggestion-setup`, `/suggest`, `/suggestion-review` and `/suggestion-disable` — configure suggestion submissions, member votes and moderator decisions.
+- `/introduction-setup`, `/introduce` and `/introduction-disable` — configure member introductions.
+- `/community-poll` — publish native Matator polls.
+- `/community-event` — create scheduled Matator server events.
+- `/community-announce` — publish announcement cards.
+- `/community-status` — show configured community modules.
 - `/role-remove` — removes a selected role from a selected member.
 - `/role-setup` — builds a Unicode emoji reaction-role panel; adding/removing a reaction grants/removes its mapped role.
 - `/autorole-add`, `/autorole-remove` and `/autorole-list` — manage automatic roles for members who join in future.
 - `/counter-setup` and `/counter-remove` — rename an existing channel to show a live member, channel or role count, then restore its previous name.
 - `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
 
-The catalogue is assembled centrally through `commands/registry.py`. Embed cards use Matator's documented `cards` message payload and the SDK's native form helper, followed by a private preview with edit, colour, field, cancel and publish controls. Reaction roles listen for Matator's `REACTION_ADD` and `REACTION_REMOVE` events; autoroles listen for `MEMBER_JOIN`. Their configuration is stored under `$MATATOR_HOME/.state/role-setup.json`. Live counters rename an existing channel in response to member, channel and server update events; they never create or delete channels. Reaction panels accept Unicode emoji only, support up to 15 role mappings and exclude roles that can administer or manage the server. Autoroles affect future joiners only. Member counters require the Matador **Server members** bot setting to be enabled. These features use Matator's own role/member resources and are independent from Discord command definitions, payload builders, permission values and storage.
+The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`: member welcome/farewell messages, rules and role verification, suggestions with votes and moderation status, member introductions, native polls, planned events, announcements and community status. Suggestions and introductions use private forms; polls and event creation use Matator's own API. Welcome/farewell handlers listen to member join/leave events. The separate role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters rename existing channels only. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
 
 ### Discord server import
 
@@ -164,6 +172,7 @@ src/bixie_matator/
     embeds.py
     roles.py
     role_setup.py
+    community.py
     imports.py
     registry.py
 tests/
@@ -188,6 +197,8 @@ python -m unittest discover -s tests -v
 - Never commit `.env`, bot tokens or session files.
 - Store production credentials in Altare's protected environment variables.
 - Keep Matator server IDs, roles, permissions and storage scoped to the Matator server.
+- Community settings and suggestion records are stored separately under `$MATATOR_HOME/.state/community.json`.
+- Verification buttons assign roles but do not configure channel access; review Matator channel permissions manually.
 - Never expose administrator-level roles through reaction-role panels or autoroles; the automation filters those roles out.
 - Enable Matador's **Server members** bot setting before creating a member counter.
 - Do not copy Discord permission constants or numbers directly; use the explicit permission translation table.
