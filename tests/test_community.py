@@ -75,6 +75,15 @@ class FakeMessages:
         })
         return self.edited[-1]
 
+    async def list(self, channel_id, *, before=None, after=None, around=None):
+        messages = [
+            item for item in self.sent
+            if item["channel_id"] == channel_id
+        ]
+        if around:
+            messages = [item for item in messages if item["id"] == around]
+        return messages
+
 
 class FakeMembers:
     def __init__(self):
@@ -385,7 +394,21 @@ class CommunityTests(unittest.TestCase):
         self.assertIn("non-privileged", role_pick.replies[-1][0])
         self.assertFalse(self.bot.messages.sent)
 
-    def test_community_test_is_read_only_and_reports_invalid_configuration(self):
+    def test_community_test_inspects_live_panels_and_module_registrations_without_writing(self):
+        from bixie_matator.commands.embeds import register_embed_commands
+        from bixie_matator.commands.role_setup import register_role_setup_commands, _change_state as change_role_state
+
+        register_embed_commands(self.bot)
+        register_role_setup_commands(self.bot)
+
+        reaction_message = asyncio.run(self.bot.messages.send("rules", "Role panel"))
+        change_role_state(lambda state: state["reaction_panels"].append({
+            "server_id": "server-1",
+            "channel_id": "rules",
+            "message_id": reaction_message["id"],
+            "roles": [{"emoji": "🎮", "role_id": "verified", "role_name": "Verified"}],
+        }))
+
         _change_server("server-1", lambda config: config.update({
             "welcome": {"channel_id": "missing", "message": "Hello"},
             "verification_panels": [{
@@ -404,10 +427,15 @@ class CommunityTests(unittest.TestCase):
         before_roles = list(self.bot.members.added)
         test = self.interaction()
         asyncio.run(self.bot._handlers[("command", "community-test")](test))
-        card = test.replies[0][1]["cards"][0]
+        card = test.edits[-1][1]["cards"][0]
         self.assertEqual(card["title"], "Bixie · Community Test")
         self.assertIn("read-only", card["text"])
         self.assertIn("Failed:", card["text"])
+        diagnostic_text = "\n".join(item["value"] for item in card["fields"])
+        self.assertIn("Reaction-role engine", diagnostic_text)
+        self.assertIn("Counter engine", diagnostic_text)
+        self.assertIn("Embed-card builder", diagnostic_text)
+        self.assertIn("published message", diagnostic_text)
         self.assertEqual(self.bot.messages.sent, before_messages)
         self.assertEqual(self.bot.members.added, before_roles)
 
