@@ -54,6 +54,7 @@ DISCORD_CHANNEL_KINDS = {
 MAX_IMPORT_ROLES = 250
 MAX_IMPORT_CHANNELS = 500
 MATATOR_VIEW_CHANNEL = 1 << 10
+MATATOR_CONNECT = 1 << 20
 
 
 class DiscordImportError(RuntimeError):
@@ -264,23 +265,31 @@ async def _apply_channel_overwrites(
     source_overwrites: Any,
     role_map: Mapping[str, str],
     source_everyone_permissions: Any,
+    channel_kind: str,
 ) -> tuple[bool, int, int, int]:
-    """Apply translated role overwrites.
+    """Apply translated overwrites without broadening channel access.
 
-    Returns (default-role-overwrite-failed, applied_count, skipped_count).
-    The destination server ID is used as Matator's default-role target.
+    Returns (access_rule_failed, applied_count, skipped_count, unsupported_count).
+    The destination server ID is used as the Matator default-role reference;
+    that convention still requires a live test against the configured server.
     """
 
     if not isinstance(source_overwrites, list):
         source_overwrites = []
 
-    # Matator's default-role target is represented by the destination server ID
-    # in this adapter. Every imported channel receives an explicit View channel
-    # allow/deny so a source-private channel cannot inherit a public destination default.
+    access_bits = [MATATOR_VIEW_CHANNEL]
+    if channel_kind in {"voice", "stage"}:
+        access_bits.append(MATATOR_CONNECT)
+    access_mask = 0
+    for bit in access_bits:
+        access_mask |= bit
+
     source_base_mask, unsupported_base = translate_discord_permissions(
         source_everyone_permissions
     )
-    valid_overwrites = [item for item in source_overwrites if isinstance(item, Mapping)]
+    valid_overwrites = [
+        item for item in source_overwrites if isinstance(item, Mapping)
+    ]
     invalid_overwrite_count = len(source_overwrites) - len(valid_overwrites)
     everyone_entry = next(
         (
@@ -290,67 +299,127 @@ async def _apply_channel_overwrites(
         ),
         None,
     )
+
+    # Every imported channel gets explicit default-role access bits. For voice
+    # and stage channels, both visibility and the ability to connect are copied.
     if everyone_entry is None:
+        everyone_allow = 0
+        everyone_deny = 0
+        for bit in access_bits:
+            if source_base_mask & bit:
+                everyone_allow |= bit
+            else:
+                everyone_deny |= bit
         source_overwrites = [
             *valid_overwrites,
             {
                 "id": source_guild_id,
                 "type": 0,
-                "allow": str(MATATOR_VIEW_CHANNEL if source_base_mask & MATATOR_VIEW_CHANNEL else 0),
-                "deny": str(0 if source_base_mask & MATATOR_VIEW_CHANNEL else MATATOR_VIEW_CHANNEL),
+                "allow": str(everyone_allow),
+                "deny": str(everyone_deny),
             },
         ]
     else:
-        everyone_allow, _ = translate_discord_permissions(everyone_entry.get("allow", "0"))
-        everyone_deny, _ = translate_discord_permissions(everyone_entry.get("deny", "0"))
-        if not ((everyone_allow | everyone_deny) & MATATOR_VIEW_CHANNEL):
-            if source_base_mask & MATATOR_VIEW_CHANNEL:
-                everyone_allow |= MATATOR_VIEW_CHANNEL
-            else:
-                everyone_deny |= MATATOR_VIEW_CHANNEL
-            adjusted = dict(everyone_entry)
-            adjusted["allow"] = str(everyone_allow)
-            adjusted["deny"] = str(everyone_deny)
-            source_overwrites = [
-                adjusted if item is everyone_entry else item
-                for item in valid_overwrites
-            ]
-        else:
-            source_overwrites = valid_overwrites
+        everyone_allow, _ = translate_discord_permissions(
+            everyone_entry.get("allow", "0")
+        )
+        everyone_deny, _ = translate_discord_permissions(
+            everyone_entry.get("deny", "0")
+        )
+        for bit in access_bits:
+            if not ((everyone_allow | everyone_deny) & bit):
+                if source_base_mask & bit:
+                    everyone_allow |= bit
+                else:
+                    everyone_deny |= bit
+        adjusted = dict(everyone_entry)
+        adjusted["allow"] = str(everyone_allow)
+        adjusted["deny"] = str(everyone_deny)
+        source_overwrites = [
+            adjusted if item is everyone_entry else item
+            for item in valid_overwrites
+        ]
+
     ordered = sorted(
         source_overwrites,
-        key=lambda item: 0 if str(item.get("id")) == source_guild_id and _integer(item.get("type")) == 0 else 1,
+        key=lambda item: (
+            0
+            if str(item.get("id")) == source_guild_id
+            and _integer(item.get("type")) == 0
+            else 1
+        ),
     )
     applied = 0
     skipped = invalid_overwrite_count
     unsupported_total = unsupported_base
 
+    async def discard_unsafe_channel(message: str) -> tuple[bool, int, int, int]:
+        try:
+            await bot.channels.delete(destination_channel_id)
+        except Exception as delete_error:
+            raise DiscordImportError(
+                f"{message} Matator could not remove channel {destination_channel_id}; "
+                "check that channel manually before retrying."
+            ) from delete_error
+        return True, applied, skipped + 1, unsupported_total
+
     for overwrite in ordered:
         if not isinstance(overwrite, Mapping):
-            skipped += 1
             continue
 
-        # Member-specific overwrites cannot be faithfully recreated without importing members.
-        if _integer(overwrite.get("type"), default=-1) != 0:
-            skipped += 1
-            continue
-
+        overwrite_type = _integer(overwrite.get("type"), default=-1)
         source_target_id = str(overwrite.get("id") or "")
-        target_id = destination_server_id if source_target_id == source_guild_id else role_map.get(source_target_id)
-        if not target_id:
-            skipped += 1
-            continue
-
         try:
-            allow, unsupported_allow = translate_discord_permissions(overwrite.get("allow", "0"))
-            deny, unsupported_deny = translate_discord_permissions(overwrite.get("deny", "0"))
-            unsupported_total += unsupported_allow + unsupported_deny
+            allow, unsupported_allow = translate_discord_permissions(
+                overwrite.get("allow", "0")
+            )
+            deny, unsupported_deny = translate_discord_permissions(
+                overwrite.get("deny", "0")
+            )
         except ValueError:
+            if source_target_id == source_guild_id:
+                return await discard_unsafe_channel(
+                    "The source default-role access rule was invalid."
+                )
             skipped += 1
             continue
 
+        unsupported_total += unsupported_allow + unsupported_deny
         # A deny takes precedence if the source contains contradictory bits.
         allow &= ~deny
+        access_change = bool((allow | deny) & access_mask)
+
+        # A member-specific access rule cannot be recreated because this import
+        # deliberately does not copy members. Drop the channel rather than let
+        # its visibility or voice connectivity become broader than the source.
+        if overwrite_type == 1:
+            skipped += 1
+            if access_change:
+                return await discard_unsafe_channel(
+                    "A member-specific visibility or connection rule could not be imported."
+                )
+            continue
+        if overwrite_type != 0:
+            skipped += 1
+            if access_change:
+                return await discard_unsafe_channel(
+                    "An unrecognised access rule could not be imported."
+                )
+            continue
+
+        target_id = (
+            destination_server_id
+            if source_target_id == source_guild_id
+            else role_map.get(source_target_id)
+        )
+        if not target_id:
+            skipped += 1
+            if access_change:
+                return await discard_unsafe_channel(
+                    "A role controlling channel visibility or connection was not imported."
+                )
+            continue
+
         try:
             await bot.channels.set_overwrite(
                 destination_channel_id,
@@ -361,18 +430,16 @@ async def _apply_channel_overwrites(
                 deny=str(deny),
             )
             applied += 1
-        except Exception as error:
-            if source_target_id == source_guild_id:
-                # Never leave a channel with failed @everyone rules: it could become public.
-                try:
-                    await bot.channels.delete(destination_channel_id)
-                except Exception as delete_error:
-                    raise DiscordImportError(
-                        f"Matator could not apply the default-role privacy rule or remove channel {destination_channel_id}. "
-                        "Check that channel manually before retrying."
-                    ) from delete_error
-                return True, applied, skipped + 1, unsupported_total
+        except Exception:
             skipped += 1
+            if access_change:
+                return await discard_unsafe_channel(
+                    "Matator rejected a role-based visibility or connection rule."
+                )
+            if source_target_id == source_guild_id:
+                return await discard_unsafe_channel(
+                    "Matator rejected the default-role channel permissions."
+                )
 
     return False, applied, skipped, unsupported_total
 
@@ -392,7 +459,7 @@ async def import_discord_structure(
     roles = snapshot.get("roles")
     channels = snapshot.get("channels")
     verified = snapshot.get("verified")
-    everyone_permissions = snapshot.get("everyone_permissions", "0")
+    everyone_permissions = snapshot.get("everyone_permissions")
     if not isinstance(guild, Mapping) or not isinstance(roles, list) or not isinstance(channels, list):
         raise DiscordImportError("The source snapshot is incomplete.")
     if not isinstance(verified, Mapping) or verified.get("bixie_has_administrator") is not True:
@@ -403,6 +470,12 @@ async def import_discord_structure(
         raise DiscordImportError("The source or destination server ID is missing.")
     if len(roles) > MAX_IMPORT_ROLES or len(channels) > MAX_IMPORT_CHANNELS:
         raise DiscordImportError("The source server exceeds the import limits.")
+    try:
+        translate_discord_permissions(everyone_permissions)
+    except ValueError as error:
+        raise DiscordImportError(
+            "The source @everyone permission baseline is missing or invalid."
+        ) from error
 
     report = {
         "roles_created": 0,
@@ -415,6 +488,7 @@ async def import_discord_structure(
         "unsupported_permissions": 0,
         "unsupported_channel_permissions": 0,
         "member_overwrites_skipped": 0,
+        "channels_rejected_for_access_rules": 0,
         "channels_without_parent": 0,
         "failed_resources": 0,
     }
@@ -502,20 +576,22 @@ async def import_discord_structure(
             overwrites,
             role_map,
             everyone_permissions,
+            matator_channel_kind(source_channel.get("type")) or "text",
         )
         report["channel_overwrites_applied"] += applied
         report["channel_overwrites_skipped"] += skipped
         report["unsupported_channel_permissions"] += unsupported_overwrites
-
-        if default_failed:
-            report["failed_resources"] += 1
-            return None
 
         member_overwrites = sum(
             1 for overwrite in overwrites
             if isinstance(overwrite, Mapping) and _integer(overwrite.get("type"), default=-1) == 1
         ) if isinstance(overwrites, list) else 0
         report["member_overwrites_skipped"] += member_overwrites
+
+        if default_failed:
+            report["failed_resources"] += 1
+            report["channels_rejected_for_access_rules"] += 1
+            return None
 
         report["channels_created"] += 1
         if category:
