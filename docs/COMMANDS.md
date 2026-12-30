@@ -316,3 +316,8 @@ python -m unittest discover -s tests -v
 ~~~
 
 Keep command registration scoped to `MATADOR_TEST_SERVER_ID` while developing. The Matador SDK replaces the application's registered command list when the bot starts, so do not enable global registration until the complete production catalogue is ready.
+
+
+## Related toolkit: Bixie Bridge
+
+[Bixie Bridge](https://github.com/michuucrac-max/bixie-bridge) is a separate open-source toolkit for bot portability and API compatibility. It is not the same feature as the `/bridge` command above. The command relays messages between already-running Discord and Matator channels; the toolkit inspects bot projects and provides partial compatibility facades. See the [Bixie Bridge usage guide](BIXIE_BRIDGE.md) for install steps, examples, CLI use, current limits and external links.
