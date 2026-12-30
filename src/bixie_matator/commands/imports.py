@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import secrets
 import time
 from collections.abc import Mapping
@@ -15,6 +17,16 @@ from ..discord_import import DiscordImportError, fetch_discord_snapshot, import_
 
 _PENDING_IMPORTS: dict[str, dict[str, Any]] = {}
 _PENDING_TTL_SECONDS = 600
+
+
+def _snapshot_digest(snapshot: Mapping[str, Any]) -> str:
+    encoded = json.dumps(
+        snapshot,
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _prune_pending_imports() -> None:
@@ -132,7 +144,9 @@ def register_import_commands(bot: Bot) -> None:
         _PENDING_IMPORTS[token] = {
             "created_at": time.monotonic(),
             "destination_server_id": destination_id,
-            "snapshot": snapshot,
+            "invite_url": invite_url,
+            "source_guild_id": source_guild_id,
+            "snapshot_digest": _snapshot_digest(snapshot),
         }
         counts = _snapshot_counts(snapshot)
         source_name = str(snapshot["guild"].get("name") or "Discord server")
@@ -147,7 +161,7 @@ def register_import_commands(bot: Bot) -> None:
             f"• {counts['colours']} role colours to translate\n"
             f"• {counts['overwrites']} channel permission entries to review\n\n"
             "Bixie has verified that it is a member of the Discord server and has Administrator there. "
-            "No members, messages or threads will be copied. Member-specific channel overrides will be skipped. "
+            "No members, messages or threads will be copied. Channels that rely on member-specific visibility or connection rules that cannot be reproduced safely will be skipped. "
             "Review the destination before confirming; existing Matator resources will not be deleted."
         )
         await interaction.edit(
@@ -188,9 +202,22 @@ def register_import_commands(bot: Bot) -> None:
 
         # Consume the confirmation before making API calls, preventing double-click duplicates.
         _PENDING_IMPORTS.pop(token, None)
-        await interaction.wait(content="Importing the Discord server structure into Matator…", private=True)
+        await interaction.wait(content="Rechecking the Discord source before importing…", private=True)
         try:
-            report = await import_discord_structure(bot, destination_id, pending["snapshot"])
+            latest_snapshot = await fetch_discord_snapshot(
+                pending["invite_url"],
+                pending["source_guild_id"],
+            )
+            if _snapshot_digest(latest_snapshot) != pending["snapshot_digest"]:
+                await interaction.edit(
+                    "The Discord server changed after the preview was created. Nothing was imported. Run /import again to review the latest structure."
+                )
+                return
+            report = await import_discord_structure(
+                bot,
+                destination_id,
+                latest_snapshot,
+            )
         except (DiscordImportError, ApiError) as error:
             await interaction.edit(
                 f"The import stopped: {str(getattr(error, 'message', error))[:500]}"
@@ -213,6 +240,7 @@ def register_import_commands(bot: Bot) -> None:
             f"Unsupported role permission bits omitted: {report['unsupported_permissions']}\n"
             f"Unsupported channel permission bits omitted: {report['unsupported_channel_permissions']}\n"
             f"Member-specific overwrites skipped: {report['member_overwrites_skipped']}\n"
+            f"Channels rejected to preserve access rules: {report['channels_rejected_for_access_rules']}\n"
             f"Other permission entries skipped: {report['channel_overwrites_skipped']}\n"
             f"Channels created without their source category: {report['channels_without_parent']}\n"
             f"Resources skipped or failed: {report['failed_resources']}\n\n"
