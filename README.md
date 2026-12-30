@@ -70,7 +70,13 @@ Bixie Matator runs as a child process inside the existing Altare application, al
 
 The small control-plane bridge lives in the separate Bixie Discord repository. It clones or fast-forward updates this repository in its own working directory, installs Python packages into a Matator-local dependency folder, then starts `python -m bixie_matator` as a separate process. This repository contains no Discord.js code and does not modify the Discord runtime.
 
-Matator starts only when a verified Bixie developer uses `b;ejecutar matator`. The bridge checks the developer allow-list, detects an already-running process, prevents duplicate starts, reports setup failures to the console, and stops the child process during Bixie's graceful shutdown.
+Matator is controlled by verified Bixie developers through Discord:
+
+- `b;ejecutar matator` starts the separate process.
+- `b;reload matator` stops it, updates this repository from `main`, refreshes its isolated Python dependencies, and starts it again.
+- `b;apagar matator` stops only Matator; the Discord bot stays online and Matator can be started again.
+
+The bridge checks the developer allow-list, detects duplicate operations, reports setup failures to the console, and stops the child process during Bixie's graceful shutdown.
 
 Add these protected environment variables to the existing Altare application:
 
