@@ -218,8 +218,14 @@ def _get_draft(interaction: Any, token: str) -> dict[str, Any] | None:
 
 def _emoji_key(value: Any) -> str:
     if isinstance(value, Mapping):
-        value = value.get("name") or value.get("id") or ""
+        value = value.get("name") or value.get("emoji") or value.get("id") or ""
     return str(value or "").strip()
+
+
+def _emoji_match_key(value: Any) -> str:
+    """Normalise optional Unicode variation selectors for Gateway matching."""
+    emoji = unicodedata.normalize("NFC", _emoji_key(value))
+    return "".join(character for character in emoji if ord(character) not in {0xFE0E, 0xFE0F})
 
 
 def _valid_unicode_emoji(value: str) -> bool:
@@ -341,14 +347,28 @@ async def _reaction_role_event(bot: Any, event: Mapping[str, Any], *, added: boo
     if not panel:
         return
     entry = next(
-        (item for item in panel.get("roles", []) if _emoji_key(item.get("emoji")) == emoji),
+        (
+            item for item in panel.get("roles", [])
+            if isinstance(item, Mapping)
+            and _emoji_match_key(item.get("emoji")) == _emoji_match_key(emoji)
+        ),
         None,
     )
     if not entry:
+        log.debug("Reaction did not match a configured emoji: channel=%s message=%s emoji=%r", channel_id, message_id, emoji)
         return
     server_id = str(panel.get("server_id") or "")
     role_id = str(entry.get("role_id") or "")
     if not server_id or not role_id:
+        return
+    # Re-check role safety at event time as a role may have been made privileged
+    # or removed after the panel was published.
+    role_name = _role_name(bot, server_id, role_id)
+    if not role_name:
+        log.warning(
+            "Skipped reaction role because the configured role is missing or privileged: server=%s role=%s message=%s",
+            server_id, role_id, message_id,
+        )
         return
 
     try:
