@@ -26,9 +26,10 @@ class BridgeCommandTests(unittest.TestCase):
         options = self.bot._definitions[0]["options"]
         self.assertEqual(options[0]["name"], "action")
         self.assertEqual(
-            [item["value"] for item in options[0]["choices"]],
+            options[0]["choices"],
             ["setup", "status", "disconnect"],
         )
+        self.assertTrue(all(isinstance(choice, str) for choice in options[0]["choices"]))
         self.assertEqual(options[1]["name"], "matator_channel")
         self.assertEqual(options[1]["kind"], "channel")
         self.assertFalse(options[1]["required"])
