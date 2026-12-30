@@ -193,7 +193,7 @@ python -m unittest discover -s tests -v
 - Store production credentials in Altare's protected environment variables.
 - Keep Matator server IDs, roles, permissions and storage scoped to the Matator server.
 - Community settings and suggestion records are stored separately under `$MATATOR_HOME/.state/community.json`.
-- Verification buttons assign roles but do not configure channel access; review Matator channel permissions manually.
+- CAPTCHA verification assigns the configured safe role only after a challenge succeeds; it does not configure channel access. Review Matador channel permissions manually. Code and maths challenges also require direct messages to work and Matator to deliver private-message `MESSAGE_CREATE` events.
 - Never expose administrator-level roles through reaction-role panels or autoroles; the automation filters those roles out.
 - Enable Matador's **Server members** bot setting before creating a member counter.
 - Do not copy Discord permission constants or numbers directly; use the explicit permission translation table.
