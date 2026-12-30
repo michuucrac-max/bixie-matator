@@ -46,7 +46,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/role-remove` — removes a selected role from a selected member.
 - `/role-setup` — builds a Unicode emoji reaction-role panel; adding/removing a reaction grants/removes its mapped role.
 - `/autorole-add`, `/autorole-remove` and `/autorole-list` — manage automatic roles for members who join in future.
-- `/counter-setup` and `/counter-remove` — rename an existing channel to show a live member, channel or role count, then restore its previous name.
+- `/counter-setup` and `/counter-remove` — create a live member, channel or role counter in a new or existing text channel, then restore its previous name.
 - `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
 - `/bridge` — connects an explicitly selected Matator text channel with an explicitly selected Discord text channel using Bixie Relay. Setup is mutual, text-only and applies a five-second per-user cooldown.
 
@@ -203,7 +203,7 @@ python -m unittest discover -s tests -v
 - Keep Matator server IDs, roles, permissions and storage scoped to the Matator server.
 - Community settings and suggestion records are stored separately under `$MATATOR_HOME/.state/community.json`.
 - CAPTCHA verification assigns the configured safe role only after a challenge succeeds; it does not configure channel access. Review Matador channel permissions manually. Code and maths challenges also require direct messages to work and Matator to deliver private-message `MESSAGE_CREATE` events.
-- Never expose administrator-level roles through reaction-role panels or autoroles; the automation filters those roles out.
+- Never expose administrator-level roles through reaction-role panels or autoroles; roles are filtered both when a panel is built and again when a reaction is processed.
 - Enable Matador's **Server members** bot setting before creating a member counter.
 - Do not copy Discord permission constants or numbers directly; use the explicit permission translation table.
 - Do not log tokens, authorisation headers or private interaction content.
