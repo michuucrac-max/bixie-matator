@@ -173,6 +173,30 @@ class EmbedCommandTests(unittest.TestCase):
         self.assertTrue(publish.waits)
         self.assertEqual(publish.edits[-1][0], "Your card has been published.")
 
+    def test_editing_a_field_clears_the_old_value_before_replacement(self):
+        import asyncio
+        import time
+
+        bot = Bot("test-token", app="test-application", test_server="test-server")
+        register_embed_commands(bot)
+        _DRAFTS["draft-token"] = {
+            "created_at": time.monotonic(),
+            "user_id": "user-1",
+            "channel_id": "channel-1",
+            "title": "Rules",
+            "description": "Read this",
+            "colour": "#8b5cf6",
+            "field_name": "Old field",
+            "field_value": "Old value",
+        }
+
+        edit = FakeInteraction(argument="draft-token:edit_field")
+        asyncio.run(bot._handlers[("button", "bixie_embed_action")](edit))
+
+        self.assertEqual(_DRAFTS["draft-token"]["field_name"], "")
+        self.assertEqual(_DRAFTS["draft-token"]["field_value"], "")
+        self.assertEqual(edit.answers[0]["form"]["fields"][0]["id"], "field_name")
+
     def test_draft_is_bound_to_the_person_and_channel_that_started_it(self):
         import asyncio
 
