@@ -14,7 +14,13 @@ from typing import Any, Mapping
 
 from matador import ApiError, Bot
 
-from .roles import _authorise, extract_option_id
+from .roles import (
+    ADMIN_PERMISSION,
+    _authorise,
+    extract_option_id,
+    extract_permission_mask,
+    extract_server_id,
+)
 
 log = logging.getLogger("bixie_matator.role_setup")
 
@@ -31,6 +37,7 @@ _COUNTERS = {
 }
 # Reaction and autoroles must never grant administrator or server/role management.
 _PRIVILEGED_ROLE_BITS = (1 << 0) | (1 << 1) | (1 << 2)
+MANAGE_SERVER_PERMISSION = 1 << 1
 
 
 def _state_path() -> Path:
@@ -86,6 +93,28 @@ def _change_state(change):
         result = change(state)
         _write_state_unlocked(state)
         return result
+
+
+async def _authorise_counter(interaction: Any) -> str | None:
+    """Require Admin or Manage server before renaming a channel."""
+    data = getattr(interaction, "data", None)
+    if not isinstance(data, Mapping):
+        data = {}
+    server_id = extract_server_id(data)
+    if not server_id:
+        await interaction.reply(
+            "I could not verify the Matator server context, so no channel was changed.",
+            private=True,
+        )
+        return None
+    permission_mask = extract_permission_mask(data)
+    if permission_mask is None or not permission_mask & (ADMIN_PERMISSION | MANAGE_SERVER_PERMISSION):
+        await interaction.reply(
+            "You need Matator Admin or Manage server to configure channel counters.",
+            private=True,
+        )
+        return None
+    return server_id
 
 
 def _interaction_user_id(interaction: Any) -> str:
@@ -729,7 +758,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         ],
     )
     async def counter_setup(interaction, channel, kind):
-        server_id = await _authorise(interaction)
+        server_id = await _authorise_counter(interaction)
         if not server_id:
             return
         channel_id = extract_option_id(channel)
@@ -799,7 +828,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         options=[{"name": "channel", "about": "Counter channel to restore", "kind": "channel", "required": True}],
     )
     async def counter_remove(interaction, channel):
-        server_id = await _authorise(interaction)
+        server_id = await _authorise_counter(interaction)
         if not server_id:
             return
         channel_id = extract_option_id(channel)
