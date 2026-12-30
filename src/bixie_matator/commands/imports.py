@@ -218,9 +218,9 @@ def register_import_commands(bot: Bot) -> None:
             f"• {counts['channels'] - counts['categories']} channels\n"
             f"• {counts['roles']} roles\n"
             f"• {counts['colours']} role colours to translate\n"
-            f"• {counts['overwrites']} channel permission entries to review\n\n"
+            "• Channel permissions: not imported (Matador defaults apply)\n\n"
             "Bixie has verified that it is a member of the Discord server and has Administrator there. "
-            "No members, messages or threads will be copied. Member-specific channel permission exceptions cannot be recreated; affected channels will be kept with conservative default access and should be reviewed after import. "
+            "Role permissions are translated, but channel-specific permission overwrites are intentionally not copied. Newly created channels and categories use Matador's own default access; review them in the destination before opening the server. No members, messages or threads will be copied. "
             "The importer remembers the Matator IDs it creates. Re-running /import updates and reorders those resources instead of creating a second set. "
             "Review the destination before confirming; unrelated Matator resources will be retained."
         )
