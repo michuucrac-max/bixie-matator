@@ -24,6 +24,12 @@ Matator commands are Matador application commands and start with `/`. They are n
 | `/role-delete` | Eliminar un rol | Deletes a selected role only when `confirm` is set to `true`. |
 | `/role-assign` | Asignar un rol | Adds a selected role to a selected member. |
 | `/role-remove` | Quitar un rol | Removes a selected role from a selected member. |
+| `/role-setup` | Panel de roles por reacción | Builds a message with Unicode emoji reactions that grant/remove mapped roles. |
+| `/autorole-add` | Añadir autorol | Gives the selected role to members who join from now on. |
+| `/autorole-remove` | Quitar autorol | Stops future automatic role assignments. |
+| `/autorole-list` | Listar autoroles | Shows configured automatic join roles. |
+| `/counter-setup` | Crear contador | Renames an existing channel to show a live member, channel or role count. |
+| `/counter-remove` | Quitar contador | Stops a counter and restores the channel's previous name. |
 | `/import` | Importar la estructura de Discord | Imports supported roles, channels and categories from a verified Discord server; channel permission overwrites are not copied. |
 
 These names come from the current command registry. A feature that appears in a roadmap, another bot or the upstream SDK is not automatically a Bixie Matator command.
@@ -143,6 +149,73 @@ Select the role and set `confirm` to `true`. The command refuses to delete a rol
 
 Admin or Manage roles is sufficient for the caller-side check. Missing or unrecognised permission context is denied. Matador's API still makes the final decision and can reject an operation because of the bot's own permissions or role hierarchy.
 
+## 6. Reaction roles, autoroles and counters
+
+These features use Matator's own Gateway events and role/member resources. They are separate from the Discord bot's reaction-role and autorole configuration.
+
+### Build a reaction-role panel
+
+Run `/role-setup` in the channel where you want the panel to appear. The private wizard shows the server's available roles. Select one, enter a Unicode emoji, then add another role or publish the preview.
+
+Example panel:
+
+```text
+React with the emoji beside a role to receive it.
+Remove your reaction to remove the role.
+
+🎮  Games
+🎨  Artists
+🌸  Community
+```
+
+Members who add 🎮 receive the Games role. When they remove that reaction, Bixie removes the mapped role. Bixie stores the panel's server, channel, message and role mappings under `$MATATOR_HOME/.state/role-setup.json`, so it can continue processing the panel after restart.
+
+The builder supports up to 15 roles and accepts Unicode emoji such as 🎮, 🌸, 👩‍💻 or 🇨🇴. Custom server emoji are not supported by this first version. Elevated roles with Admin, Manage server or Manage roles permissions are intentionally hidden from the picker. This prevents a public reaction from granting server administration rights.
+
+### Set up automatic join roles
+
+Add a role:
+
+```text
+/autorole-add role:New Member
+```
+
+Now members who join from this point onwards receive that role. To stop future assignments:
+
+```text
+/autorole-remove role:New Member
+```
+
+See the current configuration:
+
+```text
+/autorole-list
+```
+
+Autoroles do not retroactively assign roles to people who are already members. They only apply to new `MEMBER_JOIN` events. Elevated roles are excluded.
+
+### Add a live count to a channel name
+
+Choose an existing channel and a counter type:
+
+```text
+/counter-setup channel:#member-counter kind:members
+/counter-setup channel:#channel-counter kind:channels
+/counter-setup channel:#role-counter kind:roles
+```
+
+The selected channel is renamed to a count label, for example `👥 Members: 123`, `💬 Channels: 18` or `🎭 Roles: 12`. Bixie updates the name when the corresponding Matator Gateway event changes the cached count.
+
+To stop a counter and restore the channel's previous name:
+
+```text
+/counter-remove channel:#member-counter
+```
+
+**Important member-count setting:** open the Matador developer portal, enable **Server members** for the bot, and restart Bixie Matator before setting up a member counter. Without that setting Matator only sends the bot in its member list, so Bixie refuses to create a misleading count. Channel and role counters do not require this setting.
+
+All these commands require Matador Admin or Manage roles for the invoking member, and the bot itself must have permission and role hierarchy to make the requested change. The counter feature renames an existing channel; it does not create or delete channels.
+
 ## 6. Import a Discord server structure
 
 Run `/import` **inside the Matador server that should receive the new structure**. The caller needs Matador **Admin** in that destination.
@@ -181,7 +254,7 @@ The preview is private, expires after ten minutes, is bound to the Matador desti
 
 **Before you confirm:** check the server name, server ID, destination and preview counts. The preview is the last easy checkpoint before new resources are created.
 
-## 7. Matator commands vs Discord controls
+## 8. Matator commands vs Discord controls
 
 These are two separate command systems. Do not run the Discord control commands in Matador, and do not expect Matator slash commands to control the Discord process.
 
@@ -193,7 +266,7 @@ These are two separate command systems. Do not run the Discord control commands 
 
 Those three commands belong to the Discord control layer. They are not part of the Matador application command catalogue.
 
-## 8. Important rules to remember
+## 9. Important rules to remember
 
 1. **Command registration replaces the full list.** The upstream SDK replaces the application's complete command list when a bot with commands starts. Do not start a partial development catalogue against the production application.
 2. **Use a test server.** Keep `MATADOR_TEST_SERVER_ID` set during development. Global registration is blocked by default and requires an explicit `MATADOR_ALLOW_GLOBAL_COMMANDS=true` setting after the full catalogue has been reviewed.
@@ -203,7 +276,7 @@ Those three commands belong to the Discord control layer. They are not part of t
 6. **Do not assume every upstream SDK feature exists here.** Bixie Matator currently registers only the commands listed in this guide. Voice, OAuth, sharding and other upstream features are not automatically Bixie features.
 7. **Keep the projects separate.** Matator has its own Python process, command registry, dependencies and server resources. Discord commands, storage and payloads remain in the Discord repository.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
@@ -216,7 +289,7 @@ Those three commands belong to the Discord control layer. They are not part of t
 | An import reports skipped channels or permissions | Review the result summary. Unsupported or unsafe rules are deliberately skipped rather than guessed. |
 | A role operation is rejected by Matador | Check the bot's permissions and role hierarchy. A caller's permission to invoke the command does not automatically grant the bot permission to perform it. |
 
-## 10. A small note about humour
+## 11. A small note about humour
 
 If `/ping` replies, Bixie is awake. That does not mean the API is having a good day. If `/status` shows uptime, it is not a promise that every feature is healthy. And if `/role-delete` asks for confirmation, it is not being dramatic: it is trying to save you from a very avoidable afternoon.
 
