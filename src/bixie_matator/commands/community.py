@@ -1062,22 +1062,64 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
 
     if feature == "counters":
         try:
-            from .role_setup import _refresh_server_counters
-            result = await _refresh_server_counters(bot, server_id)
-            total = int(result.get("total", 0))
-            if total == 0:
+            from .role_setup import _read_state as read_role_state, _refresh_server_counters
+            role_state = read_role_state()
+            counters = [
+                item for item in role_state.get("counters", [])
+                if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
+            ]
+            if not counters:
                 await interaction.reply("No live counters are configured in this server. Run /counter-setup first.", private=True)
                 return
+            server = _cached_server(bot, server_id)
+            channels = server.get("channels", []) if isinstance(server, Mapping) else []
+            original_names = {
+                str(channel.get("id")): str(channel.get("name") or "")
+                for channel in channels
+                if isinstance(channel, Mapping) and channel.get("id")
+            }
+            await interaction.wait(content="Testing the live counter refresh…", private=True)
+            result = await _refresh_server_counters(bot, server_id)
+            restored = 0
+            restore_failed = 0
+            # Exercise the real channel-rename path, then restore every original name.
+            # A test must not leave a counter or channel name changed afterwards.
+            for counter in counters:
+                channel_id = str(counter.get("channel_id") or "")
+                original_name = original_names.get(channel_id)
+                if not channel_id or original_name is None:
+                    continue
+                current_server = _cached_server(bot, server_id)
+                current_channels = current_server.get("channels", []) if isinstance(current_server, Mapping) else []
+                current_channel = next(
+                    (item for item in current_channels if isinstance(item, Mapping)
+                     and str(item.get("id")) == channel_id),
+                    None,
+                )
+                if not current_channel or str(current_channel.get("name") or "") == original_name:
+                    continue
+                try:
+                    await bot.channels.edit(channel_id, name=original_name)
+                    restored += 1
+                except Exception:
+                    restore_failed += 1
+                    log.exception("Community Test could not restore counter channel %s after testing.", channel_id)
+            total = int(result.get("total", 0))
             updated = int(result.get("updated", 0))
             unchanged = int(result.get("unchanged", 0))
             failed = int(result.get("failed", 0))
             unavailable = int(result.get("unavailable", 0))
-            await interaction.reply(
+            await interaction.edit(
                 f"Counter test finished: **{updated}** channel name(s) refreshed, **{unchanged}** already current, "
                 f"**{failed}** update(s) rejected and **{unavailable}** counter(s) unavailable. "
-                "This runs the same refresh operation used by the live counter events.",
-                private=True,
+                f"Original names restored: **{restored}**; restore failures: **{restore_failed}**. "
+                f"Checked **{total}** configured counter(s).",
             )
+            if restore_failed:
+                await interaction.edit(
+                    f"Counter refresh test finished, but Bixie could not restore **{restore_failed}** original channel name(s). "
+                    "Check the counter channel names manually."
+                )
         except Exception:
             log.exception("Community Test could not refresh live counters.")
             await interaction.reply("The counter test failed. Check the counter state, Gateway cache and channel permissions.", private=True)
