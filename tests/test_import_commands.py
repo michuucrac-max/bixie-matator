@@ -3,7 +3,11 @@ import unittest
 
 from matador import Bot
 
-from bixie_matator.commands.imports import _snapshot_digest, register_import_commands
+from bixie_matator.commands.imports import (
+    _destination_server,
+    _snapshot_digest,
+    register_import_commands,
+)
 
 
 class ImportCommandTests(unittest.TestCase):
@@ -74,6 +78,21 @@ class ImportCommandTests(unittest.TestCase):
         self.assertEqual(_snapshot_digest(first), _snapshot_digest(reordered))
         self.assertNotEqual(_snapshot_digest(first), _snapshot_digest(changed))
         self.assertNotEqual(_snapshot_digest(first), _snapshot_digest(changed_role))
+
+    def test_destination_server_uses_matador_interaction_server_id(self):
+        class Interaction:
+            server_id = "1578155596480249927"
+            data = {"permissions": 1}
+            replies = []
+
+            async def reply(self, *args, **kwargs):
+                self.replies.append((args, kwargs))
+
+        interaction = Interaction()
+        server_id = __import__("asyncio").run(_destination_server(interaction))
+
+        self.assertEqual(server_id, "1578155596480249927")
+        self.assertEqual(interaction.replies, [])
 
     def test_registers_import_form_and_private_confirmation_buttons(self):
         bot = Bot("test-token", app="test-application", test_server="test-server")
