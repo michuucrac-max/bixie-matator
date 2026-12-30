@@ -214,7 +214,7 @@ To stop a counter and restore the channel's previous name:
 
 **Important member-count setting:** open the Matador developer portal, enable **Server members** for the bot, and restart Bixie Matator before setting up a member counter. Without that setting Matator only sends the bot in its member list, so Bixie refuses to create a misleading count. Channel and role counters do not require this setting.
 
-All these commands require Matador Admin or Manage roles for the invoking member, and the bot itself must have permission and role hierarchy to make the requested change. The counter feature renames an existing channel; it does not create or delete channels.
+Reaction-role and autorole commands require Matador Admin or Manage roles. Counter commands require Matador Admin or Manage server, because they rename channels. The bot itself must have permission and role hierarchy to make the requested change. The counter feature renames an existing channel; it does not create or delete channels.
 
 ## 7. Import a Discord server structure
 
