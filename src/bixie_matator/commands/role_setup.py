@@ -512,6 +512,11 @@ async def _apply_counter(
 ) -> tuple[bool, str]:
     value = _counter_value(bot, server_id, kind)
     if value is None:
+        if created_by_bixie:
+            try:
+                await bot.channels.delete(channel_id)
+            except Exception:
+                log.exception("Could not remove a new counter channel after its count became unavailable.")
         return False, (
             "I cannot read a complete counter value from the Gateway cache. "
             "For member counters, enable **Server members** in the Matador developer portal, restart Bixie Matator and try again."
@@ -576,7 +581,6 @@ async def _apply_counter(
     return True, f"Live {label.casefold()} counter configured: **{desired_name}**."
 
 
-async def _refresh_server_counters(bot: Any, server_id: str) -> None:
 async def _refresh_server_counters(bot: Any, server_id: str) -> None:
     if not server_id:
         return
