@@ -12,10 +12,18 @@ The project registers a modular, test-server-only command catalogue:
 - `/about` — shows information about this Matator instance.
 - `/help` — lists the available commands.
 - `/status` — shows whether the Matator process is online and its uptime.
+- `/embed` — opens a form to create and publish a Matator embed card.
+- `/role-create` — creates a role with no permissions by default; optional permissions are restricted to the checked Matator safe allow-list.
+- `/role-rename` — renames a selected role.
+- `/role-delete` — deletes a selected role only after explicit confirmation.
+- `/role-assign` — assigns a selected role to a selected member.
+- `/role-remove` — removes a selected role from a selected member.
 
-The catalogue is assembled centrally through `commands/registry.py`. Each feature will have its own Matator-native module and tests. Ticket commands are the next feature block; the obsolete quick-report component is not being brought across.
+The catalogue is assembled centrally through `commands/registry.py`. Embed cards use Matator's documented `cards` message payload and its native form interactions. Role operations use Matator's own role/member resources and permission bitfield. They do not reuse Discord command definitions, payload builders, permission values or storage.
 
-Matator features use their own API and permission model. Discord command definitions, event payloads, permission bitfields and storage are not reused as platform implementations. The visible command and response language is British English.
+Role commands require the Matator Admin or Manage roles permission in the interaction context. The permission check fails closed when Matator does not provide a recognised permission mask or server ID. The pinned community SDK exposes raw interaction data but does not formally specify those context fields; verify them with the configured test server before relying on role management. Matador's API remains the final authority and may reject changes when the bot lacks permission or role hierarchy.
+
+The obsolete quick-report component is not included. The visible command and response language is British English.
 
 ## Requirements
 
@@ -109,6 +117,8 @@ src/bixie_matator/
     __init__.py
     core.py
     utility.py
+    embeds.py
+    roles.py
     registry.py
 tests/
 docs/
