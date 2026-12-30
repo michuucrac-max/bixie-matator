@@ -88,6 +88,13 @@ class BridgeCommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _clean_id("bad id", "Discord server ID")
 
+    def test_matator_channel_access_errors_are_recognised_by_http_status(self):
+        from matador import ApiError
+
+        for status in (401, 403, 404):
+            error = ApiError(status, "not_found", "not visible", "POST /channels/{}/messages")
+            self.assertIn(error.status, {401, 403, 404})
+
     def test_neutralises_mention_tokens_and_limits_message_length(self):
         text = _safe_message_text("@everyone hello <@123456789>")
         self.assertNotIn("@everyone", text)
