@@ -19,18 +19,10 @@ Matator commands are Matador application commands and start with `/`. They are n
 | `/help` | Ayuda / lista de comandos | Shows the registered Matator commands. |
 | `/status` | Estado del proceso | Shows whether this Matator process is online and its uptime. |
 | `/embed` | Crear una tarjeta | Opens a compact step-by-step editor with a private preview and buttons to edit or publish. |
-| `/welcome-setup` / `/welcome-disable` | Bienvenida | Configures or disables new-member greetings. |
-| `/farewell-setup` / `/farewell-disable` | Despedidas | Configures or disables member-departure messages. |
-| `/verification-setup` / `/verification-disable` | Reglas y verificación | Publishes or disables a rules card with a role-assignment button. |
-| `/suggestion-setup` / `/suggestion-disable` | Sugerencias | Configures or disables the community suggestions channel. |
-| `/suggest` | Enviar sugerencia | Opens a private form and publishes a card with voting buttons. |
-| `/suggestion-review` | Revisar sugerencia | Lets moderators accept, decline or reopen a suggestion. |
-| `/introduction-setup` / `/introduction-disable` | Presentaciones | Configures or disables the introduction channel. |
-| `/introduce` | Presentarse | Opens a private form and publishes a member introduction. |
-| `/community-poll` | Encuesta | Publishes a native Matator poll. |
-| `/community-event` | Evento | Creates a planned Matator server event. |
-| `/community-announce` | Anuncio | Publishes an announcement card. |
-| `/community-status` | Estado de comunidad | Shows which community modules are configured. |
+| \`/community-setup\` | Configurar la comunidad | Opens the private panel for welcome, farewell, CAPTCHA verification, suggestions, introductions, polls, events and announcements. |
+| \`/community-test\` | Probar la configuración | Runs read-only diagnostics; it does not send test messages or change roles. |
+| \`/suggest\` | Enviar sugerencia | Opens a private form and publishes a card with voting and review buttons. |
+| \`/introduce\` | Presentarse | Opens a private form and publishes a member introduction. |
 | `/role-create` | Crear un rol | Creates a role. It receives no permissions by default. |
 | `/role-rename` | Cambiar el nombre de un rol | Renames a selected role. |
 | `/role-delete` | Eliminar un rol | Deletes a selected role only when `confirm` is set to `true`. |
