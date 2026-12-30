@@ -42,7 +42,7 @@ Matator commands are Matador application commands and start with `/`. They are n
 | `/autorole-add` | Añadir autorol | Gives the selected role to members who join from now on. |
 | `/autorole-remove` | Quitar autorol | Stops future automatic role assignments. |
 | `/autorole-list` | Listar autoroles | Shows configured automatic join roles. |
-| `/counter-setup` | Crear contador | Renames an existing channel to show a live member, channel or role count. |
+| `/counter-setup` | Crear contador | Opens a wizard to use an existing text channel or create a new counter channel, then tracks member, channel or role totals. |
 | `/counter-remove` | Quitar contador | Stops a counter and restores the channel's previous name. |
 | `/import` | Importar la estructura de Discord | Imports supported roles, channels and categories from a verified Discord server; channel permission overwrites are not copied. |
 
@@ -309,7 +309,13 @@ Autoroles do not retroactively assign roles to people who are already members. T
 
 ### Add a live count to a channel name
 
-Choose an existing channel and a counter type:
+Run the wizard:
+
+```text
+/counter-setup
+```
+
+Choose what to count (**members**, **channels** or **roles**), then choose **Use existing channel** or **Create new counter channel**. The create option asks for a channel name and creates a Matator text channel. You can also configure an existing channel directly:
 
 ```text
 /counter-setup channel:#member-counter kind:members
@@ -317,7 +323,7 @@ Choose an existing channel and a counter type:
 /counter-setup channel:#role-counter kind:roles
 ```
 
-The selected channel is renamed to a count label, for example `👥 Members: 123`, `💬 Channels: 18` or `🎭 Roles: 12`. Bixie updates the name when the corresponding Matator Gateway event changes the cached count.
+The selected or newly created channel is renamed to a count label, for example `👥 Members: 123`, `💬 Channels: 18` or `🎭 Roles: 12`. Bixie updates the name when the corresponding Matator Gateway event changes the cached count. Removing a counter restores the channel's original name; it does not delete the channel.
 
 To stop a counter and restore the channel's previous name:
 
@@ -327,7 +333,7 @@ To stop a counter and restore the channel's previous name:
 
 **Important member-count setting:** open the Matador developer portal, enable **Server members** for the bot, and restart Bixie Matator before setting up a member counter. Without that setting Matator only sends the bot in its member list, so Bixie refuses to create a misleading count. Channel and role counters do not require this setting.
 
-Reaction-role and autorole commands require Matador Admin or Manage roles. Counter commands require Matador Admin or Manage server, because they rename channels. The bot itself must have permission and role hierarchy to make the requested change. The counter feature renames an existing channel; it does not create or delete channels.
+Reaction-role and autorole commands require Matador Admin or Manage roles. Counter commands require Matador Admin or Manage server, because they rename channels. The bot itself must have permission and role hierarchy to make the requested change. The setup wizard can create a new text channel for a counter. Removing a counter restores its original name and never deletes the channel.
 
 ## 8. Import a Discord server structure
 
