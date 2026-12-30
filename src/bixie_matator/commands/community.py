@@ -684,7 +684,7 @@ def register_community_commands(bot: Bot) -> None:
         if result["status"] != "open":
             await interaction.reply(f"This suggestion is already {result['status']}. Voting is closed.", private=True)
             return
-        latest = _server_config(server_id)
+        latest = _read_state()
         record = _suggestion_record(latest, server_id, channel_id, message_id)
         if not record:
             await interaction.reply("This suggestion is no longer available.", private=True)
