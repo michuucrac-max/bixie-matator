@@ -36,6 +36,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/about` — shows information about this Matator instance.
 - `/help` — lists the available commands.
 - `/status` — shows whether the Matator process is online and its uptime.
+- Rotating Matator profile status — cycles Bixie's custom status text every 60 seconds using the native account API; the online presence setting is left untouched.
 - `/embed` — opens a compact, step-by-step card builder with a private preview and publish controls.
 - `/role-create` — creates a role with no permissions by default; optional permissions are restricted to the checked Matator safe allow-list.
 - `/role-rename` — renames a selected role.
@@ -51,7 +52,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
 - `/bridge` — connects an explicitly selected Matator text channel with an explicitly selected Discord text channel using Bixie Relay. Setup is mutual, text-only and applies a five-second per-user cooldown.
 
-The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`. Administrators use one `/community-setup` panel instead of a separate setup command for each feature. It configures join/leave messages, up to 20 independent CAPTCHA panels, suggestions, introductions, native polls, planned events and announcements. CAPTCHA methods mirror the supported parts of Bixie's Discord flow: private one-use codes, maths challenges and word-sequence buttons, each with expiry and attempt limits. `/community-test feature:welcome` sends the configured welcome template to the administrator's direct messages, using their actual user and server placeholders. Other feature choices exercise the configured CAPTCHA, suggestion, introduction, reaction-role, counter and embed paths; the command without a feature remains a read-only diagnostic. CAPTCHA tests never grant a role, temporary suggestion/introduction test cards are deleted after sending, reaction tests use Bixie's own reaction, and counter tests restore the original channel names. Member submission commands `/suggest` and `/introduce` remain separate. The role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters can use existing or newly created text channels; removing a counter restores its previous name without deleting the channel. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
+The bot also rotates its Matator custom profile status by default. Set `MATATOR_ROTATING_STATUSES` to a pipe-separated list of messages and `MATATOR_STATUS_INTERVAL` to change the rotation interval; set the list to `off` to disable it. This changes the custom status text, not the online/idle presence. The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`. Administrators use one `/community-setup` panel instead of a separate setup command for each feature. It configures join/leave messages, up to 20 independent CAPTCHA panels, suggestions, introductions, native polls, planned events and announcements. CAPTCHA methods mirror the supported parts of Bixie's Discord flow: private one-use codes, maths challenges and word-sequence buttons, each with expiry and attempt limits. `/community-test feature:welcome` sends the configured welcome template to the administrator's direct messages, using their actual user and server placeholders. Other feature choices exercise the configured CAPTCHA, suggestion, introduction, reaction-role, counter and embed paths; the command without a feature remains a read-only diagnostic. CAPTCHA tests never grant a role, temporary suggestion/introduction test cards are deleted after sending, reaction tests use Bixie's own reaction, and counter tests restore the original channel names. Member submission commands `/suggest` and `/introduce` remain separate. The role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters can use existing or newly created text channels; removing a counter restores its previous name without deleting the channel. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
 
 ### Bixie Bridge toolkit
 
@@ -108,6 +109,8 @@ MATADOR_TOKEN=your_bot_token
 MATADOR_APP_ID=your_application_id
 MATADOR_TEST_SERVER_ID=your_test_server_id
 MATADOR_ALLOW_GLOBAL_COMMANDS=false
+MATATOR_ROTATING_STATUSES=
+MATATOR_STATUS_INTERVAL=60
 MATADOR_LOG_LEVEL=INFO
 ```
 
