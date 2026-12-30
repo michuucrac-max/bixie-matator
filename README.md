@@ -26,6 +26,7 @@ These are external references, not Bixie-owned services. They may change indepen
 
 - [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
 - [Command examples and Spanish meanings](docs/EXAMPLES.md) — practical slash-command examples, form walkthroughs, import checklist, troubleshooting and a small Spanish glossary. Command identifiers remain in English.
+- [Bixie Bridge toolkit](docs/BIXIE_BRIDGE.md) — installation, JavaScript/Python examples, migration preflight, multi-server behaviour, limitations and project links.
 
 ## Current status
 
@@ -51,6 +52,10 @@ The project registers a modular, test-server-only command catalogue:
 - `/bridge` — connects an explicitly selected Matator text channel with an explicitly selected Discord text channel using Bixie Relay. Setup is mutual, text-only and applies a five-second per-user cooldown.
 
 The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`. Administrators use one `/community-setup` panel instead of a separate setup command for each feature. It configures join/leave messages, up to 20 independent CAPTCHA panels, suggestions, introductions, native polls, planned events and announcements. CAPTCHA methods mirror the supported parts of Bixie's Discord flow: private one-use codes, maths challenges and word-sequence buttons, each with expiry and attempt limits. `/community-test` checks saved configuration without sending messages or changing roles. Member submission commands `/suggest` and `/introduce` remain separate. The role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters rename existing channels only. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
+
+### Bixie Bridge toolkit
+
+The standalone [Bixie Bridge project](https://github.com/michuucrac-max/bixie-bridge) is a bot-portability and API-compatibility toolkit. It is separate from the `/bridge` message-relay command described below. Use [docs/BIXIE_BRIDGE.md](docs/BIXIE_BRIDGE.md) for installation and migration examples, or open the toolkit's [integration guide](https://github.com/michuucrac-max/bixie-bridge/blob/main/docs/INTEGRATION.md) and [compatibility matrix](https://github.com/michuucrac-max/bixie-bridge/blob/main/docs/COMPATIBILITY.md).
 
 ### Bixie Relay
 
@@ -212,3 +217,8 @@ python -m unittest discover -s tests -v
 ## Language
 
 User-facing Bixie Matator text is written in British English (en-GB).
+
+
+## Licence
+
+This repository is marked **All Rights Reserved**. See [LICENSE](LICENSE). Third-party dependencies and separately credited materials retain their own licences and rights. Do not assume that public repository visibility grants permission to redistribute or reuse this source.
