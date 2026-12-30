@@ -49,6 +49,28 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 
 These are examples of the registered command names and option labels. Select members and roles using Matador's native pickers. `/embed` opens a compact sequence of private forms and preview buttons; `/import` opens a source-details form and a confirmation preview. The commands do not accept their full content inline. The complete walkthroughs and translations are in [EXAMPLES.md](EXAMPLES.md).
 
+## Rotating profile status
+
+Bixie rotates its custom Matator profile status after the Gateway sends `READY`. It uses the SDK's native `bot.account.edit_me(status=...)` operation and moves to the next message every 60 seconds by default.
+
+Default messages include:
+
+- `keeping your community cosy ✨`
+- `try /help to see what I can do`
+- `watching over the server 🐾`
+- `making Matator a little brighter 💜`
+- `powered by Bixie`
+
+Configure the rotation in Altare's environment:
+
+~~~env
+MATATOR_ROTATING_STATUSES=Welcome to Bixie | try /help | keeping your community cosy
+MATATOR_STATUS_INTERVAL=60
+~~~
+
+Separate messages with `|`. The interval is clamped to 15–3,600 seconds. Leave the statuses variable blank to use the defaults, or set it to `off` to disable rotation. Status text is limited to 100 characters per message.
+
+This changes the bot's custom profile status text. It does not toggle the online/idle presence. The rotation starts once the Matator Gateway is ready and avoids launching a second rotation loop after a Gateway reconnect.
 ## Command catalogue
 
 | Command | Purpose | Access and safeguards |
