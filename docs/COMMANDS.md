@@ -30,6 +30,11 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /role-assign person:@ExampleMember role:Community Support
 /role-remove person:@ExampleMember role:Community Support
 /role-delete role:Old Event Role confirm:true
+/role-setup
+/autorole-add role:New Member
+/autorole-list
+/counter-setup channel:#member-counter kind:members
+/counter-remove channel:#member-counter
 /import
 ```
 
@@ -49,6 +54,12 @@ These are examples of the registered command names and option labels. Select mem
 | `/role-delete` | Delete a selected role. | Requires Matador Admin or Manage roles and `confirm=true`. |
 | `/role-assign` | Assign a role to a selected member. | Requires Matador Admin or Manage roles. |
 | `/role-remove` | Remove a role from a selected member. | Requires Matador Admin or Manage roles. |
+| `/role-setup` | Create a message-based emoji reaction-role panel. | Requires Matador Admin or Manage roles. Supports up to 15 Unicode emoji mappings. Automated roles with Admin, Manage server or Manage roles are excluded. |
+| `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
+| `/autorole-remove` | Remove a role from the automatic join-role list. | Existing members keep the role; only future assignments stop. |
+| `/autorole-list` | List automatic join roles. | Private response. |
+| `/counter-setup` | Turn an existing channel into a live count label. | Supports `members`, `channels` and `roles`; renames the selected channel. Member totals require the Matador **Server members** bot setting. |
+| `/counter-remove` | Stop a channel counter and restore its previous name. | Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 
 The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
@@ -68,6 +79,38 @@ The title is required and may contain 1–256 characters. The description is opt
 Each form is private and contains only one short input (the field editor separates its name and value too). The preview is private and bound to the person and channel that started the draft. Drafts expire after 15 minutes and are discarded when the process restarts. Nothing is published until **Publish card** is selected.
 
 The publisher uses Matador's documented `cards` payload with `title`, `text`, `color` and `fields`. It does not use Discord embed builders or Discord message payloads.
+
+## Reaction roles, autoroles and counters
+
+### Emoji reaction-role panels
+
+Run `/role-setup` in the channel where the panel should be published. Choose a role from the native role picker, enter one Unicode emoji, and repeat for up to 15 roles. The private preview lets you add more roles or publish the panel.
+
+When published, Bixie posts a normal Matator message and adds each configured emoji as a starter reaction. A member adding a reaction receives its mapped role; removing that reaction removes the mapped role. The message ID, channel, server, emoji and role mapping are saved in `$MATATOR_HOME/.state/role-setup.json`, so the panel continues working after a process restart. If Matador declines one of the starter reactions, the text mapping remains available and a member can add that emoji manually.
+
+The current builder accepts Unicode emoji only. Custom server emoji are not accepted by this first version. A role is excluded from the picker if its permissions include Admin, Manage server or Manage roles. This prevents an ordinary reaction from granting elevated server control. Matador still applies its own role hierarchy and bot permission checks when Bixie assigns the role.
+
+### Automatic join roles
+
+Use `/autorole-add role:New Member` to add an existing role to the join-role list. New members receive the configured roles when Matator sends `MEMBER_JOIN`. Use `/autorole-remove role:New Member` to stop future assignments, or `/autorole-list` to view the current configuration.
+
+Autoroles affect members who join after they are configured; they do not backfill roles to people already in the server. Roles with Admin, Manage server or Manage roles are excluded from automated assignment. The configuration is saved per Matator server in the same role-setup state file.
+
+### Live channel counters
+
+Run `/counter-setup channel:#member-counter kind:members` to rename an existing channel into a count label. The accepted kinds are:
+
+| Kind | Example channel name | Update events |
+| --- | --- | --- |
+| `members` | `👥 Members: 123` | Member join, leave and member updates |
+| `channels` | `💬 Channels: 18` | Channel create/delete and server updates |
+| `roles` | `🎭 Roles: 12` | Server updates |
+
+The counter uses the Matator Gateway cache and only renames the selected channel; it does not create or delete channels. `/counter-remove channel:#member-counter` removes the counter mapping and restores the channel's name from before it was configured.
+
+**Member-counter requirement:** enable **Server members** in the Matador developer portal for this bot, then restart Bixie Matator. Without it, the SDK exposes only the bot in the member list, so a complete member count cannot be calculated. The member counter refuses to start rather than display a misleading number. Channel and role counters do not depend on this setting.
+
+All role setup commands require Matador Admin or Manage roles from the invoking member. The bot itself must also be allowed to assign roles or rename the selected channel. Matador's API and role hierarchy remain authoritative.
 
 ## Role-management permissions
 
