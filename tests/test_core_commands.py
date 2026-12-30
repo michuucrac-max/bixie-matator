@@ -46,13 +46,10 @@ class CoreCommandTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "help")](interaction))
         help_text = interaction.replies[0][0]
         for command in (
-            "/welcome-setup",
-            "/farewell-setup",
-            "/verification-setup",
+            "/community-setup",
+            "/community-test",
             "/suggest",
-            "/community-poll",
-            "/community-event",
-            "/introduction-setup",
+            "/introduce",
             "/role-setup",
             "/autorole-add",
             "/autorole-remove",
