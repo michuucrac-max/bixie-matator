@@ -84,6 +84,35 @@ class FakeMessages:
             messages = [item for item in messages if item["id"] == around]
         return messages
 
+    async def delete(self, channel_id, message_id):
+        self.sent = [
+            item for item in self.sent
+            if not (item["channel_id"] == channel_id and item["id"] == message_id)
+        ]
+
+    async def react(self, channel_id, message_id, emoji):
+        self.reacted = getattr(self, "reacted", [])
+        self.reacted.append((channel_id, message_id, emoji))
+
+    async def unreact(self, channel_id, message_id, emoji):
+        self.unreacted = getattr(self, "unreacted", [])
+        self.unreacted.append((channel_id, message_id, emoji))
+
+
+class FakeChannels:
+    def __init__(self, cache):
+        self.cache = cache
+        self.edited = []
+
+    async def edit(self, channel_id, *, name):
+        self.edited.append((channel_id, name))
+        for server in self.cache.servers.values():
+            for channel in server.get("channels", []):
+                if str(channel.get("id")) == str(channel_id):
+                    channel["name"] = name
+                    return channel
+        raise RuntimeError("Channel not found")
+
 
 class FakeMembers:
     def __init__(self):
@@ -176,6 +205,7 @@ class CommunityTests(unittest.TestCase):
         self.bot.members = FakeMembers()
         self.bot.dms = FakeDms()
         self.bot.events = FakeEvents()
+        self.bot.channels = FakeChannels(self.bot.cache)
         register_community_commands(self.bot)
 
     def interaction(self, **kwargs):
@@ -438,6 +468,145 @@ class CommunityTests(unittest.TestCase):
         self.assertIn("published message", diagnostic_text)
         self.assertEqual(self.bot.messages.sent, before_messages)
         self.assertEqual(self.bot.members.added, before_roles)
+
+    def test_community_test_welcome_sends_the_configured_message_by_dm_only(self):
+        _change_server("server-1", lambda config: config.update({
+            "welcome": {
+                "channel_id": "welcome",
+                "message": "Welcome {user} to {server}! Your ID is {user_id}.",
+            },
+        }))
+        before = list(self.bot.messages.sent)
+        test = self.interaction(user_name="Nachi")
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="welcome"))
+
+        self.assertEqual(self.bot.dms.opened, [["member-1"]])
+        dm_message = self.bot.messages.sent[-1]
+        self.assertEqual(dm_message["channel_id"], "dm-member-1")
+        self.assertEqual(
+            dm_message["content"],
+            "Welcome Nachi to Bixie's Community! Your ID is member-1.",
+        )
+        self.assertEqual(self.bot.messages.sent[:-1], before)
+        self.assertIn("No public test message", test.edits[-1][0])
+
+    def test_community_test_farewell_uses_the_same_user_id_placeholder_as_member_leave(self):
+        _change_server("server-1", lambda config: config.update({
+            "farewell": {
+                "channel_id": "farewell",
+                "message": "{user} ({user_id}) left {server}.",
+            },
+        }))
+        test = self.interaction(user_name="Nachi")
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="farewell"))
+
+        self.assertEqual(self.bot.messages.sent[-1]["channel_id"], "dm-member-1")
+        self.assertEqual(
+            self.bot.messages.sent[-1]["content"],
+            "member-1 (member-1) left Bixie's Community.",
+        )
+
+    def test_community_test_verification_code_never_assigns_a_role(self):
+        panel = self.configure_verification_panel(method="code")
+        test = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="verification"))
+
+        challenge = next(iter(community._ACTIVE_CAPTCHAS.values()))
+        self.assertTrue(challenge["test_only"])
+        self.assertEqual(challenge["panel"]["id"], community._verification_panels(_read_state()["servers"]["server-1"])[0]["id"])
+        self.assertEqual(self.bot.messages.sent[-1]["channel_id"], challenge["dm_channel_id"])
+        self.assertIn("will not assign a role", self.bot.messages.sent[-1]["content"])
+
+        asyncio.run(self.bot._events["MESSAGE_CREATE"][0]({
+            "author": {"id": "member-1"},
+            "channel_id": challenge["dm_channel_id"],
+            "content": challenge["answer"],
+        }))
+        self.assertEqual(self.bot.members.added, [])
+        self.assertFalse(community._ACTIVE_CAPTCHAS)
+        self.assertIn("no member role was assigned", self.bot.messages.sent[-1]["content"].lower())
+
+    def test_community_test_verification_word_sequence_never_assigns_a_role(self):
+        self.configure_verification_panel(method="buttons", name="Word gate")
+        test = self.interaction()
+        with patch.object(community, "_BUTTON_WORD_DISPLAY_SECONDS", 0):
+            asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="verification"))
+        nonce, challenge = next(iter(community._ACTIVE_CAPTCHAS.items()))
+        self.assertTrue(challenge["test_only"])
+        challenge["ready_at"] = 0
+        for letter in challenge["sequence"]:
+            choose = self.interaction(
+                argument=f"{nonce}:{challenge['choices'].index(letter)}",
+            )
+            asyncio.run(self.bot._handlers[("button", "bixie_community_captcha_choice")](choose))
+        self.assertEqual(self.bot.members.added, [])
+        self.assertIn("no member role was assigned", choose.updates[-1][0].lower())
+
+    def test_community_test_suggestion_card_is_published_then_removed(self):
+        _change_server("server-1", lambda config: config.update({"suggestion_channel_id": "suggestions"}))
+        before = list(self.bot.messages.sent)
+        test = self.interaction(user_name="Nachi")
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="suggestions"))
+
+        self.assertEqual(self.bot.messages.sent, before)
+        self.assertIn("removed successfully", test.edits[-1][0])
+        self.assertFalse(_read_state()["servers"]["server-1"].get("suggestions"))
+
+    def test_community_test_reaction_roles_checks_live_reaction_api_without_assigning_roles(self):
+        from bixie_matator.commands.role_setup import _change_state as change_role_state, register_role_setup_commands
+
+        register_role_setup_commands(self.bot)
+        panel = asyncio.run(self.bot.messages.send("rules", "Role panel"))
+        change_role_state(lambda state: state["reaction_panels"].append({
+            "server_id": "server-1",
+            "channel_id": "rules",
+            "message_id": panel["id"],
+            "roles": [{"emoji": "🎮", "role_id": "verified", "role_name": "Verified"}],
+        }))
+        test = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="reaction-roles"))
+
+        self.assertEqual(self.bot.messages.reacted, [("rules", panel["id"], "🎮")])
+        self.assertEqual(self.bot.messages.unreacted, [("rules", panel["id"], "🎮")])
+        self.assertEqual(self.bot.members.added, [])
+        self.assertEqual(self.bot.members.removed if hasattr(self.bot.members, "removed") else [], [])
+        self.assertIn("does not grant or remove", test.edits[-1][0])
+
+    def test_community_test_counters_runs_the_live_counter_refresh(self):
+        from bixie_matator.commands.role_setup import (
+            _COUNTERS,
+            _change_state as change_role_state,
+            register_role_setup_commands,
+        )
+
+        register_role_setup_commands(self.bot)
+        counter_channel = {"id": "counter-channel", "name": "old-counter", "kind": "text"}
+        self.bot.cache.servers["server-1"]["channels"].append(counter_channel)
+        change_role_state(lambda state: state["counters"].append({
+            "server_id": "server-1",
+            "channel_id": "counter-channel",
+            "kind": "channels",
+            "original_name": "old-counter",
+        }))
+        test = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="counters"))
+
+        symbol, label = _COUNTERS["channels"]
+        expected = f"{symbol} {label}: {len(self.bot.cache.servers['server-1']['channels'])}"
+        self.assertEqual(counter_channel["name"], expected)
+        self.assertIn("1 channel name(s) refreshed", test.replies[-1][0])
+
+    def test_community_test_embed_sends_a_private_matator_card(self):
+        from bixie_matator.commands.embeds import register_embed_commands
+
+        register_embed_commands(self.bot)
+        test = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="embed"))
+
+        message = self.bot.messages.sent[-1]
+        self.assertEqual(message["channel_id"], "dm-member-1")
+        self.assertEqual(message["cards"][0]["title"], "Bixie · Embed test")
+        self.assertIn("Nothing was published", test.edits[-1][0])
 
     def test_suggestion_and_introduction_member_flows_remain_simple(self):
         _change_server("server-1", lambda config: config.update({
