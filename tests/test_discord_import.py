@@ -337,6 +337,58 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(bot.channels.overwrites[0][2]["allow"], "0")
         self.assertEqual(bot.channels.overwrites[0][2]["deny"], str(1 << 10))
 
+    def test_member_specific_exception_cannot_be_overridden_by_role_channel_allow(self):
+        bot = FakeBot()
+        source_guild_id = "12345678901234567"
+        view_channel = 1 << 10
+        snapshot = make_snapshot(
+            everyone_permissions=str(view_channel),
+            roles=[{
+                "id": "source-staff",
+                "name": "Staff",
+                "permissions": "0",
+                "colour": 0,
+                "position": 1,
+                "managed": False,
+            }],
+            channels=[{
+                "id": "member-private-room",
+                "name": "staff-room",
+                "type": 0,
+                "parent_id": None,
+                "position": 0,
+                "overwrites": [
+                    {
+                        "id": "source-staff",
+                        "type": 0,
+                        "allow": str(view_channel),
+                        "deny": "0",
+                    },
+                    {
+                        "id": "member-1",
+                        "type": 1,
+                        "allow": "0",
+                        "deny": str(view_channel),
+                    },
+                ],
+            }],
+        )
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ,
+            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
+        ):
+            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        self.assertEqual(report["channels_created"], 1)
+        self.assertEqual(report["member_overwrites_skipped"], 1)
+        self.assertEqual(bot.channels.deleted, [])
+        everyone = next(item for item in bot.channels.overwrites if item[1] == "destination-server")
+        staff = next(item for item in bot.channels.overwrites if item[1] == "mat-role-1")
+        self.assertEqual(everyone[2]["deny"], str(view_channel))
+        self.assertEqual(staff[2]["allow"], "0")
+        self.assertEqual(staff[2]["deny"], str(view_channel))
+
     def test_missing_role_access_rule_keeps_channel_and_denies_default_access(self):
         bot = FakeBot()
         snapshot = make_snapshot(
