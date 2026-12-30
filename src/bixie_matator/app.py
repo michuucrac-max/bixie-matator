@@ -6,7 +6,7 @@ import logging
 
 from matador import Bot
 
-from .commands.core import register_core_commands
+from .commands import register_all_commands
 from .config import Settings
 
 log = logging.getLogger("bixie_matator")
@@ -22,7 +22,7 @@ def create_bot(settings: Settings) -> Bot:
         retries=3,
     )
 
-    register_core_commands(bot)
+    register_all_commands(bot)
 
     @bot.on("READY")
     async def on_ready(_event):
