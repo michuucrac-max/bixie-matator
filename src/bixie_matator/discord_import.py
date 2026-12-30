@@ -419,7 +419,9 @@ async def _apply_role_order(
     current_ids = [
         str(role.get("id"))
         for role in destination_roles
-        if isinstance(role, Mapping) and role.get("id")
+        if isinstance(role, Mapping)
+        and role.get("id")
+        and str(role.get("id")) != destination_server_id
     ]
     if not current_ids:
         current_ids = []
