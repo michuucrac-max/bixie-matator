@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
+from importlib.metadata import PackageNotFoundError, version as package_version
 
 from matador import Bot
 
@@ -11,6 +12,15 @@ from .commands import register_all_commands
 from .config import Settings
 
 log = logging.getLogger("bixie_matator")
+
+
+def _installed_matador_sdk_version() -> str:
+    """Return the installed community SDK version for startup diagnostics."""
+
+    try:
+        return package_version("matador-chat")
+    except PackageNotFoundError:
+        return "not installed"
 
 
 def _cached_server_diagnostics(bot) -> list[str]:
@@ -70,6 +80,20 @@ def create_bot(settings: Settings) -> Bot:
         test_server=settings.test_server_id,
         retries=3,
     )
+
+    cache = getattr(bot, "cache", None)
+    cache_supported = cache is not None and hasattr(cache, "servers")
+    log.info(
+        "Using matador-chat %s; Gateway cache support: %s.",
+        _installed_matador_sdk_version(),
+        cache_supported,
+    )
+    if not cache_supported:
+        log.warning(
+            "The installed matador-chat SDK does not expose Gateway cache support. "
+            "The /import command requires matador-chat>=0.5.0,<0.6.0; refresh Matator's "
+            "isolated dependencies and restart the process."
+        )
 
     register_all_commands(bot)
 
