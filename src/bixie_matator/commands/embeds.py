@@ -88,10 +88,10 @@ def _draft_for(interaction: Any, token: str) -> dict[str, Any] | None:
 async def _show_form(interaction: Any, form_id: str, title: str, fields: list[dict[str, Any]]) -> None:
     """Open a private form; each screen contains only one or two small inputs."""
 
-    await interaction.answer(
-        form={"id": form_id, "title": title, "fields": fields},
-        private=True,
-    )
+    # Match the SDK's documented form helper used by /import. Forms are
+    # private interaction UI already; passing private=True alongside form
+    # causes Matador to reject the component response on some clients.
+    await interaction.show_form(form_id, title, fields)
 
 
 def _preview_card(draft: Mapping[str, Any]) -> dict[str, Any]:
