@@ -7,6 +7,7 @@ separately from the Discord bot and is scoped by Matator server ID.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import os
@@ -295,84 +296,949 @@ def _parse_aware_datetime(value: Any) -> int:
     return int(parsed.timestamp())
 
 
+
+_SETUP_SESSIONS: dict[str, dict[str, Any]] = {}
+_ACTIVE_CAPTCHAS: dict[str, dict[str, Any]] = {}
+_ACTIVE_CAPTCHA_KEYS: dict[tuple[str, str, str], str] = {}
+_VERIFY_COOLDOWNS: dict[tuple[str, str, str], float] = {}
+
+_SETUP_TTL_SECONDS = 15 * 60
+_BUTTON_WORD_DISPLAY_SECONDS = 4
+_MAX_VERIFICATION_PANELS = 20
+_VERIFICATION_WORDS = (
+    "BOSQUE", "CAMINO", "LUCERO", "MUSICA", "PLANETA", "GIRASOL",
+    "NARANJA", "VENTANA", "MARIPOSA", "ESTRELLA", "LIBELULA",
+    "MONTANA", "COCODRILO", "CARACOLA", "VOLCANES", "GALAXIAS",
+    "CEREZAS", "PANTALON", "CUADERNO", "TECLADO", "PRIMAVERA",
+    "MARINERO", "ESPEJOS", "CASCADA", "LINTERNA", "BRUJULA",
+    "TORMENTA", "CAMPANA", "MISTERIO", "RELAMPAGO", "COMETAS",
+    "CANGREJO", "MONEDAS", "CARAMELO", "ANIMALES", "JARDINES",
+    "ORQUIDEA", "PLANETAS", "PINGUINO", "BIBLIOTECA",
+)
+_VERIFICATION_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+
+
+def _token() -> str:
+    return secrets.token_urlsafe(9)
+
+
+def _new_setup_session(interaction: Any, server_id: str) -> str:
+    _prune_setup_sessions()
+    token = _token()
+    _SETUP_SESSIONS[token] = {
+        "created_at": time.monotonic(),
+        "user_id": _interaction_user_id(interaction),
+        "server_id": server_id,
+        "section": "",
+        "selected_panel_id": "",
+    }
+    return token
+
+
+def _prune_setup_sessions() -> None:
+    now = time.monotonic()
+    for token, session in list(_SETUP_SESSIONS.items()):
+        if now - float(session.get("created_at", 0)) > _SETUP_TTL_SECONDS:
+            _SETUP_SESSIONS.pop(token, None)
+
+
+def _setup_session(interaction: Any, token: str) -> dict[str, Any] | None:
+    _prune_setup_sessions()
+    session = _SETUP_SESSIONS.get(token)
+    if not session:
+        return None
+    if session.get("user_id") != _interaction_user_id(interaction):
+        return None
+    if session.get("server_id") != _interaction_server_id(interaction):
+        return None
+    return session
+
+
+def _new_draft(interaction: Any, kind: str, **values: Any) -> str:
+    _prune_drafts()
+    token = _token()
+    _DRAFTS[token] = {
+        "kind": kind,
+        "created_at": time.monotonic(),
+        "user_id": _interaction_user_id(interaction),
+        "server_id": _interaction_server_id(interaction),
+        **values,
+    }
+    return token
+
+
+def _channel_choices(bot: Any, server_id: str) -> list[dict[str, str]]:
+    server = _cached_server(bot, server_id)
+    channels = server.get("channels", []) if isinstance(server, Mapping) else []
+    choices = []
+    for channel in channels if isinstance(channels, list) else []:
+        if not isinstance(channel, Mapping):
+            continue
+        kind = str(channel.get("kind") or "text").casefold()
+        if kind not in {"text", "announcement", "forum"}:
+            continue
+        channel_id = str(channel.get("id") or "")
+        if not channel_id:
+            continue
+        name = str(channel.get("name") or channel_id).replace("#", "")[:70]
+        choices.append({"value": channel_id, "label": f"#{name}"[:80]})
+    return choices[:25]
+
+
+def _safe_role_choices(bot: Any, server_id: str) -> list[dict[str, str]]:
+    server = _cached_server(bot, server_id)
+    roles = server.get("roles", []) if isinstance(server, Mapping) else []
+    choices = []
+    for role in roles if isinstance(roles, list) else []:
+        if not isinstance(role, Mapping):
+            continue
+        role_id = str(role.get("id") or "")
+        info = _valid_automation_role(bot, server_id, {"id": role_id})
+        if not role_id or not info:
+            continue
+        name = str(role.get("name") or "Verified")[:75]
+        choices.append({"value": role_id, "label": name})
+    return choices[:25]
+
+
+def _verification_panels(config: Mapping[str, Any]) -> list[dict[str, Any]]:
+    panels = config.get("verification_panels")
+    if isinstance(panels, list):
+        return [dict(item) for item in panels if isinstance(item, Mapping) and item.get("enabled", True)]
+    # Adopt a panel created by the previous rules-only implementation. Its old
+    # message stays valid, but future clicks now start a CAPTCHA challenge.
+    legacy = config.get("verification")
+    if isinstance(legacy, Mapping) and legacy.get("message_id") and legacy.get("channel_id"):
+        return [{
+            "id": "legacy",
+            "name": "Previous verification panel",
+            "channel_id": str(legacy.get("channel_id")),
+            "message_id": str(legacy.get("message_id")),
+            "role_id": str(legacy.get("role_id") or ""),
+            "role_name": str(legacy.get("role_name") or "Verified"),
+            "title": str(legacy.get("title") or "Community rules"),
+            "rules": "",
+            "method": "buttons",
+            "expires_seconds": 300,
+            "max_attempts": 5,
+            "enabled": True,
+        }]
+    return []
+
+
+def _panel_by_id(config: Mapping[str, Any], panel_id: str) -> dict[str, Any] | None:
+    return next(
+        (item for item in _verification_panels(config) if str(item.get("id")) == panel_id),
+        None,
+    )
+
+
+def _panel_by_message(config: Mapping[str, Any], message_id: str) -> dict[str, Any] | None:
+    return next(
+        (item for item in _verification_panels(config) if str(item.get("message_id")) == message_id),
+        None,
+    )
+
+
+def _captcha_key(server_id: str, user_id: str, panel_id: str) -> tuple[str, str, str]:
+    return server_id, user_id, panel_id
+
+
+def _clear_captcha(nonce: str) -> None:
+    challenge = _ACTIVE_CAPTCHAS.pop(nonce, None)
+    if challenge:
+        key = _captcha_key(
+            str(challenge.get("server_id") or ""),
+            str(challenge.get("user_id") or ""),
+            str(challenge.get("panel_id") or ""),
+        )
+        if _ACTIVE_CAPTCHA_KEYS.get(key) == nonce:
+            _ACTIVE_CAPTCHA_KEYS.pop(key, None)
+
+
+def _captcha_buttons(nonce: str, choices: list[str]) -> list[dict[str, Any]]:
+    return [
+        {"id": f"bixie_community_captcha_choice:{nonce}:{index}", "label": letter}
+        for index, letter in enumerate(choices)
+    ]
+
+
+def _make_button_challenge() -> dict[str, Any]:
+    word = secrets.choice(_VERIFICATION_WORDS)
+    sequence = list(word)
+    choices = list(dict.fromkeys(sequence))
+    decoys = [letter for letter in _VERIFICATION_ALPHABET if letter not in choices]
+    target = min(len(_VERIFICATION_ALPHABET), max(10, len(choices) + 3))
+    while len(choices) < target and decoys:
+        choices.append(decoys.pop(secrets.randbelow(len(decoys))))
+    secrets.SystemRandom().shuffle(choices)
+    return {"word": word, "sequence": sequence, "choices": choices}
+
+
+def _normalise_captcha_method(value: Any) -> str:
+    method = str(value or "").strip().casefold()
+    return method if method in {"code", "math", "buttons"} else ""
+
+
+def _member_has_role(bot: Any, server_id: str, user_id: str, role_id: str) -> bool:
+    cache = getattr(bot, "cache", None)
+    getter = getattr(cache, "member", None)
+    member = getter(server_id, user_id) if callable(getter) else None
+    if not isinstance(member, Mapping):
+        server = _cached_server(bot, server_id)
+        members = server.get("members", []) if isinstance(server, Mapping) else []
+        member = next(
+            (
+                item for item in members if isinstance(item, Mapping)
+                and str(item.get("id") or item.get("user_id") or "") == user_id
+            ),
+            None,
+        ) if isinstance(members, list) else None
+    roles = member.get("roles", []) if isinstance(member, Mapping) else []
+    return role_id in {str(value) for value in roles} if isinstance(roles, list) else False
+
+
+async def _assign_verification_role(bot: Any, panel: Mapping[str, Any], server_id: str, user_id: str) -> tuple[bool, str]:
+    role_info = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
+    if not role_info:
+        return False, "The verification role is no longer available or is not safe to assign."
+    try:
+        await bot.members.add_role(server_id, user_id, role_info[0])
+    except ApiError as error:
+        log.warning("Matador rejected a verification role (HTTP %s).", error.status)
+        return False, f"Matador rejected the role assignment (HTTP {error.status}). Please contact a moderator."
+    except Exception:
+        log.exception("Could not assign a CAPTCHA verification role.")
+        return False, "The answer was correct, but the role could not be assigned. Please contact a moderator."
+    return True, role_info[1]
+
+
+def _suggestion_controls(record: Mapping[str, Any]) -> list[dict[str, Any]]:
+    if str(record.get("status") or "open") != "open":
+        return []
+    votes = record.get("votes", {})
+    if not isinstance(votes, Mapping):
+        votes = {}
+    up = sum(1 for value in votes.values() if value == "up")
+    down = sum(1 for value in votes.values() if value == "down")
+    return [
+        {"id": "bixie_suggestion_vote:up", "label": f"👍 {up}"},
+        {"id": "bixie_suggestion_vote:down", "label": f"👎 {down}"},
+        {"id": "bixie_suggestion_review:accepted", "label": "Accept"},
+        {"id": "bixie_suggestion_review:declined", "label": "Decline"},
+    ]
+
+
+def _community_card(title: str, text: str, fields: list[dict[str, str]] | None = None) -> list[dict[str, Any]]:
+    card: dict[str, Any] = {"title": title, "text": text, "color": _DEFAULT_CARD_COLOUR}
+    if fields:
+        card["fields"] = fields[:10]
+    return [card]
+
+
+def _dashboard_choices() -> list[dict[str, str]]:
+    return [
+        {"value": "welcome", "label": "Welcome messages"},
+        {"value": "farewell", "label": "Farewell messages"},
+        {"value": "verification", "label": "CAPTCHA verification"},
+        {"value": "suggestions", "label": "Suggestions"},
+        {"value": "introductions", "label": "Introductions"},
+        {"value": "activities", "label": "Polls, events and announcements"},
+    ]
+
+
+async def _show_dashboard(interaction: Any, token: str, *, update: bool = True) -> None:
+    cards = _community_card(
+        "Bixie · Community Setup",
+        "Choose a section to configure. This private control panel replaces the old collection of separate setup commands. "
+        "Changes apply only to this Matator server.",
+    )
+    menu = [{
+        "id": f"bixie_community_section:{token}",
+        "hint": "Choose a community section",
+        "choices": _dashboard_choices(),
+    }]
+    if update:
+        await interaction.update(cards=cards, menus=menu, buttons=[])
+    else:
+        await interaction.reply(cards=cards, menus=menu, private=True)
+
+
+async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -> None:
+    section = str(session.get("section") or "")
+    config = _server_config(str(session["server_id"]))
+    if section == "verification":
+        panels = _verification_panels(config)
+        summary = "\n".join(
+            f"• {item.get('name') or 'CAPTCHA panel'} — {item.get('method', 'buttons')} — "
+            f"{item.get('role_name') or 'verified role'}"
+            for item in panels
+        ) or "No CAPTCHA panels are configured yet."
+        cards = _community_card(
+            "Community Setup · CAPTCHA verification",
+            "Each panel has its own channel, safe role, challenge method, expiry and attempt limit. "
+            "Members must complete the challenge before Bixie assigns the verified role.\n\n" + summary,
+        )
+        buttons = [
+            {"id": f"bixie_community_navigation:{token}:verification_new", "label": "Create CAPTCHA panel", "main": True},
+            {"id": f"bixie_community_navigation:{token}:verification_disable_all", "label": "Disable all panels"},
+            {"id": f"bixie_community_navigation:{token}:back", "label": "Back"},
+        ]
+        menus = []
+        if panels:
+            menus = [{
+                "id": f"bixie_community_panel_manage:{token}",
+                "hint": "Manage an existing panel",
+                "choices": [
+                    {"value": str(item.get("id")), "label": str(item.get("name") or "CAPTCHA panel")[:80]}
+                    for item in panels[:25]
+                ],
+            }]
+        await interaction.update(cards=cards, buttons=buttons, menus=menus)
+        return
+
+    descriptions = {
+        "welcome": "Send an automatic message when a member joins. Placeholders: {user}, {user_id}, {server}.",
+        "farewell": "Send an automatic message when a member leaves. The leave event reliably provides {user_id} and {server}.",
+        "suggestions": "Choose where members can submit private suggestions. Voting and moderator decisions are handled on each suggestion card.",
+        "introductions": "Choose where members can publish an introduction after completing a private form.",
+        "activities": "Create a native Matator poll, schedule a server event or publish an announcement.",
+    }
+    labels = {
+        "welcome": "Welcome messages",
+        "farewell": "Farewell messages",
+        "suggestions": "Suggestions",
+        "introductions": "Introductions",
+        "activities": "Community activities",
+    }
+    if section == "activities":
+        await interaction.update(
+            cards=_community_card(labels[section], descriptions[section]),
+            buttons=[
+                {"id": f"bixie_community_navigation:{token}:activity_poll", "label": "Create poll"},
+                {"id": f"bixie_community_navigation:{token}:activity_event", "label": "Create event"},
+                {"id": f"bixie_community_navigation:{token}:activity_announce", "label": "Publish announcement"},
+                {"id": f"bixie_community_navigation:{token}:back", "label": "Back"},
+            ],
+            menus=[],
+        )
+        return
+
+    key = {
+        "welcome": "welcome",
+        "farewell": "farewell",
+        "suggestions": "suggestion_channel_id",
+        "introductions": "introduction_channel_id",
+    }[section]
+    current = config.get(key)
+    channel_id = str(current.get("channel_id") or "") if isinstance(current, Mapping) else str(current or "")
+    server = _cached_server(interaction.bot, str(session["server_id"])) if getattr(interaction, "bot", None) else None
+    channel_name = channel_id
+    if isinstance(server, Mapping):
+        for channel in server.get("channels", []) if isinstance(server.get("channels"), list) else []:
+            if isinstance(channel, Mapping) and str(channel.get("id")) == channel_id:
+                channel_name = "#" + str(channel.get("name") or channel_id)
+                break
+    status = f"Currently enabled in {channel_name}." if channel_id else "Not configured."
+    buttons = [
+        {"id": f"bixie_community_navigation:{token}:configure", "label": "Configure", "main": True},
+        {"id": f"bixie_community_navigation:{token}:disable", "label": "Disable"},
+        {"id": f"bixie_community_navigation:{token}:back", "label": "Back"},
+    ]
+    await interaction.update(
+        cards=_community_card(labels.get(section, "Community"), descriptions.get(section, "") + "\n\n" + status),
+        buttons=buttons,
+        menus=[],
+    )
+
+
+async def _start_channel_picker(interaction: Any, bot: Any, kind: str, **values: Any) -> None:
+    server_id = _interaction_server_id(interaction)
+    if not server_id:
+        await interaction.reply("The Matator server context could not be verified.", private=True)
+        return
+    choices = _channel_choices(bot, server_id)
+    if not choices:
+        await interaction.update(
+            cards=_community_card("No text channels found", "I could not find a selectable text channel in this server."),
+            buttons=[],
+            menus=[],
+        )
+        return
+    token = _new_draft(interaction, kind, **values)
+    await interaction.update(
+        cards=_community_card(
+            "Community Setup · Choose a channel",
+            "Select a text channel from this Matator server. Voice and category channels are not accepted.",
+        ),
+        menus=[{
+            "id": f"bixie_community_channel:{token}",
+            "hint": "Select a channel",
+            "choices": choices,
+        }],
+        buttons=[],
+    )
+
+
+async def _start_role_picker(interaction: Any, bot: Any, token: str, draft: dict[str, Any]) -> None:
+    choices = _safe_role_choices(bot, str(draft["server_id"]))
+    if not choices:
+        await interaction.update(
+            cards=_community_card(
+                "No safe verification roles",
+                "Create a role without Admin, Manage server or Manage roles permissions, then run Community Setup again.",
+            ),
+            menus=[],
+            buttons=[],
+        )
+        _DRAFTS.pop(token, None)
+        return
+    await interaction.update(
+        cards=_community_card(
+            "Community Setup · Choose the verified role",
+            "Only a non-privileged role from this server can be assigned automatically.",
+        ),
+        menus=[{
+            "id": f"bixie_community_role:{token}",
+            "hint": "Select the verified role",
+            "choices": choices,
+        }],
+        buttons=[],
+    )
+
+
+async def _start_method_picker(interaction: Any, token: str) -> None:
+    await interaction.update(
+        cards=_community_card(
+            "Community Setup · CAPTCHA method",
+            "Choose how members will verify. Code and maths challenges are sent by direct message; the word challenge uses private buttons.",
+        ),
+        menus=[{
+            "id": f"bixie_community_method:{token}",
+            "hint": "Choose a CAPTCHA method",
+            "choices": [
+                {"value": "code", "label": "Private six-digit code"},
+                {"value": "math", "label": "Private maths challenge"},
+                {"value": "buttons", "label": "Word sequence · buttons"},
+            ],
+        }],
+        buttons=[],
+    )
+
+
+async def _start_setup_form(interaction: Any, token: str, draft: dict[str, Any]) -> None:
+    kind = str(draft.get("kind") or "")
+    if kind in {"welcome", "farewell"}:
+        await interaction.show_form(
+            f"bixie_community_setup_form:{token}",
+            "Community Setup · Message",
+            [{"id": "message", "label": "Message template", "long": True}],
+        )
+    elif kind == "verification":
+        await interaction.show_form(
+            f"bixie_community_setup_form:{token}",
+            "Community Setup · CAPTCHA panel",
+            [
+                {"id": "name", "label": "Panel name"},
+                {"id": "title", "label": "Rules card title"},
+                {"id": "rules", "label": "Rules shown on the panel", "long": True},
+                {"id": "expires", "label": "Challenge expiry in seconds (60–1800)"},
+                {"id": "attempts", "label": "Maximum attempts (1–10)"},
+            ],
+        )
+    elif kind == "poll":
+        await interaction.show_form(
+            f"bixie_community_setup_form:{token}",
+            "Community Setup · Poll",
+            [
+                {"id": "question", "label": "Poll question"},
+                {"id": "choices", "label": "Choices separated by |", "long": True},
+                {"id": "hours", "label": "Duration in hours (1–168)"},
+            ],
+        )
+    elif kind == "announce":
+        await interaction.show_form(
+            f"bixie_community_setup_form:{token}",
+            "Community Setup · Announcement",
+            [
+                {"id": "title", "label": "Announcement title"},
+                {"id": "message", "label": "Announcement text", "long": True},
+            ],
+        )
+
+
 def register_community_commands(bot: Bot) -> None:
-    """Register welcome, rules, suggestions, introductions, polls and events."""
+    """Register a compact setup dashboard, diagnostics and member-facing actions."""
 
-    # ── Welcome and farewell ──────────────────────────────────────────────
+    # ── One private setup dashboard ────────────────────────────────────────
 
-    @bot.command(
-        "welcome-setup",
-        "Configure the channel and message used when a member joins",
-        options=[
-            {"name": "channel", "about": "Channel for new-member greetings", "kind": "channel", "required": True},
-            {"name": "message", "about": "Use {user}, {user_id} and {server} as placeholders", "kind": "text", "required": True},
-        ],
-    )
-    async def welcome_setup(interaction, channel, message):
+    @bot.command("community-setup", "Open the private community configuration panel")
+    async def community_setup(interaction):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
             return
-        channel_id = _valid_channel(bot, server_id, channel)
-        template = str(message or "").strip()
-        if not channel_id or not template or len(template) > 1500:
-            await interaction.reply("Choose a channel in this server and enter a message of 1–1,500 characters.", private=True)
+        token = _new_setup_session(interaction, server_id)
+        await _show_dashboard(interaction, token, update=False)
+
+    @bot.menu("bixie_community_section")
+    async def select_community_section(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        session = _setup_session(interaction, token)
+        if not session:
+            await interaction.reply("This Community Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
+            return
+        selected = str((getattr(interaction, "values", []) or [""])[0])
+        if selected not in {item["value"] for item in _dashboard_choices()}:
+            await interaction.reply("Choose a section from the Community Setup menu.", private=True)
+            return
+        session["section"] = selected
+        await _show_section(interaction, token, session)
+
+    @bot.button("bixie_community_navigation")
+    async def community_navigation(interaction):
+        raw = str(getattr(interaction, "argument", "") or "")
+        token, separator, action = raw.partition(":")
+        session = _setup_session(interaction, token)
+        if not separator or not session:
+            await interaction.reply("This Community Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
+            return
+        section = str(session.get("section") or "")
+        server_id = str(session["server_id"])
+
+        if action == "back":
+            await _show_dashboard(interaction, token)
+            return
+        if action == "configure":
+            await _start_channel_picker(interaction, bot, section)
+            return
+        if action == "disable":
+            keys = {
+                "welcome": "welcome",
+                "farewell": "farewell",
+                "suggestions": "suggestion_channel_id",
+                "introductions": "introduction_channel_id",
+            }
+            key = keys.get(section)
+            if key:
+                _change_server(server_id, lambda config: config.pop(key, None))
+            await interaction.update(
+                cards=_community_card("Community Setup", f"{section.title()} has been disabled for this server."),
+                buttons=[{"id": f"bixie_community_navigation:{token}:back", "label": "Back"}],
+                menus=[],
+            )
+            return
+        if action == "verification_new":
+            await _start_channel_picker(interaction, bot, "verification")
+            return
+        if action == "verification_disable_all":
+            def clear_verification(config):
+                config["verification_panels"] = []
+                config.pop("verification", None)
+            _change_server(server_id, clear_verification)
+            await interaction.update(
+                cards=_community_card("CAPTCHA verification disabled", "All active verification panels have been disabled. Their old messages no longer grant roles."),
+                buttons=[{"id": f"bixie_community_navigation:{token}:back", "label": "Back"}],
+                menus=[],
+            )
+            return
+        if action == "activity_event":
+            draft_token = _new_draft(interaction, "event")
+            draft = _DRAFTS[draft_token]
+            await interaction.show_form(
+                f"bixie_community_setup_form:{draft_token}",
+                "Community Setup · Server event",
+                [
+                    {"id": "name", "label": "Event name"},
+                    {"id": "starts", "label": "Start time · ISO 8601 with UTC offset"},
+                    {"id": "ends", "label": "End time · ISO 8601 with UTC offset"},
+                    {"id": "place", "label": "Location or channel"},
+                ],
+            )
+            return
+        if action == "activity_poll":
+            await _start_channel_picker(interaction, bot, "poll")
+            return
+        if action == "activity_announce":
+            await _start_channel_picker(interaction, bot, "announce")
+            return
+        await interaction.reply("That Community Setup action is not available.", private=True)
+
+    @bot.menu("bixie_community_channel")
+    async def select_community_channel(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        draft = _draft_for(interaction, token)
+        if not draft:
+            await interaction.reply("This setup step expired or belongs to another member. Run /community-setup again.", private=True)
+            return
+        selected = str((getattr(interaction, "values", []) or [""])[0])
+        channel_id = _valid_channel(bot, str(draft["server_id"]), {"id": selected})
+        if not channel_id:
+            await interaction.reply("Choose a text channel from this Matator server.", private=True)
+            return
+        draft["channel_id"] = channel_id
+        kind = str(draft["kind"])
+        if kind == "verification":
+            await _start_role_picker(interaction, bot, token, draft)
+        elif kind in {"welcome", "farewell", "poll", "announce"}:
+            await _start_setup_form(interaction, token, draft)
+        elif kind == "suggestions":
+            _change_server(str(draft["server_id"]), lambda config: config.update({"suggestion_channel_id": channel_id}))
+            _DRAFTS.pop(token, None)
+            await interaction.update(
+                cards=_community_card("Suggestions configured", "Members can now use /suggest. Submissions are collected privately and published in this channel."),
+                buttons=[],
+                menus=[],
+            )
+        elif kind == "introductions":
+            _change_server(str(draft["server_id"]), lambda config: config.update({"introduction_channel_id": channel_id}))
+            _DRAFTS.pop(token, None)
+            await interaction.update(
+                cards=_community_card("Introductions configured", "Members can now use /introduce. Their form responses will be published in this channel."),
+                buttons=[],
+                menus=[],
+            )
+        else:
+            await interaction.reply("That setup step is not recognised.", private=True)
+
+    @bot.menu("bixie_community_role")
+    async def select_community_role(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        draft = _draft_for(interaction, token)
+        if not draft or draft.get("kind") != "verification":
+            await interaction.reply("This verification setup step expired. Run Community Setup again.", private=True)
+            return
+        selected = str((getattr(interaction, "values", []) or [""])[0])
+        info = _valid_automation_role(bot, str(draft["server_id"]), {"id": selected})
+        if not info:
+            await interaction.reply("Choose a non-privileged role from this Matator server.", private=True)
+            return
+        draft["role_id"], draft["role_name"] = info
+        await _start_method_picker(interaction, token)
+
+    @bot.menu("bixie_community_method")
+    async def select_captcha_method(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        draft = _draft_for(interaction, token)
+        if not draft or draft.get("kind") != "verification":
+            await interaction.reply("This CAPTCHA setup step expired. Run Community Setup again.", private=True)
+            return
+        method = _normalise_captcha_method((getattr(interaction, "values", []) or [""])[0])
+        if not method:
+            await interaction.reply("Choose one of the available CAPTCHA methods.", private=True)
+            return
+        draft["method"] = method
+        await _start_setup_form(interaction, token, draft)
+
+    @bot.menu("bixie_community_panel_manage")
+    async def manage_verification_panel(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        session = _setup_session(interaction, token)
+        if not session or session.get("section") != "verification":
+            await interaction.reply("This Community Setup panel expired. Run /community-setup again.", private=True)
+            return
+        panel_id = str((getattr(interaction, "values", []) or [""])[0])
+        panel = _panel_by_id(_server_config(str(session["server_id"])), panel_id)
+        if not panel:
+            await interaction.reply("That verification panel is no longer active.", private=True)
+            return
+        session["selected_panel_id"] = panel_id
+        await interaction.update(
+            cards=_community_card(
+                f"CAPTCHA panel · {panel.get('name') or 'Unnamed'}",
+                f"Channel: {panel.get('channel_id')}\nVerified role: {panel.get('role_name')}\nMethod: {panel.get('method')}\n"
+                f"Expiry: {panel.get('expires_seconds')} seconds\nAttempts: {panel.get('max_attempts')}",
+            ),
+            buttons=[
+                {"id": f"bixie_community_panel_disable:{token}:{panel_id}", "label": "Disable this panel"},
+                {"id": f"bixie_community_navigation:{token}:back", "label": "Back to setup"},
+            ],
+            menus=[],
+        )
+
+    @bot.button("bixie_community_panel_disable")
+    async def disable_verification_panel(interaction):
+        raw = str(getattr(interaction, "argument", "") or "")
+        token, separator, panel_id = raw.partition(":")
+        session = _setup_session(interaction, token)
+        if not separator or not session or session.get("section") != "verification":
+            await interaction.reply("This Community Setup panel expired. Run /community-setup again.", private=True)
+            return
+        server_id = str(session["server_id"])
+        removed = {"value": False}
+        def remove_panel(config):
+            panels = _verification_panels(config)
+            updated = [item for item in panels if str(item.get("id")) != panel_id]
+            removed["value"] = len(updated) != len(panels)
+            config["verification_panels"] = updated
+            config.pop("verification", None)
+        _change_server(server_id, remove_panel)
+        await interaction.update(
+            cards=_community_card(
+                "Verification panel disabled" if removed["value"] else "Panel already inactive",
+                "The old panel message will no longer start a CAPTCHA or assign a role.",
+            ),
+            buttons=[{"id": f"bixie_community_navigation:{token}:back", "label": "Back"}],
+            menus=[],
+        )
+
+    @bot.form("bixie_community_setup_form")
+    async def submit_community_setup_form(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        draft = _draft_for(interaction, token)
+        if not draft:
+            await interaction.reply("This setup form expired or belongs to another member. Run /community-setup again.", private=True)
+            return
+        kind = str(draft.get("kind") or "")
+        options = getattr(interaction, "options", {})
+        options = options if isinstance(options, Mapping) else {}
+
+        if kind in {"welcome", "farewell"}:
+            template = str(options.get("message") or "").strip()
+            if not template or len(template) > 1500:
+                await interaction.reply("Enter a message of 1–1,500 characters.", private=True)
+                return
+            _change_server(str(draft["server_id"]), lambda config: config.update({
+                kind: {"channel_id": str(draft["channel_id"]), "message": template}
+            }))
+            _DRAFTS.pop(token, None)
+            await interaction.reply(f"{kind.title()} messages are enabled in the selected channel.", private=True)
+            return
+
+        if kind == "verification":
+            name = str(options.get("name") or "").strip()[:64]
+            title = str(options.get("title") or "").strip()[:100]
+            rules = str(options.get("rules") or "").strip()
+            if not name or not title or not rules or len(rules) > 3500:
+                await interaction.reply("Enter a panel name, a title and 1–3,500 characters of rules.", private=True)
+                return
+            try:
+                expires = int(str(options.get("expires") or "300").strip())
+                attempts = int(str(options.get("attempts") or "5").strip())
+            except (TypeError, ValueError):
+                await interaction.reply("Expiry and attempts must be whole numbers.", private=True)
+                return
+            if not 60 <= expires <= 1800 or not 1 <= attempts <= 10:
+                await interaction.reply("Expiry must be 60–1,800 seconds and attempts must be 1–10.", private=True)
+                return
+            panel_id = secrets.token_hex(8)
+            panel = {
+                "id": panel_id,
+                "name": name,
+                "channel_id": str(draft["channel_id"]),
+                "role_id": str(draft["role_id"]),
+                "role_name": str(draft["role_name"]),
+                "title": title,
+                "rules": rules,
+                "method": _normalise_captcha_method(draft.get("method")),
+                "expires_seconds": expires,
+                "max_attempts": attempts,
+                "message_id": "",
+                "enabled": True,
+                "created_at": int(time.time()),
+            }
+            if not panel["method"]:
+                await interaction.reply("The CAPTCHA method is not valid. Start setup again.", private=True)
+                return
+            await interaction.wait(content="Publishing your rules and CAPTCHA panel…", private=True)
+            try:
+                message = await bot.messages.send(
+                    panel["channel_id"],
+                    cards=[{
+                        "title": title,
+                        "text": rules,
+                        "color": _DEFAULT_CARD_COLOUR,
+                        "fields": [{
+                            "name": "Verification",
+                            "value": f"Complete the {panel['method']} CAPTCHA to receive **{panel['role_name']}**.",
+                        }],
+                    }],
+                    buttons=[{"id": "bixie_community_verify", "label": "Verify", "main": True}],
+                )
+                message_id = _message_id(message)
+                if not message_id:
+                    raise RuntimeError("Matador did not return a message ID.")
+                panel["message_id"] = message_id
+                def save_panel(config):
+                    panels = _verification_panels(config)
+                    if len(panels) >= _MAX_VERIFICATION_PANELS:
+                        raise ValueError("This server already has the maximum number of active CAPTCHA panels.")
+                    config["verification_panels"] = panels + [panel]
+                    config.pop("verification", None)
+                _change_server(str(draft["server_id"]), save_panel)
+            except Exception as error:
+                log.exception("Could not publish or save a CAPTCHA panel.")
+                await interaction.edit(f"The CAPTCHA panel could not be saved: {str(error)[:180]}")
+                return
+            _DRAFTS.pop(token, None)
+            await interaction.edit(
+                f"CAPTCHA panel **{name}** published in the selected channel. Members must pass the challenge before receiving **{panel['role_name']}**."
+            )
+            return
+
+        if kind == "poll":
+            question = str(options.get("question") or "").strip()
+            raw_choices = str(options.get("choices") or "")
+            choices = [item.strip() for item in raw_choices.split("|") if item.strip()]
+            try:
+                hours = int(str(options.get("hours") or "24").strip())
+            except (TypeError, ValueError):
+                hours = 0
+            if not question or len(question) > 250 or not 2 <= len(choices) <= 10 or len({v.casefold() for v in choices}) != len(choices) or not 1 <= hours <= 168:
+                await interaction.reply("Use a question of up to 250 characters, 2–10 unique choices separated by |, and a duration of 1–168 hours.", private=True)
+                return
+            await interaction.wait(content="Publishing your Matator poll…", private=True)
+            try:
+                await bot.messages.send(
+                    str(draft["channel_id"]),
+                    poll={"question": question, "choices": choices, "hours": hours},
+                )
+            except Exception:
+                log.exception("Could not publish a native Matator poll.")
+                await interaction.edit("The poll could not be published. Check the bot's channel permissions.")
+                return
+            _DRAFTS.pop(token, None)
+            await interaction.edit("Your native Matator poll has been published.")
+            return
+
+        if kind == "announce":
+            title = str(options.get("title") or "").strip()
+            message = str(options.get("message") or "").strip()
+            if not title or len(title) > 100 or not message or len(message) > 3500:
+                await interaction.reply("Use a title of 1–100 characters and a message of 1–3,500 characters.", private=True)
+                return
+            await interaction.wait(content="Publishing your announcement…", private=True)
+            try:
+                await bot.messages.send(
+                    str(draft["channel_id"]),
+                    cards=[{"title": title, "text": message, "color": _DEFAULT_CARD_COLOUR}],
+                )
+            except Exception:
+                log.exception("Could not publish a community announcement.")
+                await interaction.edit("The announcement could not be published.")
+                return
+            _DRAFTS.pop(token, None)
+            await interaction.edit("Your community announcement has been published.")
+            return
+
+        if kind == "event":
+            name = str(options.get("name") or "").strip()
+            place = str(options.get("place") or "").strip()
+            if not name or len(name) > 100 or not place or len(place) > 200:
+                await interaction.reply("Event names must be 1–100 characters and places 1–200 characters.", private=True)
+                return
+            try:
+                starts = _parse_aware_datetime(options.get("starts"))
+                ends = _parse_aware_datetime(options.get("ends"))
+                if ends <= starts:
+                    raise ValueError("The end time must be later than the start time.")
+                if starts <= int(time.time()):
+                    raise ValueError("The event must start in the future.")
+            except ValueError as error:
+                await interaction.reply(str(error), private=True)
+                return
+            await interaction.wait(content="Creating your Matator server event…", private=True)
+            try:
+                await bot.events.create(str(draft["server_id"]), name=name, starts=starts, ends=ends, place=place)
+            except Exception:
+                log.exception("Could not create a Matator server event.")
+                await interaction.edit("The server event could not be created.")
+                return
+            _DRAFTS.pop(token, None)
+            await interaction.edit(f"Server event **{name}** has been created.")
+            return
+
+        await interaction.reply("That Community Setup form is not recognised.", private=True)
+
+    # ── Community Test: read-only checks, no messages or roles are changed ──
+
+    @bot.command("community-test", "Run read-only checks on this server's community setup")
+    async def community_test(interaction):
+        server_id = await _authorise_manage_server(interaction)
+        if not server_id:
             return
         try:
-            _change_server(server_id, lambda config: config.update({
-                "welcome": {"channel_id": channel_id, "message": template}
-            }))
+            config = _server_config(server_id)
+            server = _cached_server(bot, server_id)
+            checks: list[tuple[str, str, str]] = []
+            checks.append((
+                "Matator server cache",
+                "PASS" if isinstance(server, Mapping) else "WARN",
+                "Server details are available in the Gateway cache." if isinstance(server, Mapping)
+                else "Server details are not cached; channel and role checks may be incomplete.",
+            ))
+
+            def check_channel(label: str, channel_id: Any) -> None:
+                valid = _valid_channel(bot, server_id, {"id": str(channel_id or "")})
+                checks.append((
+                    label,
+                    "PASS" if valid else "FAIL",
+                    "The configured text channel exists." if valid else "The configured channel is missing or is not a supported text channel.",
+                ))
+
+            for key, label in (("welcome", "Welcome messages"), ("farewell", "Farewell messages")):
+                value = config.get(key)
+                if isinstance(value, Mapping):
+                    check_channel(label, value.get("channel_id"))
+                else:
+                    checks.append((label, "SKIP", "Not configured."))
+
+            for key, label in (("suggestion_channel_id", "Suggestions"), ("introduction_channel_id", "Introductions")):
+                value = config.get(key)
+                if value:
+                    check_channel(label, value)
+                else:
+                    checks.append((label, "SKIP", "Not configured."))
+
+            panels = _verification_panels(config)
+            if not panels:
+                checks.append(("CAPTCHA verification", "SKIP", "No active verification panels are configured."))
+            else:
+                for index, panel in enumerate(panels, start=1):
+                    valid_channel = _valid_channel(bot, server_id, {"id": str(panel.get("channel_id") or "")})
+                    valid_role = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
+                    method = _normalise_captcha_method(panel.get("method"))
+                    valid_limits = (
+                        60 <= int(panel.get("expires_seconds") or 0) <= 1800
+                        and 1 <= int(panel.get("max_attempts") or 0) <= 10
+                    )
+                    passed = bool(valid_channel and valid_role and method and valid_limits and panel.get("message_id"))
+                    details = (
+                        f"Method: {method or 'invalid'}; channel: {'OK' if valid_channel else 'missing'}; "
+                        f"role: {'OK' if valid_role else 'missing or privileged'}; "
+                        f"limits: {'OK' if valid_limits else 'invalid'}; "
+                        f"message: {'saved' if panel.get('message_id') else 'missing'}."
+                    )
+                    checks.append((f"CAPTCHA panel {index}: {panel.get('name') or 'Unnamed'}", "PASS" if passed else "FAIL", details))
+
+            try:
+                _read_state()
+                checks.append(("Community storage", "PASS", "The server-scoped configuration can be read."))
+            except Exception:
+                checks.append(("Community storage", "FAIL", "The saved community state could not be read."))
+
+            configured = [status for _, status, _ in checks if status in {"PASS", "FAIL", "WARN"}]
+            passed_count = sum(1 for status in configured if status == "PASS")
+            failed_count = sum(1 for status in configured if status == "FAIL")
+            warning_count = sum(1 for status in configured if status == "WARN")
+            summary = f"Passed: {passed_count} · Failed: {failed_count} · Warnings: {warning_count}"
+            fields = [
+                {"name": f"{status} · {label}"[:256], "value": detail[:1000]}
+                for label, status, detail in checks
+            ]
+            await interaction.reply(
+                cards=[{
+                    "title": "Bixie · Community Test",
+                    "text": summary + "\n\nThis is a read-only diagnostic. It does not publish messages, change roles or alter channel permissions.",
+                    "color": "#16a34a" if not failed_count and not warning_count else "#d97706" if not failed_count else "#dc2626",
+                    "fields": fields[:10],
+                }],
+                private=True,
+            )
         except Exception:
-            await interaction.reply("I could not save the welcome configuration.", private=True)
-            return
-        await interaction.reply("Welcome messages are now enabled in the selected channel.", private=True)
+            log.exception("Community Test failed.")
+            await interaction.reply("Community Test could not complete because the saved configuration could not be checked.", private=True)
 
-    @bot.command(
-        "welcome-disable",
-        "Disable automatic welcome messages for this server",
-    )
-    async def welcome_disable(interaction):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        _change_server(server_id, lambda config: config.pop("welcome", None))
-        await interaction.reply("Automatic welcome messages have been disabled.", private=True)
-
-    @bot.command(
-        "farewell-setup",
-        "Configure the channel and message used when a member leaves",
-        options=[
-            {"name": "channel", "about": "Channel for departure messages", "kind": "channel", "required": True},
-            {"name": "message", "about": "Use {user_id} and {server} as placeholders", "kind": "text", "required": True},
-        ],
-    )
-    async def farewell_setup(interaction, channel, message):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        channel_id = _valid_channel(bot, server_id, channel)
-        template = str(message or "").strip()
-        if not channel_id or not template or len(template) > 1500:
-            await interaction.reply("Choose a channel in this server and enter a message of 1–1,500 characters.", private=True)
-            return
-        try:
-            _change_server(server_id, lambda config: config.update({
-                "farewell": {"channel_id": channel_id, "message": template}
-            }))
-        except Exception:
-            await interaction.reply("I could not save the farewell configuration.", private=True)
-            return
-        await interaction.reply("Farewell messages are now enabled in the selected channel.", private=True)
-
-    @bot.command(
-        "farewell-disable",
-        "Disable automatic farewell messages for this server",
-    )
-    async def farewell_disable(interaction):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        _change_server(server_id, lambda config: config.pop("farewell", None))
-        await interaction.reply("Automatic farewell messages have been disabled.", private=True)
+    # ── Welcome and farewell Gateway events ────────────────────────────────
 
     @bot.on("MEMBER_JOIN")
     async def send_welcome(event):
@@ -391,14 +1257,11 @@ def register_community_commands(bot: Bot) -> None:
         template = str(welcome.get("message") or "")
         if not channel_id or not template:
             return
-        content = _render_template(
-            template,
-            user=_member_name(member),
-            user_id=user_id,
-            server=_server_name(bot, server_id),
-        )
         try:
-            await bot.messages.send(channel_id, content)
+            await bot.messages.send(
+                channel_id,
+                _render_template(template, user=_member_name(member), user_id=user_id, server=_server_name(bot, server_id)),
+            )
         except ApiError as error:
             log.warning("Matador rejected a welcome message (HTTP %s).", error.status)
         except Exception:
@@ -419,172 +1282,243 @@ def register_community_commands(bot: Bot) -> None:
         template = str(farewell.get("message") or "")
         if not channel_id or not template:
             return
-        content = _render_template(
-            template,
-            user=user_id,
-            user_id=user_id,
-            server=_server_name(bot, server_id),
-        )
         try:
-            await bot.messages.send(channel_id, content)
+            await bot.messages.send(
+                channel_id,
+                _render_template(template, user=user_id, user_id=user_id, server=_server_name(bot, server_id)),
+            )
         except ApiError as error:
             log.warning("Matador rejected a farewell message (HTTP %s).", error.status)
         except Exception:
             log.exception("Could not send a farewell message.")
 
-    # ── Rules and role verification ──────────────────────────────────────
-
-    @bot.command(
-        "verification-setup",
-        "Publish a rules card with a button that assigns the verified role",
-        options=[
-            {"name": "channel", "about": "Channel for the rules and verification card", "kind": "channel", "required": True},
-            {"name": "role", "about": "Safe role to assign after acceptance", "kind": "role", "required": True},
-            {"name": "title", "about": "Rules card title", "kind": "text", "required": True},
-        ],
-    )
-    async def verification_setup(interaction, channel, role, title):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        channel_id = _valid_channel(bot, server_id, channel)
-        role_info = _valid_automation_role(bot, server_id, role)
-        title_text = str(title or "").strip()
-        if not channel_id or not role_info or not title_text or len(title_text) > 100:
-            await interaction.reply(
-                "Choose a channel and a non-privileged role from this server. The title limit is 100 characters.",
-                private=True,
-            )
-            return
-        role_id, role_name = role_info
-        _prune_drafts()
-        token = secrets.token_urlsafe(9)
-        _DRAFTS[token] = {
-            "kind": "verification",
-            "created_at": time.monotonic(),
-            "user_id": _interaction_user_id(interaction),
-            "server_id": server_id,
-            "channel_id": channel_id,
-            "role_id": role_id,
-            "role_name": role_name,
-            "title": title_text,
-        }
-        await interaction.show_form(
-            f"bixie_verification_rules:{token}",
-            "Community setup · Rules",
-            [{"id": "rules", "label": "Rules shown before verification", "long": True}],
-        )
-
-    @bot.form("bixie_verification_rules")
-    async def publish_verification_rules(interaction):
-        token = interaction.argument
-        draft = _draft_for(interaction, token)
-        if not draft or draft.get("kind") != "verification":
-            await interaction.reply("This verification setup expired or belongs to someone else. Run /verification-setup again.", private=True)
-            return
-        rules_text = str(interaction.options.get("rules") or "").strip()
-        if not rules_text or len(rules_text) > 3500:
-            await interaction.reply("Rules must contain 1–3,500 characters. Start /verification-setup again to retry.", private=True)
-            return
-        await interaction.wait(content="Publishing the rules and verification card…", private=True)
-        try:
-            message = await bot.messages.send(
-                draft["channel_id"],
-                cards=[{
-                    "title": draft["title"],
-                    "text": rules_text,
-                    "color": _DEFAULT_CARD_COLOUR,
-                    "fields": [{"name": "Verification", "value": f"Select the button below to accept and receive **{draft['role_name']}**."}],
-                }],
-                buttons=[{"id": "bixie_community_verify", "label": "I agree · Verify", "main": True}],
-            )
-            message_id = _message_id(message)
-            if not message_id:
-                raise RuntimeError("Matador did not return a message ID.")
-            _change_server(draft["server_id"], lambda config: config.update({
-                "verification": {
-                    "channel_id": draft["channel_id"],
-                    "message_id": message_id,
-                    "role_id": draft["role_id"],
-                    "role_name": draft["role_name"],
-                    "title": draft["title"],
-                }
-            }))
-        except Exception:
-            log.exception("Could not publish or save the verification card.")
-            await interaction.edit("The verification card could not be published and saved. Check the bot's channel permissions.")
-            return
-        _DRAFTS.pop(token, None)
-        await interaction.edit(f"Rules and verification card published. The button assigns **{draft['role_name']}** after a member accepts.")
+    # ── Multi-panel CAPTCHA verification (native Matator implementation) ──
 
     @bot.button("bixie_community_verify")
-    async def verify_member(interaction):
+    async def start_member_verification(interaction):
         server_id = _interaction_server_id(interaction)
         user_id = _interaction_user_id(interaction)
         message = _message_object(interaction)
         message_id = str(message.get("id") or "")
         channel_id = str(getattr(interaction, "channel_id", None) or "")
-        config = _server_config(server_id or "")
-        verification = config.get("verification")
-        if (
-            not server_id or not user_id or not isinstance(verification, Mapping)
-            or str(verification.get("message_id")) != message_id
-            or str(verification.get("channel_id")) != channel_id
-        ):
+        if not server_id or not user_id or not message_id:
+            await interaction.reply("This verification panel could not be identified.", private=True)
+            return
+        config = _server_config(server_id)
+        panel = _panel_by_message(config, message_id)
+        if not panel or str(panel.get("channel_id")) != channel_id:
             await interaction.reply("This verification panel is no longer active.", private=True)
             return
-        role_id = str(verification.get("role_id") or "")
-        role_info = _valid_automation_role(bot, server_id, role_id)
+        role_info = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
         if not role_info:
-            await interaction.reply("The verification role is no longer available or is not safe to assign.", private=True)
+            await interaction.reply("The verification role is missing or is not safe to assign. Contact a moderator.", private=True)
             return
-        await interaction.wait(content="Verifying your membership…", private=True)
+        if _member_has_role(bot, server_id, user_id, role_info[0]):
+            await interaction.reply("You have already completed this verification.", private=True)
+            return
+        panel_id = str(panel.get("id") or "")
+        key = _captcha_key(server_id, user_id, panel_id)
+        active_nonce = _ACTIVE_CAPTCHA_KEYS.get(key)
+        active = _ACTIVE_CAPTCHAS.get(active_nonce or "")
+        if active and time.monotonic() < float(active.get("expires_at", 0)):
+            await interaction.reply("You already have a CAPTCHA challenge open. Finish that challenge before starting another.", private=True)
+            return
+        if active_nonce:
+            _clear_captcha(active_nonce)
+        cooldown = _VERIFY_COOLDOWNS.get(key, 0) - time.monotonic()
+        if cooldown > 0:
+            await interaction.reply(f"Please wait {int(cooldown) + 1} seconds before starting another challenge.", private=True)
+            return
+
+        method = _normalise_captcha_method(panel.get("method"))
+        expires_seconds = max(60, min(1800, int(panel.get("expires_seconds") or 300)))
+        max_attempts = max(1, min(10, int(panel.get("max_attempts") or 5)))
+        nonce = secrets.token_hex(8)
+        challenge: dict[str, Any] = {
+            "nonce": nonce,
+            "server_id": server_id,
+            "user_id": user_id,
+            "panel_id": panel_id,
+            "role_id": role_info[0],
+            "method": method,
+            "attempts_left": max_attempts,
+            "expires_at": time.monotonic() + expires_seconds,
+            "key": key,
+            "panel": dict(panel),
+        }
+        if method == "buttons":
+            challenge.update(_make_button_challenge())
+            challenge["progress"] = 0
+            challenge["ready_at"] = time.monotonic() + _BUTTON_WORD_DISPLAY_SECONDS
+            _ACTIVE_CAPTCHAS[nonce] = challenge
+            _ACTIVE_CAPTCHA_KEYS[key] = nonce
+            await interaction.reply(
+                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; then rebuild it using the buttons in the correct order.",
+                buttons=_captcha_buttons(nonce, challenge["choices"]),
+                private=True,
+            )
+            if _BUTTON_WORD_DISPLAY_SECONDS:
+                await asyncio.sleep(_BUTTON_WORD_DISPLAY_SECONDS)
+            current = _ACTIVE_CAPTCHAS.get(nonce)
+            if current:
+                try:
+                    await interaction.edit("The word is hidden. Select its letters in the original order.")
+                except Exception:
+                    log.debug("Could not update the private CAPTCHA prompt after hiding the word.")
+            return
+
+        if method not in {"code", "math"}:
+            await interaction.reply("This CAPTCHA method is not available. Contact a moderator.", private=True)
+            return
+        if method == "code":
+            answer = f"{secrets.randbelow(900000) + 100000:06d}"
+            prompt = "Your Bixie verification code is: " + answer + "\nEnter the six digits in this direct message. It expires in " + str(expires_seconds) + " seconds."
+        else:
+            left = secrets.randbelow(9) + 2
+            right = secrets.randbelow(9) + 2
+            answer = str(left + right)
+            prompt = f"Complete this Bixie verification: {left} + {right} = ?\nReply with the result in this direct message. It expires in {expires_seconds} seconds."
+        challenge["answer"] = answer
+        await interaction.wait(content="Opening a private verification message…", private=True)
         try:
-            await bot.members.add_role(server_id, user_id, role_id)
-        except ApiError as error:
-            await interaction.edit(
-                f"Matador rejected the verification role (HTTP {error.status}). Check the bot's role hierarchy."
+            dm = await bot.dms.open(users=[user_id])
+            dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
+            if not dm_id:
+                raise RuntimeError("Matador did not return a direct-message channel.")
+            await bot.messages.send(dm_id, prompt)
+            challenge["dm_channel_id"] = dm_id
+            _ACTIVE_CAPTCHAS[nonce] = challenge
+            _ACTIVE_CAPTCHA_KEYS[key] = nonce
+        except Exception:
+            log.exception("Could not open or send a private CAPTCHA message.")
+            await interaction.edit("I could not send you a direct message. Check your Matador direct-message settings and try again.")
+            return
+        await interaction.edit("Your CAPTCHA was sent by direct message. Reply there before it expires.")
+
+    @bot.button("bixie_community_captcha_choice")
+    async def answer_button_captcha(interaction):
+        raw = str(getattr(interaction, "argument", "") or "")
+        nonce, separator, choice_raw = raw.partition(":")
+        challenge = _ACTIVE_CAPTCHAS.get(nonce)
+        user_id = _interaction_user_id(interaction)
+        server_id = _interaction_server_id(interaction)
+        if not separator or not challenge or challenge.get("method") != "buttons":
+            await interaction.reply("This CAPTCHA challenge is no longer available. Start again from the verification panel.", private=True)
+            return
+        if challenge.get("user_id") != user_id or challenge.get("server_id") != server_id:
+            await interaction.reply("This CAPTCHA belongs to another member or server.", private=True)
+            return
+        try:
+            index = int(choice_raw)
+        except ValueError:
+            await interaction.reply("That CAPTCHA button is not valid.", private=True)
+            return
+        choices = challenge.get("choices", [])
+        sequence = challenge.get("sequence", [])
+        if not isinstance(choices, list) or not isinstance(sequence, list) or not 0 <= index < len(choices):
+            await interaction.reply("That CAPTCHA button is not valid.", private=True)
+            return
+        if time.monotonic() >= float(challenge.get("expires_at", 0)):
+            _clear_captcha(nonce)
+            await interaction.update("This CAPTCHA expired. Start a new challenge from the verification panel.", buttons=[])
+            return
+        if time.monotonic() < float(challenge.get("ready_at", 0)):
+            await interaction.reply("Wait until the word has disappeared before answering.", private=True)
+            return
+        progress = int(challenge.get("progress", 0))
+        if progress >= len(sequence):
+            await interaction.reply("This CAPTCHA has already been completed.", private=True)
+            return
+        if choices[index] != sequence[progress]:
+            challenge["attempts_left"] = max(0, int(challenge.get("attempts_left", 0)) - 1)
+            challenge["progress"] = 0
+            if challenge["attempts_left"] <= 0:
+                _VERIFY_COOLDOWNS[challenge["key"]] = time.monotonic() + 60
+                _clear_captcha(nonce)
+                await interaction.update("The CAPTCHA attempts are exhausted. You can try again in 60 seconds.", buttons=[])
+                return
+            await interaction.update(
+                f"That sequence was not correct. Attempts remaining: {challenge['attempts_left']}. Start again.",
+                buttons=_captcha_buttons(nonce, choices),
             )
             return
-        except Exception:
-            log.exception("Could not assign a verification role.")
-            await interaction.edit("Verification could not be completed. Please contact a moderator.")
+        challenge["progress"] = progress + 1
+        if challenge["progress"] < len(sequence):
+            await interaction.update(
+                f"Correct letters: {challenge['progress']}/{len(sequence)}. Choose the next letter.",
+                buttons=_captcha_buttons(nonce, choices),
+            )
             return
-        await interaction.edit(f"You're verified and have received **{role_info[1]}**.")
 
-    @bot.command("verification-disable", "Disable the active rules and verification panel")
-    async def verification_disable(interaction):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
+        ok, result = await _assign_verification_role(
+            bot,
+            challenge["panel"],
+            str(challenge["server_id"]),
+            str(challenge["user_id"]),
+        )
+        _clear_captcha(nonce)
+        if not ok:
+            await interaction.update(result, buttons=[])
             return
-        _change_server(server_id, lambda config: config.pop("verification", None))
-        await interaction.reply("The active verification panel has been disabled. Its old message will no longer assign a role.", private=True)
+        await interaction.update(f"Verification complete. You have received **{result}**.", buttons=[])
 
-    # ── Suggestions ──────────────────────────────────────────────────────
+    @bot.on("MESSAGE_CREATE")
+    async def process_private_captcha_answer(event):
+        if not isinstance(event, Mapping):
+            return
+        author = event.get("author")
+        if not isinstance(author, Mapping):
+            return
+        user_id = str(author.get("id") or "")
+        channel_id = str(event.get("channel_id") or "")
+        content = str(event.get("content") or "").strip()
+        if not user_id or not channel_id or not content:
+            return
+        bot_user = getattr(getattr(bot, "cache", None), "me", None)
+        if isinstance(bot_user, Mapping) and str(bot_user.get("id") or "") == user_id:
+            return
+        challenge = next(
+            (
+                item for item in _ACTIVE_CAPTCHAS.values()
+                if item.get("method") in {"code", "math"}
+                and item.get("user_id") == user_id
+                and item.get("dm_channel_id") == channel_id
+            ),
+            None,
+        )
+        if not challenge:
+            return
+        nonce = str(challenge.get("nonce") or "")
+        if time.monotonic() >= float(challenge.get("expires_at", 0)):
+            key = challenge["key"]
+            _VERIFY_COOLDOWNS[key] = time.monotonic() + 15
+            _clear_captcha(nonce)
+            await bot.messages.send(channel_id, "That CAPTCHA has expired. Start a new challenge from the server verification panel.")
+            return
+        answer = "".join(content.split())
+        if secrets.compare_digest(answer, str(challenge.get("answer") or "")):
+            ok, result = await _assign_verification_role(
+                bot,
+                challenge["panel"],
+                str(challenge["server_id"]),
+                user_id,
+            )
+            if ok:
+                _clear_captcha(nonce)
+                await bot.messages.send(channel_id, f"Verification complete. You have received **{result}**.")
+            else:
+                await bot.messages.send(channel_id, result)
+            return
+        challenge["attempts_left"] = max(0, int(challenge.get("attempts_left", 0)) - 1)
+        remaining = challenge["attempts_left"]
+        if remaining <= 0:
+            _VERIFY_COOLDOWNS[challenge["key"]] = time.monotonic() + 60
+            _clear_captcha(nonce)
+            await bot.messages.send(channel_id, "The CAPTCHA attempts are exhausted. You can start a new challenge in 60 seconds.")
+        else:
+            await bot.messages.send(channel_id, f"That answer is not correct. Attempts remaining: {remaining}. Try again in this direct message.")
 
-    @bot.command(
-        "suggestion-setup",
-        "Choose the channel where community suggestions will be published",
-        options=[{"name": "channel", "about": "Suggestions channel", "kind": "channel", "required": True}],
-    )
-    async def suggestion_setup(interaction, channel):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        channel_id = _valid_channel(bot, server_id, channel)
-        if not channel_id:
-            await interaction.reply("Choose a channel from this Matator server.", private=True)
-            return
-        _change_server(server_id, lambda config: config.update({"suggestion_channel_id": channel_id}))
-        await interaction.reply("The community suggestions channel has been configured.", private=True)
-
-    @bot.command("suggestion-disable", "Disable community suggestions for this server")
-    async def suggestion_disable(interaction):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        _change_server(server_id, lambda config: config.pop("suggestion_channel_id", None))
-        await interaction.reply("New suggestions have been disabled. Existing suggestion cards remain available.", private=True)
+    # ── Member-facing suggestions and introductions ────────────────────────
 
     @bot.command("suggest", "Submit a community suggestion privately")
     async def suggest(interaction):
@@ -593,20 +1527,11 @@ def register_community_commands(bot: Bot) -> None:
         if not server_id or not user_id:
             await interaction.reply("Run /suggest inside a Matator server.", private=True)
             return
-        config = _server_config(server_id)
-        channel_id = str(config.get("suggestion_channel_id") or "")
+        channel_id = str(_server_config(server_id).get("suggestion_channel_id") or "")
         if not channel_id:
             await interaction.reply("Suggestions are not configured in this server yet.", private=True)
             return
-        _prune_drafts()
-        token = secrets.token_urlsafe(9)
-        _DRAFTS[token] = {
-            "kind": "suggestion",
-            "created_at": time.monotonic(),
-            "user_id": user_id,
-            "server_id": server_id,
-            "channel_id": channel_id,
-        }
+        token = _new_draft(interaction, "suggestion", channel_id=channel_id)
         await interaction.show_form(
             f"bixie_suggestion_submit:{token}",
             "Community suggestion",
@@ -615,25 +1540,24 @@ def register_community_commands(bot: Bot) -> None:
 
     @bot.form("bixie_suggestion_submit")
     async def submit_suggestion(interaction):
-        token = interaction.argument
+        token = str(getattr(interaction, "argument", "") or "")
         draft = _draft_for(interaction, token)
         if not draft or draft.get("kind") != "suggestion":
-            await interaction.reply("This suggestion form expired or belongs to someone else. Run /suggest again.", private=True)
+            await interaction.reply("This suggestion form expired or belongs to another member. Run /suggest again.", private=True)
             return
-        suggestion_text = str(interaction.options.get("suggestion") or "").strip()
-        if not suggestion_text or len(suggestion_text) > 1500:
+        text = str((getattr(interaction, "options", {}) or {}).get("suggestion") or "").strip()
+        if not text or len(text) > 1500:
             await interaction.reply("A suggestion must contain 1–1,500 characters.", private=True)
             return
-        server_id = draft["server_id"]
         author = getattr(interaction, "user", None)
         author_name = str(author.get("name") or author.get("username") or "Community member") if isinstance(author, Mapping) else "Community member"
+        await interaction.wait(content="Submitting your suggestion…", private=True)
         try:
-            await interaction.wait(content="Submitting your suggestion…", private=True)
             message = await bot.messages.send(
-                draft["channel_id"],
+                str(draft["channel_id"]),
                 cards=[{
                     "title": "Community suggestion · Open",
-                    "text": suggestion_text,
+                    "text": text,
                     "color": _DEFAULT_CARD_COLOUR,
                     "fields": [
                         {"name": "Submitted by", "value": author_name},
@@ -643,26 +1567,27 @@ def register_community_commands(bot: Bot) -> None:
                 buttons=[
                     {"id": "bixie_suggestion_vote:up", "label": "👍 0"},
                     {"id": "bixie_suggestion_vote:down", "label": "👎 0"},
+                    {"id": "bixie_suggestion_review:accepted", "label": "Accept"},
+                    {"id": "bixie_suggestion_review:declined", "label": "Decline"},
                 ],
             )
             message_id = _message_id(message)
             if not message_id:
                 raise RuntimeError("Matador did not return a suggestion message ID.")
-
             def save_suggestion(config):
-                suggestions = config.setdefault("suggestions", [])
-                suggestions.append({
-                    "channel_id": draft["channel_id"],
+                records = config.setdefault("suggestions", [])
+                records.append({
+                    "channel_id": str(draft["channel_id"]),
                     "message_id": message_id,
-                    "text": suggestion_text,
-                    "author_id": draft["user_id"],
+                    "text": text,
+                    "author_id": str(draft["user_id"]),
                     "author_name": author_name,
                     "status": "open",
                     "votes": {},
                     "created_at": int(time.time()),
                 })
-                del suggestions[:-_MAX_SUGGESTIONS_PER_SERVER]
-            _change_server(server_id, save_suggestion)
+                del records[:-_MAX_SUGGESTIONS_PER_SERVER]
+            _change_server(str(draft["server_id"]), save_suggestion)
         except Exception:
             log.exception("Could not submit or store a community suggestion.")
             await interaction.edit("The suggestion could not be published or saved. Please try again later.")
@@ -680,124 +1605,72 @@ def register_community_commands(bot: Bot) -> None:
         if choice not in {"up", "down"} or not server_id or not user_id or not channel_id or not message_id:
             await interaction.reply("That suggestion vote could not be identified.", private=True)
             return
-        result = {"found": False, "status": "open", "votes": {}}
-
+        result: dict[str, Any] = {"record": None}
         def record_vote(config):
             record = next(
-                (
-                    item for item in config.get("suggestions", [])
-                    if isinstance(item, dict)
-                    and str(item.get("channel_id")) == channel_id
-                    and str(item.get("message_id")) == message_id
-                ),
+                (item for item in config.get("suggestions", [])
+                 if isinstance(item, dict)
+                 and str(item.get("channel_id")) == channel_id
+                 and str(item.get("message_id")) == message_id),
                 None,
             )
-            if not record:
-                return
-            result["found"] = True
-            result["status"] = str(record.get("status") or "open")
-            if result["status"] != "open":
+            if not record or str(record.get("status") or "open") != "open":
                 return
             votes = record.setdefault("votes", {})
             if votes.get(user_id) == choice:
                 votes.pop(user_id, None)
             else:
                 votes[user_id] = choice
-            result["votes"] = dict(votes)
-
+            result["record"] = dict(record)
         _change_server(server_id, record_vote)
-        if not result["found"]:
+        record = result["record"]
+        if not record:
+            await interaction.reply("This suggestion is closed or is no longer registered.", private=True)
+            return
+        try:
+            await interaction.update(
+                cards=[_suggestion_card(record)],
+                buttons=_suggestion_controls(record),
+            )
+        except Exception:
+            log.exception("Could not update a community suggestion vote.")
+            await interaction.reply("Your vote was recorded, but the card could not be refreshed.", private=True)
+
+    @bot.button("bixie_suggestion_review")
+    async def review_suggestion(interaction):
+        server_id = await _authorise_manage_server(interaction)
+        if not server_id:
+            return
+        channel_id = str(getattr(interaction, "channel_id", None) or "")
+        message_id = str(_message_object(interaction).get("id") or "")
+        status = str(getattr(interaction, "argument", "") or "").strip().casefold()
+        if status not in {"accepted", "declined"} or not channel_id or not message_id:
+            await interaction.reply("That suggestion review action is not valid.", private=True)
+            return
+        result: dict[str, Any] = {"record": None}
+        def update_status(config):
+            record = next(
+                (item for item in config.get("suggestions", [])
+                 if isinstance(item, dict)
+                 and str(item.get("channel_id")) == channel_id
+                 and str(item.get("message_id")) == message_id),
+                None,
+            )
+            if record:
+                record["status"] = status
+                record["reviewed_at"] = int(time.time())
+                result["record"] = dict(record)
+        _change_server(server_id, update_status)
+        record = result["record"]
+        if not record:
             await interaction.reply("This suggestion is no longer registered.", private=True)
             return
-        if result["status"] != "open":
-            await interaction.reply(f"This suggestion is already {result['status']}. Voting is closed.", private=True)
-            return
-        latest = _read_state()
-        record = _suggestion_record(latest, server_id, channel_id, message_id)
-        if not record:
-            await interaction.reply("This suggestion is no longer available.", private=True)
-            return
-        await interaction.update(
-            cards=[_suggestion_card(record)],
-            buttons=_suggestion_buttons(message_id, result["votes"]),
-        )
-
-    @bot.command(
-        "suggestion-review",
-        "Accept or decline a community suggestion",
-        options=[
-            {"name": "channel", "about": "The suggestions channel", "kind": "channel", "required": True},
-            {"name": "message_id", "about": "Message ID of the suggestion card", "kind": "text", "required": True},
-            {"name": "status", "about": "Decision", "kind": "text", "required": True, "choices": ["accepted", "declined", "open"]},
-        ],
-    )
-    async def suggestion_review(interaction, channel, message_id, status):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        channel_id = _valid_channel(bot, server_id, channel)
-        message_id = str(message_id or "").strip()
-        status = str(status or "").strip().casefold()
-        if not channel_id or not message_id or status not in {"accepted", "declined", "open"}:
-            await interaction.reply("Choose the correct channel, message ID and status.", private=True)
-            return
-        record = _suggestion_record(_read_state(), server_id, channel_id, message_id)
-        if not record:
-            await interaction.reply("I could not find that suggestion in this server.", private=True)
-            return
-
-        def update_status(config):
-            suggestion = next(
-                item for item in config.get("suggestions", [])
-                if str(item.get("channel_id")) == channel_id and str(item.get("message_id")) == message_id
-            )
-            suggestion["status"] = status
-
-        _change_server(server_id, update_status)
-        updated = _suggestion_record(_read_state(), server_id, channel_id, message_id)
-        if not updated:
-            await interaction.reply("The suggestion status was saved, but its card could not be loaded.", private=True)
-            return
-        await interaction.wait(content="Updating the suggestion card…", private=True)
         try:
-            buttons = _suggestion_buttons(message_id, updated.get("votes", {})) if status == "open" else []
-            await bot.messages.edit(channel_id, message_id, cards=[_suggestion_card(updated)], buttons=buttons)
-        except ApiError as error:
-            await interaction.edit(f"The decision was saved, but Matador could not update the card (HTTP {error.status}).")
-            return
+            await interaction.update(cards=[_suggestion_card(record)], buttons=[])
         except Exception:
-            log.exception("Could not update a reviewed suggestion card.")
-            await interaction.edit("The decision was saved, but the original suggestion card could not be updated.")
-            return
-        await interaction.edit(f"Suggestion status changed to **{status}**.")
+            await interaction.reply("The suggestion status was saved, but the card could not be refreshed.", private=True)
 
-    # ── Introductions ────────────────────────────────────────────────────
-
-    @bot.command(
-        "introduction-setup",
-        "Choose the channel for member introductions",
-        options=[{"name": "channel", "about": "Introductions channel", "kind": "channel", "required": True}],
-    )
-    async def introduction_setup(interaction, channel):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        channel_id = _valid_channel(bot, server_id, channel)
-        if not channel_id:
-            await interaction.reply("Choose a channel from this Matator server.", private=True)
-            return
-        _change_server(server_id, lambda config: config.update({"introduction_channel_id": channel_id}))
-        await interaction.reply("The member introduction channel has been configured.", private=True)
-
-    @bot.command("introduction-disable", "Disable member introductions")
-    async def introduction_disable(interaction):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        _change_server(server_id, lambda config: config.pop("introduction_channel_id", None))
-        await interaction.reply("The introduction feature has been disabled.", private=True)
-
-    @bot.command("introduce", "Share an introduction with the community")
+    @bot.command("introduce", "Share a member introduction privately")
     async def introduce(interaction):
         server_id = _interaction_server_id(interaction)
         user_id = _interaction_user_id(interaction)
@@ -808,43 +1681,31 @@ def register_community_commands(bot: Bot) -> None:
         if not channel_id:
             await interaction.reply("Introductions are not configured in this server yet.", private=True)
             return
-        _prune_drafts()
-        token = secrets.token_urlsafe(9)
-        _DRAFTS[token] = {
-            "kind": "introduction",
-            "created_at": time.monotonic(),
-            "user_id": user_id,
-            "server_id": server_id,
-            "channel_id": channel_id,
-        }
+        token = _new_draft(interaction, "introduction", channel_id=channel_id)
         await interaction.show_form(
             f"bixie_introduction_submit:{token}",
-            "Your community introduction",
+            "Member introduction",
             [{"id": "introduction", "label": "Tell the community about yourself", "long": True}],
         )
 
     @bot.form("bixie_introduction_submit")
     async def submit_introduction(interaction):
-        token = interaction.argument
+        token = str(getattr(interaction, "argument", "") or "")
         draft = _draft_for(interaction, token)
         if not draft or draft.get("kind") != "introduction":
-            await interaction.reply("This introduction form expired or belongs to someone else. Run /introduce again.", private=True)
+            await interaction.reply("This introduction form expired or belongs to another member. Run /introduce again.", private=True)
             return
-        introduction = str(interaction.options.get("introduction") or "").strip()
-        if not introduction or len(introduction) > 1500:
+        text = str((getattr(interaction, "options", {}) or {}).get("introduction") or "").strip()
+        if not text or len(text) > 1500:
             await interaction.reply("An introduction must contain 1–1,500 characters.", private=True)
             return
-        user = getattr(interaction, "user", None)
-        name = str(user.get("name") or user.get("username") or "Community member") if isinstance(user, Mapping) else "Community member"
+        author = getattr(interaction, "user", None)
+        name = str(author.get("name") or author.get("username") or "Community member") if isinstance(author, Mapping) else "Community member"
         await interaction.wait(content="Publishing your introduction…", private=True)
         try:
             await bot.messages.send(
-                draft["channel_id"],
-                cards=[{
-                    "title": f"Meet {name}",
-                    "text": introduction,
-                    "color": _DEFAULT_CARD_COLOUR,
-                }],
+                str(draft["channel_id"]),
+                cards=[{"title": f"Meet {name[:70]}", "text": text, "color": _DEFAULT_CARD_COLOUR}],
             )
         except Exception:
             log.exception("Could not publish a member introduction.")
@@ -852,153 +1713,3 @@ def register_community_commands(bot: Bot) -> None:
             return
         _DRAFTS.pop(token, None)
         await interaction.edit("Your introduction has been published. Welcome to the community!")
-
-    # ── Native polls and planned events ──────────────────────────────────
-
-    @bot.command(
-        "community-poll",
-        "Create a native Matator poll",
-        options=[
-            {"name": "question", "about": "Poll question", "kind": "text", "required": True},
-            {"name": "choices", "about": "Two to ten choices, separated by |", "kind": "text", "required": True},
-            {"name": "hours", "about": "Poll duration in hours (1–168)", "kind": "number"},
-        ],
-    )
-    async def community_poll(interaction, question, choices, hours=24):
-        server_id = _interaction_server_id(interaction)
-        channel_id = str(getattr(interaction, "channel_id", None) or "")
-        question_text = str(question or "").strip()
-        options = [item.strip() for item in str(choices or "").split("|") if item.strip()]
-        try:
-            duration = int(hours if hours is not None else 24)
-        except (TypeError, ValueError):
-            duration = 0
-        if not server_id or not channel_id:
-            await interaction.reply("Run /community-poll in a Matator server channel.", private=True)
-            return
-        if not question_text or len(question_text) > 200 or len(options) < 2 or len(options) > 10 or len(set(options)) != len(options):
-            await interaction.reply("Enter a question (1–200 characters) and 2–10 unique choices separated by |.", private=True)
-            return
-        if any(len(item) > 100 for item in options):
-            await interaction.reply("Each poll choice must be 100 characters or fewer.", private=True)
-            return
-        if not 1 <= duration <= 168:
-            await interaction.reply("Poll duration must be between 1 and 168 hours.", private=True)
-            return
-        try:
-            await interaction.wait(content="Creating your poll…", private=True)
-            await bot.messages.send(
-                channel_id,
-                poll={"question": question_text, "choices": options, "hours": duration},
-            )
-        except ApiError as error:
-            await interaction.edit(f"Matador rejected the poll (HTTP {error.status}).")
-            return
-        except Exception:
-            log.exception("Could not create a community poll.")
-            await interaction.edit("The poll could not be created.")
-            return
-        await interaction.edit("Your community poll has been published.")
-
-    @bot.command(
-        "community-event",
-        "Create a planned Matator server event",
-        options=[
-            {"name": "name", "about": "Event name", "kind": "text", "required": True},
-            {"name": "starts", "about": "Start time in ISO 8601 with UTC offset", "kind": "text", "required": True},
-            {"name": "ends", "about": "End time in ISO 8601 with UTC offset", "kind": "text", "required": True},
-            {"name": "place", "about": "Event location or channel name", "kind": "text", "required": True},
-        ],
-    )
-    async def community_event(interaction, name, starts, ends, place):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        event_name = str(name or "").strip()
-        event_place = str(place or "").strip()
-        if not event_name or len(event_name) > 100 or not event_place or len(event_place) > 200:
-            await interaction.reply("Event names must be 1–100 characters and places 1–200 characters.", private=True)
-            return
-        try:
-            start_timestamp = _parse_aware_datetime(starts)
-            end_timestamp = _parse_aware_datetime(ends)
-            if end_timestamp <= start_timestamp:
-                raise ValueError("The end time must be later than the start time.")
-            if start_timestamp <= int(time.time()):
-                raise ValueError("The event must start in the future.")
-        except ValueError as error:
-            await interaction.reply(str(error), private=True)
-            return
-        await interaction.wait(content="Creating the server event…", private=True)
-        try:
-            await bot.events.create(
-                server_id,
-                name=event_name,
-                starts=start_timestamp,
-                ends=end_timestamp,
-                place=event_place,
-            )
-        except ApiError as error:
-            await interaction.edit(f"Matador rejected the event (HTTP {error.status}).")
-            return
-        except Exception:
-            log.exception("Could not create a Matator server event.")
-            await interaction.edit("The server event could not be created.")
-            return
-        await interaction.edit(f"Server event **{event_name}** has been created.")
-
-    # ── Announcements and status ─────────────────────────────────────────
-
-    @bot.command(
-        "community-announce",
-        "Publish a community announcement card",
-        options=[
-            {"name": "channel", "about": "Announcement destination", "kind": "channel", "required": True},
-            {"name": "title", "about": "Announcement title", "kind": "text", "required": True},
-            {"name": "message", "about": "Announcement message", "kind": "text", "required": True},
-        ],
-    )
-    async def community_announce(interaction, channel, title, message):
-        server_id = await _authorise_manage_server(interaction)
-        if not server_id:
-            return
-        channel_id = _valid_channel(bot, server_id, channel)
-        title_text = str(title or "").strip()
-        message_text = str(message or "").strip()
-        if not channel_id or not title_text or len(title_text) > 100 or not message_text or len(message_text) > 3500:
-            await interaction.reply("Choose a channel in this server, a title of up to 100 characters and a message of up to 3,500.", private=True)
-            return
-        await interaction.wait(content="Publishing your announcement…", private=True)
-        try:
-            await bot.messages.send(
-                channel_id,
-                cards=[{"title": title_text, "text": message_text, "color": _DEFAULT_CARD_COLOUR}],
-            )
-        except Exception:
-            log.exception("Could not publish a community announcement.")
-            await interaction.edit("The announcement could not be published.")
-            return
-        await interaction.edit("Your community announcement has been published.")
-
-    @bot.command("community-status", "Show which community features are configured")
-    async def community_status(interaction):
-        server_id = _interaction_server_id(interaction)
-        if not server_id:
-            await interaction.reply("Run /community-status inside a Matator server.", private=True)
-            return
-        config = _server_config(server_id)
-        lines = ["**Community configuration**"]
-        for key, label in (
-            ("welcome", "Welcome messages"),
-            ("farewell", "Farewell messages"),
-            ("verification", "Rules and verification"),
-            ("suggestion_channel_id", "Suggestions"),
-            ("introduction_channel_id", "Introductions"),
-        ):
-            value = config.get(key)
-            enabled = bool(value)
-            if key in {"suggestion_channel_id", "introduction_channel_id"}:
-                enabled = bool(value)
-            lines.append(f"• {label}: {'enabled' if enabled else 'not configured'}")
-        lines.append(f"• Suggestions stored: {len(config.get('suggestions', []))}")
-        await interaction.reply("\n".join(lines), private=True)
