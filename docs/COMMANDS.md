@@ -38,6 +38,9 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /counter-remove channel:#member-counter
 /community-setup
 /community-test
+/community-test feature:welcome
+/community-test feature:verification
+/community-test feature:counters
 /suggest
 /introduce
 /import
@@ -56,7 +59,7 @@ These are examples of the registered command names and option labels. Select mem
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
 | \`/community-setup\` | Open the private, section-based community setup panel. | Requires Matador Admin or Manage server. It configures welcome/farewell messages, CAPTCHA verification, suggestions, introductions, polls, events and announcements through menus and short forms. |
-| \`/community-test\` | Run read-only diagnostics on the current server's community configuration. | Requires Matador Admin or Manage server. Checks saved channels, CAPTCHA settings, safe roles and local state without publishing messages or changing roles. |
+| \\`/community-test\\` | Exercise one configured community feature, or run the full diagnostic when no feature is selected. | Requires Matador Admin or Manage server. Feature tests send welcome/farewell previews and embed cards privately, run test-only CAPTCHA challenges, publish and delete temporary suggestion/introduction cards, test the reaction API without changing member roles, and refresh then restore counter channel names. |
 | \`/suggest\` | Submit a community suggestion through a private form. | Requires a configured suggestions channel. The published card supports member votes and moderator accept/decline actions. |
 | \`/introduce\` | Publish a member introduction through a private form. | Requires a configured introductions channel. |
 | `/role-create` | Create a role. | Defaults to zero permissions; optional permissions must pass the safe allow-list. |
@@ -164,16 +167,29 @@ These features use Matador's native poll, server-event and message-card capabili
 
 ### Community Test
 
+Run the command with a feature option to exercise that feature rather than only checking its saved settings:
+
 ~~~text
-/community-test
+/community-test feature:welcome
+/community-test feature:farewell
+/community-test feature:verification
+/community-test feature:suggestions
+/community-test feature:introductions
+/community-test feature:reaction-roles
+/community-test feature:counters
+/community-test feature:embed
 ~~~
 
-This private, read-only diagnostic checks the current server's saved setup and queries Matador for saved CAPTCHA and reaction-panel messages. It reports missing text channels, missing or privileged verification/reaction roles, unsupported CAPTCHA methods, invalid challenge limits, deleted panel messages, unavailable Gateway/cache data, stale counter names, missing module handlers and embed-card payload validation failures.
+- **Welcome / farewell:** sends the saved template to the administrator's own direct messages, rendered with their current user and server placeholders. It does not post a test message in the configured channel.
+- **Verification:** starts the first active panel's real CAPTCHA method. Completing a test challenge never assigns a role.
+- **Suggestions / introductions:** publishes a clearly marked temporary test card in the configured channel, then deletes that exact message. It does not create a suggestion or introduction record. If deletion fails, the response identifies the remaining test message.
+- **Reaction roles:** checks the first saved panel by adding and removing Bixie's own configured reaction. Bixie's own reactions are ignored by the role handler, so no member receives or loses a role. This checks reaction API access, not the role hierarchy for a human member.
+- **Counters:** runs the real counter refresh and then attempts to restore the channel names recorded before the test. The response reports any restoration failure; check those names manually if one occurs.
+- **Embed:** builds a native Matator card and sends it to the administrator's direct messages rather than publishing it in a server channel.
 
-Community Test does not publish test messages, send CAPTCHA challenges, assign/remove roles, rename channels or modify permissions. It uses read-only message lookups for published panels. A PASS confirms that the saved references and accessible messages pass the checks available to Bixie; it cannot guarantee that Matador will accept a future message send or role assignment, nor prove channel visibility for every member.
+Run `/community-test` without a feature to receive the full private, read-only diagnostic. It checks saved channels, CAPTCHA roles and settings, panel messages, Gateway/cache availability, reaction-role mappings, counter state, module handlers and the local embed-card builder.
 
-All community setup and diagnostic commands require Matador Admin or Manage server. Members can use \`/suggest\` and \`/introduce\` after the corresponding destination has been configured.
-
+All Community Setup and Community Test commands require Matador Admin or Manage server. Members can use `/suggest` and `/introduce` after the corresponding destination has been configured.
 ## Reaction roles, autoroles and counters
 
 ### Emoji reaction-role panels
