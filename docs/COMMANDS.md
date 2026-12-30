@@ -33,6 +33,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /role-setup
 /autorole-add role:New Member
 /autorole-list
+/counter-setup
 /counter-setup channel:#member-counter kind:members
 /counter-remove channel:#member-counter
 /community-setup
@@ -67,7 +68,7 @@ These are examples of the registered command names and option labels. Select mem
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
 | `/autorole-remove` | Remove a role from the automatic join-role list. | Existing members keep the role; only future assignments stop. |
 | `/autorole-list` | List automatic join roles. | Private response. |
-| `/counter-setup` | Turn an existing channel into a live count label. | Requires Matador Admin or Manage server. Supports `members`, `channels` and `roles`; member totals require the Matador **Server members** bot setting. |
+| `/counter-setup` | Open the counter wizard or configure an existing channel directly. | Requires Matador Admin or Manage server. Choose members, channels or roles, then use an existing text channel or create a new one. Member totals require the Matador **Server members** bot setting. |
 | `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matador Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 | `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Setup verifies the Discord invite and bot membership; both platform sides must match before messages relay. Includes status and disconnect actions and a five-second per-user cooldown. |
@@ -167,9 +168,9 @@ These features use Matador's native poll, server-event and message-card capabili
 /community-test
 ~~~
 
-This private, read-only diagnostic checks the current server's saved setup. It reports missing text channels, missing or privileged verification roles, unsupported CAPTCHA methods, invalid challenge limits, missing panel message IDs, an unavailable Gateway cache and community state-read problems.
+This private, read-only diagnostic checks the current server's saved setup and queries Matador for saved CAPTCHA and reaction-panel messages. It reports missing text channels, missing or privileged verification/reaction roles, unsupported CAPTCHA methods, invalid challenge limits, deleted panel messages, unavailable Gateway/cache data, stale counter names, missing module handlers and embed-card payload validation failures.
 
-Community Test does not publish test messages, send CAPTCHA challenges, assign/remove roles, rename channels or modify permissions. A PASS means the saved references and local configuration pass the checks available to Bixie; it is not a substitute for testing real member DMs, Matador permissions, bot role hierarchy or channel visibility in the live server.
+Community Test does not publish test messages, send CAPTCHA challenges, assign/remove roles, rename channels or modify permissions. It uses read-only message lookups for published panels. A PASS confirms that the saved references and accessible messages pass the checks available to Bixie; it cannot guarantee that Matador will accept a future message send or role assignment, nor prove channel visibility for every member.
 
 All community setup and diagnostic commands require Matador Admin or Manage server. Members can use \`/suggest\` and \`/introduce\` after the corresponding destination has been configured.
 
@@ -191,7 +192,7 @@ Autoroles affect members who join after they are configured; they do not backfil
 
 ### Live channel counters
 
-Run `/counter-setup channel:#member-counter kind:members` to rename an existing channel into a count label. The accepted kinds are:
+Run `/counter-setup` to open the private counter wizard. Choose a count type, then choose **Use existing channel** or **Create new counter channel**. The new-channel path creates a Matator text channel and turns it into a counter. You can also configure an existing text-capable channel directly with `/counter-setup channel:#member-counter kind:members`. The accepted kinds are:
 
 | Kind | Example channel name | Update events |
 | --- | --- | --- |
@@ -199,7 +200,7 @@ Run `/counter-setup channel:#member-counter kind:members` to rename an existing 
 | `channels` | `💬 Channels: 18` | Channel create/delete and server updates |
 | `roles` | `🎭 Roles: 12` | Server updates |
 
-The counter uses the Matator Gateway cache and only renames the selected channel; it does not create or delete channels. `/counter-remove channel:#member-counter` removes the counter mapping and restores the channel's name from before it was configured.
+The counter uses the Matator Gateway cache and updates the selected channel on member, channel and server events. The wizard can create a new text channel; removing a counter restores its original name but does not delete the channel. `/counter-remove channel:#member-counter` removes the counter mapping and restores the channel's name from before it was configured.
 
 **Member-counter requirement:** enable **Server members** in the Matador developer portal for this bot, then restart Bixie Matator. Without it, the SDK exposes only the bot in the member list, so a complete member count cannot be calculated. The member counter refuses to start rather than display a misleading number. Channel and role counters do not depend on this setting.
 
