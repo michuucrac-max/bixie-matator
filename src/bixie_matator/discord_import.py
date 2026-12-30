@@ -179,19 +179,57 @@ def _manifest_key(destination_server_id: str, source_guild_id: str) -> str:
 
 
 def _cached_server(bot: Any, destination_server_id: str) -> Mapping[str, Any]:
+    """Find the destination server in Matador's READY/SERVER_UPDATE cache.
+
+    Matador IDs are documented as text, but normalise cache keys and payload IDs
+    as strings as well so a numeric JSON ID cannot make an otherwise loaded
+    server appear to be missing.
+    """
+
+    wanted_id = str(destination_server_id).strip()
     cache = getattr(bot, "cache", None)
+    servers = getattr(cache, "servers", None) if cache is not None else None
+
     server = None
-    if cache is not None:
-        getter = getattr(cache, "server", None)
-        if callable(getter):
-            server = getter(destination_server_id)
-        if server is None:
-            servers = getattr(cache, "servers", None)
-            if isinstance(servers, Mapping):
-                server = servers.get(destination_server_id)
+    getter = getattr(cache, "server", None) if cache is not None else None
+    if callable(getter):
+        try:
+            server = getter(wanted_id)
+        except (KeyError, TypeError, ValueError):
+            server = None
+        if server is None and wanted_id.isdigit():
+            try:
+                server = getter(int(wanted_id))
+            except (KeyError, TypeError, ValueError):
+                server = None
+
+    if not isinstance(server, Mapping) and isinstance(servers, Mapping):
+        server = servers.get(wanted_id)
+        if server is None and wanted_id.isdigit():
+            server = servers.get(int(wanted_id))
+        if not isinstance(server, Mapping):
+            server = next(
+                (
+                    candidate for candidate in servers.values()
+                    if isinstance(candidate, Mapping)
+                    and str(candidate.get("id") or "").strip() == wanted_id
+                ),
+                None,
+            )
+
     if not isinstance(server, Mapping):
         raise DiscordImportError(
-            "Matator has not loaded this destination server into its cache. Restart Matator and run /import again."
+            "Matador has not supplied this destination server in its Gateway cache. "
+            "No resources were changed. Check that Bixie Matator is connected to this same server "
+            "and that its READY event includes the server."
+        )
+
+    roles = server.get("roles")
+    channels = server.get("channels")
+    if not isinstance(roles, list) or not isinstance(channels, list):
+        raise DiscordImportError(
+            "Matador's cached destination server is missing its role or channel list. "
+            "No resources were changed; reconnect Matator so it can receive a fresh SERVER_UPDATE."
         )
     return server
 
