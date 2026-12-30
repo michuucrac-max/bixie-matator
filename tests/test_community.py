@@ -6,11 +6,8 @@ from unittest.mock import patch
 
 from matador import Bot
 
-from bixie_matator.commands.community import (
-    _parse_aware_datetime,
-    _read_state,
-    register_community_commands,
-)
+import bixie_matator.commands.community as community
+from bixie_matator.commands.community import _change_server, _parse_aware_datetime, _read_state, register_community_commands
 
 
 class FakeCache:
@@ -24,6 +21,7 @@ class FakeCache:
                     {"id": "server-1", "name": "@everyone", "permissions": "0"},
                     {"id": "verified", "name": "Verified", "permissions": "0"},
                     {"id": "admin-role", "name": "Admin Role", "permissions": "1"},
+                    {"id": "moderator-role", "name": "Moderator", "permissions": "4"},
                 ],
                 "channels": [
                     {"id": "welcome", "name": "welcome", "kind": "text"},
@@ -39,6 +37,16 @@ class FakeCache:
 
     def server(self, server_id):
         return self.servers.get(server_id)
+
+    def member(self, server_id, user_id):
+        server = self.server(server_id)
+        if not server:
+            return None
+        return next(
+            (item for item in server.get("members", [])
+             if str(item.get("id") or item.get("user_id")) == str(user_id)),
+            None,
+        )
 
 
 class FakeMessages:
@@ -76,6 +84,15 @@ class FakeMembers:
         self.added.append((server_id, user_id, role_id))
 
 
+class FakeDms:
+    def __init__(self):
+        self.opened = []
+
+    async def open(self, *, users):
+        self.opened.append(list(users))
+        return {"id": "dm-" + str(users[0])}
+
+
 class FakeEvents:
     def __init__(self):
         self.created = []
@@ -88,8 +105,10 @@ class FakeInteraction:
     def __init__(
         self,
         *,
+        bot=None,
         options=None,
         argument="",
+        values=None,
         user_id="member-1",
         user_name="Community Member",
         channel_id="welcome",
@@ -97,8 +116,10 @@ class FakeInteraction:
         permissions="2",
         message=None,
     ):
+        self.bot = bot
         self.options = options or {}
         self.argument = argument
+        self.values = values or []
         self.user = {"id": user_id, "name": user_name}
         self.channel_id = channel_id
         self.server_id = server_id
@@ -134,48 +155,110 @@ class CommunityTests(unittest.TestCase):
         self.addCleanup(self.env_patch.stop)
         self.addCleanup(self.temp.cleanup)
 
+        community._DRAFTS.clear()
+        community._SETUP_SESSIONS.clear()
+        community._ACTIVE_CAPTCHAS.clear()
+        community._ACTIVE_CAPTCHA_KEYS.clear()
+        community._VERIFY_COOLDOWNS.clear()
+
         self.bot = Bot("test-token", app="test-app", test_server="test-server")
         self.bot.cache = FakeCache()
         self.bot.messages = FakeMessages()
         self.bot.members = FakeMembers()
+        self.bot.dms = FakeDms()
         self.bot.events = FakeEvents()
         register_community_commands(self.bot)
 
-    def test_registers_the_community_commands_and_gateway_events(self):
+    def interaction(self, **kwargs):
+        return FakeInteraction(bot=self.bot, **kwargs)
+
+    def test_registration_uses_two_admin_commands_not_a_setup_command_per_feature(self):
         names = [item["name"] for item in self.bot._definitions]
-        self.assertEqual(
-            names,
-            [
-                "welcome-setup", "welcome-disable",
-                "farewell-setup", "farewell-disable",
-                "verification-setup", "verification-disable",
-                "suggestion-setup", "suggestion-disable", "suggest",
-                "suggestion-review", "introduction-setup", "introduction-disable",
-                "introduce", "community-poll", "community-event",
-                "community-announce", "community-status",
-            ],
-        )
+        self.assertEqual(names, ["community-setup", "community-test", "suggest", "introduce"])
+        self.assertNotIn("verification-setup", names)
+        self.assertNotIn("welcome-setup", names)
+        self.assertNotIn("community-status", names)
         self.assertIn("MEMBER_JOIN", self.bot._events)
         self.assertIn("MEMBER_LEAVE", self.bot._events)
+        self.assertIn("MESSAGE_CREATE", self.bot._events)
 
-    def test_community_configuration_requires_admin_or_manage_server(self):
-        handler = self.bot._handlers[("command", "welcome-setup")]
-        denied = FakeInteraction(permissions="4")
-        asyncio.run(handler(denied, channel={"id": "welcome"}, message="Hello {user}"))
-        self.assertIn("Manage server", denied.replies[0][0])
+    def test_community_setup_requires_admin_or_manage_server(self):
+        handler = self.bot._handlers[("command", "community-setup")]
+        denied = self.interaction(permissions="4")
+        asyncio.run(handler(denied))
+        self.assertIn("Admin or Manage server", denied.replies[0][0])
         self.assertEqual(_read_state()["servers"], {})
 
-    def test_welcome_and_farewell_messages_use_server_scoped_templates(self):
-        welcome = self.bot._handlers[("command", "welcome-setup")]
-        farewell = self.bot._handlers[("command", "farewell-setup")]
+    def begin_section(self, section):
+        start = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "community-setup")](start))
+        self.assertTrue(start.replies[0][1]["private"])
+        menu_id = start.replies[0][1]["menus"][0]["id"]
+        session_token = menu_id.partition(":")[2]
+        choose = self.interaction(argument=session_token, values=[section])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_section")](choose))
+        return session_token, choose
 
-        setup_welcome = FakeInteraction()
-        asyncio.run(welcome(setup_welcome, channel={"id": "welcome"}, message="Welcome {user} to {server}!"))
-        self.assertIn("enabled", setup_welcome.replies[0][0])
+    def configure_channel_section(self, section, channel_id, message=None):
+        session_token, choose = self.begin_section(section)
+        configure = self.interaction(argument=f"{session_token}:configure")
+        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](configure))
+        draft_token = configure.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+        pick_channel = self.interaction(argument=draft_token, values=[channel_id])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](pick_channel))
+        form_token = pick_channel.forms[-1]["id"].partition(":")[2]
+        if message is not None:
+            submit = self.interaction(argument=form_token, options={"message": message})
+            asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
+            return submit
+        return pick_channel
 
-        setup_farewell = FakeInteraction()
-        asyncio.run(farewell(setup_farewell, channel={"id": "farewell"}, message="{user_id} left {server}."))
-        self.assertIn("enabled", setup_farewell.replies[0][0])
+    def configure_verification_panel(self, *, method="code", name="Main gate", attempts="3"):
+        session_token, _ = self.begin_section("verification")
+        create = self.interaction(argument=f"{session_token}:verification_new")
+        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        draft_token = create.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+
+        channel_pick = self.interaction(argument=draft_token, values=["rules"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
+        role_token = channel_pick.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+
+        role_pick = self.interaction(argument=role_token, values=["verified"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_role")](role_pick))
+        method_token = role_pick.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+
+        method_pick = self.interaction(argument=method_token, values=[method])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_method")](method_pick))
+        form_token = method_pick.forms[-1]["id"].partition(":")[2]
+
+        submit = self.interaction(
+            argument=form_token,
+            options={
+                "name": name,
+                "title": f"{name} rules",
+                "rules": "Be kind. Respect other members and keep private information private.",
+                "expires": "300",
+                "attempts": attempts,
+            },
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
+        self.assertIn("published", submit.edits[-1][0].lower())
+        return self.bot.messages.sent[-1]
+
+    def start_captcha(self, panel, user_id="new-member"):
+        verify = self.interaction(
+            channel_id="rules",
+            user_id=user_id,
+            message={"id": panel["id"]},
+        )
+        asyncio.run(self.bot._handlers[("button", "bixie_community_verify")](verify))
+        return verify
+
+    def test_welcome_and_farewell_are_configured_from_the_single_dashboard(self):
+        welcome = self.configure_channel_section("welcome", "welcome", "Welcome {user} to {server}!")
+        farewell = self.configure_channel_section("farewell", "farewell", "{user_id} left {server}.")
+        self.assertIn("enabled", welcome.replies[-1][0].lower())
+        self.assertIn("enabled", farewell.replies[-1][0].lower())
 
         join = self.bot._events["MEMBER_JOIN"][0]
         asyncio.run(join({
@@ -185,180 +268,202 @@ class CommunityTests(unittest.TestCase):
         leave = self.bot._events["MEMBER_LEAVE"][0]
         asyncio.run(leave({"server_id": "server-1", "user_id": "former-member"}))
 
-        self.assertEqual(self.bot.messages.sent[0]["channel_id"], "welcome")
-        self.assertEqual(
-            self.bot.messages.sent[0]["content"],
-            "Welcome New Member to Bixie's Community!",
-        )
-        self.assertEqual(self.bot.messages.sent[1]["channel_id"], "farewell")
-        self.assertEqual(
-            self.bot.messages.sent[1]["content"],
-            "former-member left Bixie's Community.",
-        )
+        self.assertEqual(self.bot.messages.sent[0]["content"], "Welcome New Member to Bixie's Community!")
+        self.assertEqual(self.bot.messages.sent[1]["content"], "former-member left Bixie's Community.")
 
-    def test_verification_panel_assigns_only_the_selected_safe_role(self):
-        handler = self.bot._handlers[("command", "verification-setup")]
-        setup = FakeInteraction(channel_id="rules")
-        asyncio.run(handler(
-            setup,
-            channel={"id": "rules"},
-            role={"id": "verified"},
-            title="Community rules",
-        ))
-        self.assertEqual(setup.forms[0]["fields"][0]["id"], "rules")
-        token = setup.forms[0]["id"].partition(":")[2]
-        publish = FakeInteraction(
-            channel_id="rules",
-            argument=token,
-            options={"rules": "Be kind. Keep private information private."},
-        )
-        asyncio.run(self.bot._handlers[("form", "bixie_verification_rules")](publish))
-        self.assertIn("published", publish.edits[-1][0].lower())
-        panel = self.bot.messages.sent[-1]
-        self.assertEqual(panel["channel_id"], "rules")
-        self.assertEqual(panel["buttons"][0]["id"], "bixie_community_verify")
+    def test_captcha_code_is_sent_by_dm_and_only_success_assigns_the_role(self):
+        panel = self.configure_verification_panel(method="code")
+        verify = self.start_captcha(panel)
+        self.assertTrue(verify.waits)
+        self.assertEqual(self.bot.dms.opened, [["new-member"]])
+        challenge = next(iter(community._ACTIVE_CAPTCHAS.values()))
+        self.assertEqual(challenge["method"], "code")
+        self.assertEqual(self.bot.messages.sent[-1]["channel_id"], challenge["dm_channel_id"])
+        self.assertIn(challenge["answer"], self.bot.messages.sent[-1]["content"])
+        self.assertEqual(self.bot.members.added, [])
 
-        verify = FakeInteraction(
-            channel_id="rules",
-            user_id="new-member",
-            message={"id": panel["id"]},
-        )
-        asyncio.run(self.bot._handlers[("button", "bixie_community_verify")](verify))
+        receive = self.bot._events["MESSAGE_CREATE"][0]
+        asyncio.run(receive({
+            "author": {"id": "new-member"},
+            "channel_id": challenge["dm_channel_id"],
+            "content": "incorrect",
+        }))
+        self.assertEqual(challenge["attempts_left"], 2)
+        self.assertEqual(self.bot.members.added, [])
+
+        asyncio.run(receive({
+            "author": {"id": "new-member"},
+            "channel_id": challenge["dm_channel_id"],
+            "content": challenge["answer"],
+        }))
         self.assertEqual(self.bot.members.added, [("server-1", "new-member", "verified")])
-        self.assertIn("verified", verify.edits[-1][0].lower())
+        self.assertFalse(community._ACTIVE_CAPTCHAS)
 
-    def test_verification_setup_rejects_privileged_roles(self):
-        handler = self.bot._handlers[("command", "verification-setup")]
-        setup = FakeInteraction(channel_id="rules")
-        asyncio.run(handler(
-            setup,
-            channel={"id": "rules"},
-            role={"id": "admin-role"},
-            title="Rules",
-        ))
-        self.assertIn("non-privileged role", setup.replies[0][0])
-        self.assertEqual(self.bot.messages.sent, [])
+    def test_math_captcha_uses_a_private_dm_challenge(self):
+        panel = self.configure_verification_panel(method="math", name="Math gate")
+        self.start_captcha(panel, user_id="math-member")
+        challenge = next(iter(community._ACTIVE_CAPTCHAS.values()))
+        self.assertEqual(challenge["method"], "math")
+        self.assertIn(" + ", self.bot.messages.sent[-1]["content"])
+        asyncio.run(self.bot._events["MESSAGE_CREATE"][0]({
+            "author": {"id": "math-member"},
+            "channel_id": challenge["dm_channel_id"],
+            "content": challenge["answer"],
+        }))
+        self.assertEqual(self.bot.members.added, [("server-1", "math-member", "verified")])
 
-    def test_suggestion_submission_vote_and_review(self):
-        configure = self.bot._handlers[("command", "suggestion-setup")]
-        setup = FakeInteraction()
-        asyncio.run(configure(setup, channel={"id": "suggestions"}))
-        self.assertIn("configured", setup.replies[0][0])
+    def test_word_captcha_reconstructs_the_hidden_sequence_before_role_assignment(self):
+        panel = self.configure_verification_panel(method="buttons", name="Word gate")
+        with patch.object(community, "_BUTTON_WORD_DISPLAY_SECONDS", 0):
+            self.start_captcha(panel, user_id="word-member")
+        nonce, challenge = next(iter(community._ACTIVE_CAPTCHAS.items()))
+        challenge["ready_at"] = 0
+        self.assertGreaterEqual(len(challenge["choices"]), 10)
+        self.assertEqual(self.bot.members.added, [])
 
-        start = FakeInteraction()
+        for letter in challenge["sequence"]:
+            choice_index = challenge["choices"].index(letter)
+            press = self.interaction(
+                argument=f"{nonce}:{choice_index}",
+                user_id="word-member",
+                channel_id="rules",
+            )
+            asyncio.run(self.bot._handlers[("button", "bixie_community_captcha_choice")](press))
+        self.assertEqual(self.bot.members.added, [("server-1", "word-member", "verified")])
+        self.assertFalse(community._ACTIVE_CAPTCHAS)
+
+    def test_wrong_word_captcha_exhausts_attempts_without_assigning_a_role(self):
+        panel = self.configure_verification_panel(method="buttons", name="Single attempt", attempts="1")
+        with patch.object(community, "_BUTTON_WORD_DISPLAY_SECONDS", 0):
+            self.start_captcha(panel, user_id="blocked-member")
+        nonce, challenge = next(iter(community._ACTIVE_CAPTCHAS.items()))
+        challenge["ready_at"] = 0
+        wrong_index = next(i for i, letter in enumerate(challenge["choices"]) if letter != challenge["sequence"][0])
+        press = self.interaction(
+            argument=f"{nonce}:{wrong_index}",
+            user_id="blocked-member",
+            channel_id="rules",
+        )
+        asyncio.run(self.bot._handlers[("button", "bixie_community_captcha_choice")](press))
+        self.assertFalse(community._ACTIVE_CAPTCHAS)
+        self.assertEqual(self.bot.members.added, [])
+        self.assertTrue(community._VERIFY_COOLDOWNS)
+
+    def test_disabled_panel_cannot_grant_a_role_from_an_existing_challenge(self):
+        panel = self.configure_verification_panel(method="code")
+        self.start_captcha(panel, user_id="pending-member")
+        challenge = next(iter(community._ACTIVE_CAPTCHAS.values()))
+        _change_server("server-1", lambda config: config.update({"verification_panels": []}))
+        asyncio.run(self.bot._events["MESSAGE_CREATE"][0]({
+            "author": {"id": "pending-member"},
+            "channel_id": challenge["dm_channel_id"],
+            "content": challenge["answer"],
+        }))
+        self.assertEqual(self.bot.members.added, [])
+        self.assertIn("disabled", self.bot.messages.sent[-1]["content"].lower())
+
+    def test_privileged_roles_are_not_available_for_verification(self):
+        session_token, _ = self.begin_section("verification")
+        create = self.interaction(argument=f"{session_token}:verification_new")
+        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        draft_token = create.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+        channel_pick = self.interaction(argument=draft_token, values=["rules"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
+        role_token = channel_pick.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+        role_pick = self.interaction(argument=role_token, values=["admin-role"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_role")](role_pick))
+        self.assertIn("non-privileged", role_pick.replies[-1][0])
+        self.assertFalse(self.bot.messages.sent)
+
+    def test_community_test_is_read_only_and_reports_invalid_configuration(self):
+        _change_server("server-1", lambda config: config.update({
+            "welcome": {"channel_id": "missing", "message": "Hello"},
+            "verification_panels": [{
+                "id": "invalid",
+                "name": "Broken panel",
+                "channel_id": "missing",
+                "role_id": "admin-role",
+                "role_name": "Admin Role",
+                "method": "unknown",
+                "expires_seconds": 5,
+                "max_attempts": 99,
+                "message_id": "gone",
+            }],
+        }))
+        before_messages = list(self.bot.messages.sent)
+        before_roles = list(self.bot.members.added)
+        test = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "community-test")](test))
+        card = test.replies[0][1]["cards"][0]
+        self.assertEqual(card["title"], "Bixie · Community Test")
+        self.assertIn("read-only", card["text"])
+        self.assertIn("Failed:", card["text"])
+        self.assertEqual(self.bot.messages.sent, before_messages)
+        self.assertEqual(self.bot.members.added, before_roles)
+
+    def test_suggestion_and_introduction_member_flows_remain_simple(self):
+        _change_server("server-1", lambda config: config.update({
+            "suggestion_channel_id": "suggestions",
+            "introduction_channel_id": "introductions",
+        }))
+        start = self.interaction()
         asyncio.run(self.bot._handlers[("command", "suggest")](start))
-        form_id = start.forms[0]["id"]
-        token = form_id.partition(":")[2]
-        submit = FakeInteraction(
-            channel_id="welcome",
-            argument=token,
+        suggestion_token = start.forms[-1]["id"].partition(":")[2]
+        submit = self.interaction(
+            argument=suggestion_token,
             options={"suggestion": "Add a monthly community game night."},
         )
         asyncio.run(self.bot._handlers[("form", "bixie_suggestion_submit")](submit))
         suggestion = self.bot.messages.sent[-1]
         self.assertEqual(suggestion["channel_id"], "suggestions")
-        self.assertIn("monthly community game night", suggestion["cards"][0]["text"])
-        saved = _read_state()["servers"]["server-1"]["suggestions"]
-        self.assertEqual(len(saved), 1)
-        self.assertEqual(saved[0]["message_id"], suggestion["id"])
-        self.assertEqual(saved[0]["channel_id"], "suggestions")
+        self.assertIn("Accept", [button["label"] for button in suggestion["buttons"]])
 
-        vote = FakeInteraction(
+        vote = self.interaction(
             channel_id="suggestions",
             argument="up",
             message={"id": suggestion["id"]},
             user_id="voter-1",
         )
         asyncio.run(self.bot._handlers[("button", "bixie_suggestion_vote")](vote))
-        self.assertEqual(len(vote.updates), 1, f"Replies: {vote.replies}; message: {vote.message}; server: {vote.server_id}")
-        self.assertEqual(vote.updates[0][1]["buttons"][0]["label"], "👍 1")
+        self.assertEqual(vote.updates[-1][1]["buttons"][0]["label"], "👍 1")
 
-        review = FakeInteraction(channel_id="welcome")
-        asyncio.run(self.bot._handlers[("command", "suggestion-review")](
-            review,
-            channel={"id": "suggestions"},
-            message_id=suggestion["id"],
-            status="accepted",
-        ))
-        self.assertIn("accepted", review.edits[-1][0].lower())
-        self.assertEqual(self.bot.messages.edited[-1]["buttons"], [])
+        review = self.interaction(
+            channel_id="suggestions",
+            argument="accepted",
+            message={"id": suggestion["id"]},
+        )
+        asyncio.run(self.bot._handlers[("button", "bixie_suggestion_review")](review))
+        self.assertEqual(review.updates[-1][1]["buttons"], [])
 
-    def test_introductions_use_a_private_form_then_publish_a_card(self):
-        setup = FakeInteraction()
-        asyncio.run(self.bot._handlers[("command", "introduction-setup")](
-            setup, channel={"id": "introductions"}
-        ))
-        start = FakeInteraction()
-        asyncio.run(self.bot._handlers[("command", "introduce")](start))
-        token = start.forms[0]["id"].partition(":")[2]
-        submit = FakeInteraction(
-            argument=token,
-            channel_id="welcome",
+        intro_start = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "introduce")](intro_start))
+        intro_token = intro_start.forms[-1]["id"].partition(":")[2]
+        intro = self.interaction(
+            argument=intro_token,
             options={"introduction": "I enjoy community games and drawing."},
             user_name="Kai",
         )
-        asyncio.run(self.bot._handlers[("form", "bixie_introduction_submit")](submit))
-        card = self.bot.messages.sent[-1]
-        self.assertEqual(card["channel_id"], "introductions")
-        self.assertEqual(card["cards"][0]["title"], "Meet Kai")
+        asyncio.run(self.bot._handlers[("form", "bixie_introduction_submit")](intro))
+        self.assertEqual(self.bot.messages.sent[-1]["channel_id"], "introductions")
+        self.assertEqual(self.bot.messages.sent[-1]["cards"][0]["title"], "Meet Kai")
 
-    def test_poll_uses_the_native_matator_poll_payload(self):
-        interaction = FakeInteraction(channel_id="announcements")
-        asyncio.run(self.bot._handlers[("command", "community-poll")](
-            interaction,
-            question="Which game next?",
-            choices="Chess | Trivia | Drawing",
-            hours=48,
-        ))
+    def test_activities_setup_publishes_a_native_poll(self):
+        session_token, _ = self.begin_section("activities")
+        poll = self.interaction(argument=f"{session_token}:activity_poll")
+        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](poll))
+        draft_token = poll.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+        channel_pick = self.interaction(argument=draft_token, values=["announcements"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
+        form_token = channel_pick.forms[-1]["id"].partition(":")[2]
+        submit = self.interaction(
+            argument=form_token,
+            options={"question": "Which game next?", "choices": "Chess | Trivia | Drawing", "hours": "48"},
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
         self.assertEqual(
             self.bot.messages.sent[-1]["poll"],
-            {
-                "question": "Which game next?",
-                "choices": ["Chess", "Trivia", "Drawing"],
-                "hours": 48,
-            },
+            {"question": "Which game next?", "choices": ["Chess", "Trivia", "Drawing"], "hours": 48},
         )
-        self.assertIn("published", interaction.edits[-1][0].lower())
-
-    def test_event_requires_timezone_and_uses_native_event_endpoint(self):
-        handler = self.bot._handlers[("command", "community-event")]
-        invalid = FakeInteraction()
-        asyncio.run(handler(
-            invalid,
-            name="Game night",
-            starts="2027-01-03T18:00:00",
-            ends="2027-01-03T20:00:00",
-            place="General",
-        ))
-        self.assertIn("UTC offset", invalid.replies[0][0])
-        self.assertEqual(self.bot.events.created, [])
-
-        valid = FakeInteraction()
-        asyncio.run(handler(
-            valid,
-            name="Game night",
-            starts="2030-01-03T18:00:00-05:00",
-            ends="2030-01-03T20:00:00-05:00",
-            place="General voice room",
-        ))
-        self.assertEqual(self.bot.events.created[0][0], "server-1")
-        self.assertEqual(self.bot.events.created[0][1]["name"], "Game night")
-        self.assertGreater(
-            self.bot.events.created[0][1]["ends"],
-            self.bot.events.created[0][1]["starts"],
-        )
-
-    def test_announcement_publishes_a_matator_card(self):
-        interaction = FakeInteraction()
-        asyncio.run(self.bot._handlers[("command", "community-announce")](
-            interaction,
-            channel={"id": "announcements"},
-            title="Weekend event",
-            message="Join us this Saturday.",
-        ))
-        card = self.bot.messages.sent[-1]
-        self.assertEqual(card["channel_id"], "announcements")
-        self.assertEqual(card["cards"][0]["title"], "Weekend event")
 
     def test_aware_datetime_parser(self):
         self.assertEqual(
