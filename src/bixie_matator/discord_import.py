@@ -59,8 +59,6 @@ DISCORD_CHANNEL_KINDS = {
 
 MAX_IMPORT_ROLES = 250
 MAX_IMPORT_CHANNELS = 500
-MATATOR_VIEW_CHANNEL = 1 << 10
-MATATOR_CONNECT = 1 << 20
 _MANIFEST_VERSION = 1
 
 
@@ -548,139 +546,6 @@ async def _create_channel(
     return channel_id
 
 
-def _access_bits_for_channel(channel_kind: str) -> int:
-    mask = MATATOR_VIEW_CHANNEL
-    if channel_kind in {"voice", "stage"}:
-        mask |= MATATOR_CONNECT
-    return mask
-
-
-async def _apply_channel_overwrites(
-    bot: Any,
-    destination_server_id: str,
-    source_guild_id: str,
-    destination_channel_id: str,
-    source_overwrites: Any,
-    role_map: Mapping[str, str],
-    source_everyone_permissions: Any,
-    channel_kind: str,
-) -> tuple[bool, int, int, int]:
-    """Apply role/default overwrites; retain channels when user-specific rules are omitted.
-
-    Returns (default_rule_failed, applied_count, skipped_count, unsupported_count).
-    Member-specific access exceptions cannot be represented without importing members.
-    For those access bits, @everyone is denied by default; imported role grants can still
-    provide access. Administrators must review these channels after the import.
-    """
-
-    if not isinstance(source_overwrites, list):
-        source_overwrites = []
-
-    access_mask = _access_bits_for_channel(channel_kind)
-    access_bits = [
-        bit for bit in (MATATOR_VIEW_CHANNEL, MATATOR_CONNECT)
-        if access_mask & bit
-    ]
-    source_base_mask, unsupported_base = translate_discord_permissions(
-        source_everyone_permissions
-    )
-    valid_overwrites = [item for item in source_overwrites if isinstance(item, Mapping)]
-    skipped = len(source_overwrites) - len(valid_overwrites)
-    unsupported_total = unsupported_base
-    forced_default_deny = 0
-
-    parsed_overwrites: list[tuple[Mapping[str, Any], int, int]] = []
-    everyone_entry = None
-    for item in valid_overwrites:
-        target_id = str(item.get("id") or "")
-        target_type = _integer(item.get("type"), default=-1)
-        try:
-            allow, unsupported_allow = translate_discord_permissions(item.get("allow", "0"))
-            deny, unsupported_deny = translate_discord_permissions(item.get("deny", "0"))
-        except ValueError:
-            skipped += 1
-            if target_id == source_guild_id and target_type == 0:
-                return True, 0, skipped, unsupported_total
-            continue
-        unsupported_total += unsupported_allow + unsupported_deny
-        allow &= ~deny
-        parsed_overwrites.append((item, allow, deny))
-        if target_type == 0 and target_id == source_guild_id:
-            everyone_entry = (item, allow, deny)
-
-    # Member exceptions and unmapped role access rules are deliberately omitted.
-    # Keep the channel, but deny the affected access bits to the default role so
-    # that dropping an individual rule does not turn the whole channel public.
-    for item, allow, deny in parsed_overwrites:
-        target_type = _integer(item.get("type"), default=-1)
-        target_id = str(item.get("id") or "")
-        access_change = (allow | deny) & access_mask
-        if target_type == 1:
-            forced_default_deny |= access_change
-        elif target_type == 0 and target_id != source_guild_id:
-            if target_id not in role_map:
-                forced_default_deny |= access_change
-        elif target_type != 0:
-            forced_default_deny |= access_change
-
-    if everyone_entry is None:
-        everyone_allow = source_base_mask & access_mask
-        everyone_deny = access_mask & ~source_base_mask
-    else:
-        _, everyone_allow, everyone_deny = everyone_entry
-        for bit in access_bits:
-            if not ((everyone_allow | everyone_deny) & bit):
-                if source_base_mask & bit:
-                    everyone_allow |= bit
-                else:
-                    everyone_deny |= bit
-
-    everyone_allow &= ~forced_default_deny
-    everyone_deny |= forced_default_deny
-    ordered: list[tuple[str, int, int]] = [
-        (destination_server_id, everyone_allow, everyone_deny)
-    ]
-    for item, allow, deny in parsed_overwrites:
-        target_type = _integer(item.get("type"), default=-1)
-        source_target_id = str(item.get("id") or "")
-        if target_type != 0 or source_target_id == source_guild_id:
-            if target_type == 1:
-                skipped += 1
-            elif target_type != 0:
-                skipped += 1
-            continue
-        target_id = role_map.get(source_target_id)
-        if not target_id:
-            skipped += 1
-            continue
-        if forced_default_deny:
-            # A missing member-specific exception cannot safely be represented.
-            # Prevent a role-level channel allow from undoing the conservative
-            # default deny for the affected visibility/connectivity bits.
-            allow &= ~forced_default_deny
-            deny |= forced_default_deny
-        ordered.append((target_id, allow, deny))
-
-    applied = 0
-    for index, (target_id, allow, deny) in enumerate(ordered):
-        try:
-            await bot.channels.set_overwrite(
-                destination_channel_id,
-                target_id,
-                target=target_id,
-                member=False,
-                allow=str(allow),
-                deny=str(deny),
-            )
-            applied += 1
-        except Exception:
-            skipped += 1
-            if index == 0:
-                return True, applied, skipped, unsupported_total
-
-    return False, applied, skipped, unsupported_total
-
-
 def _ordered_source_channels(
     source_channels: list[Mapping[str, Any]],
     channel_map: Mapping[str, str],
@@ -793,7 +658,6 @@ async def import_discord_structure(
     roles = snapshot.get("roles")
     channels = snapshot.get("channels")
     verified = snapshot.get("verified")
-    everyone_permissions = snapshot.get("everyone_permissions")
     if not isinstance(guild, Mapping) or not isinstance(roles, list) or not isinstance(channels, list):
         raise DiscordImportError("The source snapshot is incomplete.")
     if not isinstance(verified, Mapping) or verified.get("bixie_has_administrator") is not True:
@@ -804,12 +668,6 @@ async def import_discord_structure(
         raise DiscordImportError("The source or destination server ID is missing.")
     if len(roles) > MAX_IMPORT_ROLES or len(channels) > MAX_IMPORT_CHANNELS:
         raise DiscordImportError("The source server exceeds the import limits.")
-    try:
-        translate_discord_permissions(everyone_permissions)
-    except ValueError as error:
-        raise DiscordImportError(
-            "The source @everyone permission baseline is missing or invalid."
-        ) from error
 
     server_state = _cached_server(bot, destination_server_id)
     destination_roles = [
@@ -850,14 +708,10 @@ async def import_discord_structure(
         "categories_created": 0,
         "categories_updated": 0,
         "channels_reordered": 0,
-        "channel_overwrites_applied": 0,
-        "channel_overwrites_skipped": 0,
         "role_colours_sent": 0,
         "role_colours_skipped": 0,
         "unsupported_permissions": 0,
-        "unsupported_channel_permissions": 0,
-        "member_overwrites_skipped": 0,
-        "channels_rejected_for_access_rules": 0,
+        "channel_permissions_copied": 0,
         "channels_without_parent": 0,
         "failed_resources": 0,
     }
@@ -961,11 +815,6 @@ async def import_discord_structure(
     manifest["imports"][key] = {"roles": role_manifest, "channels": channel_manifest}
     _save_manifest(manifest)
 
-    category_source_ids = {
-        str(channel.get("id"))
-        for channel in source_channels
-        if matator_channel_kind(channel.get("type")) == "category"
-    }
     category_map: dict[str, str] = {}
 
     # Reuse saved channel IDs on every later run. The previous buggy version deleted
@@ -1049,74 +898,9 @@ async def import_discord_structure(
         str(channel.get("id")): channel for channel in source_channels if channel.get("id")
     }
 
-    for source_channel in source_channels:
-        source_channel_id = str(source_channel.get("id") or "")
-        target_channel_id = channel_map.get(source_channel_id)
-        if not target_channel_id:
-            continue
-        parent_source_id = str(source_channel.get("parent_id") or "")
-        parent_source = source_channels_by_id.get(parent_source_id)
-        inherited = parent_source.get("overwrites", []) if isinstance(parent_source, Mapping) else []
-        own = source_channel.get("overwrites", [])
-        merged: dict[tuple[str, int], Mapping[str, Any]] = {}
-        for overwrite in inherited if isinstance(inherited, list) else []:
-            if isinstance(overwrite, Mapping):
-                merged[(str(overwrite.get("id") or ""), _integer(overwrite.get("type"), default=-1))] = overwrite
-        for overwrite in own if isinstance(own, list) else []:
-            if isinstance(overwrite, Mapping):
-                merged[(str(overwrite.get("id") or ""), _integer(overwrite.get("type"), default=-1))] = overwrite
-        overwrites = list(merged.values())
-        default_failed, applied, skipped, unsupported_overwrites = await _apply_channel_overwrites(
-            bot,
-            destination_server_id,
-            source_guild_id,
-            target_channel_id,
-            overwrites,
-            role_map,
-            everyone_permissions,
-            matator_channel_kind(source_channel.get("type")) or "text",
-        )
-        report["channel_overwrites_applied"] += applied
-        report["channel_overwrites_skipped"] += skipped
-        report["unsupported_channel_permissions"] += unsupported_overwrites
-        report["member_overwrites_skipped"] += sum(
-            1 for overwrite in overwrites
-            if isinstance(overwrite, Mapping)
-            and _integer(overwrite.get("type"), default=-1) == 1
-        )
-        if default_failed:
-            # Without a working default-role access rule, retaining the channel
-            # could expose private content. Keep the fail-closed deletion here.
-            try:
-                await bot.channels.delete(target_channel_id)
-            except Exception as delete_error:
-                raise DiscordImportError(
-                    f"Matator rejected the default access rule and could not remove channel "
-                    f"{target_channel_id}; check it manually before retrying."
-                ) from delete_error
-            channel_map.pop(source_channel_id, None)
-            channel_manifest.pop(source_channel_id, None)
-            category_map.pop(source_channel_id, None)
-            existing_channel_ids.discard(target_channel_id)
-            destination_channels[:] = [
-                channel for channel in destination_channels
-                if str(channel.get("id") or "") != target_channel_id
-            ]
-            if source_channel_id in reused_channel_ids:
-                report["channels_updated"] = max(0, report["channels_updated"] - 1)
-                if matator_channel_kind(source_channel.get("type")) == "category":
-                    report["categories_updated"] = max(0, report["categories_updated"] - 1)
-            else:
-                report["channels_created"] = max(0, report["channels_created"] - 1)
-                if matator_channel_kind(source_channel.get("type")) == "category":
-                    report["categories_created"] = max(0, report["categories_created"] - 1)
-            report["channels_rejected_for_access_rules"] += 1
-            report["failed_resources"] += 1
-            continue
-
-    for source_id in category_source_ids:
-        if source_id not in category_map or source_id not in channel_map:
-            continue
+    # Channel-specific permission overwrites are intentionally not imported.
+    # Matador keeps its own defaults; no access-rule API calls can reject or delete
+    # an otherwise valid category or channel.
 
     ordered_channels = _ordered_source_channels(
         source_channels,
