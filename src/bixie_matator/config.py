@@ -6,6 +6,8 @@ import os
 from dataclasses import dataclass
 from typing import Mapping
 
+from .presence import DEFAULT_ROTATING_STATUSES
+
 
 _TRUE_VALUES = {"1", "true", "yes", "on"}
 
@@ -17,6 +19,8 @@ class Settings:
     test_server_id: str | None
     allow_global_commands: bool
     log_level: str
+    rotating_statuses: tuple[str, ...]
+    status_rotation_interval: int
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -46,10 +50,30 @@ class Settings:
         if log_level not in {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}:
             log_level = "INFO"
 
+        raw_statuses = source.get("MATATOR_ROTATING_STATUSES")
+        if raw_statuses is None or not raw_statuses.strip():
+            rotating_statuses = DEFAULT_ROTATING_STATUSES
+        elif raw_statuses.strip().casefold() in {"off", "false", "0", "disabled"}:
+            rotating_statuses = ()
+        else:
+            rotating_statuses = tuple(dict.fromkeys(
+                item.strip()[:100]
+                for item in raw_statuses.split("|")
+                if item.strip()
+            ))
+
+        try:
+            status_rotation_interval = int(source.get("MATATOR_STATUS_INTERVAL", "60"))
+        except (TypeError, ValueError):
+            status_rotation_interval = 60
+        status_rotation_interval = max(15, min(3600, status_rotation_interval))
+
         return cls(
             token=token,
             app_id=app_id,
             test_server_id=test_server_id,
             allow_global_commands=allow_global_commands,
             log_level=log_level,
+            rotating_statuses=rotating_statuses,
+            status_rotation_interval=status_rotation_interval,
         )
