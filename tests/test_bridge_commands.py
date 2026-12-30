@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from matador import Bot
 
@@ -79,6 +80,30 @@ class BridgeCommandTests(unittest.TestCase):
             _resolve_selected_channel_id("123456789012345680", "current-server", cache)
         with self.assertRaisesRegex(ValueError, "Select a Matator text channel"):
             _resolve_selected_channel_id(None, "current-server", cache)
+
+    def test_resolves_channel_from_sdk_model_objects(self):
+        channel_id = "123456789012345682"
+        server = SimpleNamespace(
+            id="current-server",
+            channels=[
+                SimpleNamespace(
+                    id=channel_id,
+                    server_id="current-server",
+                    name="discord-chat",
+                    kind="text",
+                )
+            ],
+        )
+        cache = SimpleNamespace(server=lambda server_id: server if server_id == "current-server" else None)
+        self.assertEqual(
+            _resolve_selected_channel_id(channel_id, "current-server", cache),
+            channel_id,
+        )
+
+    def test_bridge_option_descriptions_fit_matator_limit(self):
+        options = self.bot._definitions[0]["options"]
+        self.assertTrue(all(len(str(option.get("about", ""))) <= 100 for option in options))
+        self.assertLessEqual(len(options[0]["choices"]), 25)
 
     def test_validates_discord_invite_hosts_and_server_ids(self):
         self.assertEqual(
