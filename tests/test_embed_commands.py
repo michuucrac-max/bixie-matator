@@ -111,12 +111,18 @@ class EmbedCommandTests(unittest.TestCase):
 
         title = FakeInteraction(options={"title": "Welcome"})
         asyncio.run(bot._handlers[("form", "bixie_embed_title")](title))
-        description_form = title.answers[0]
+        self.assertFalse(title.answers)
+        self.assertIn("saved", title.replies[0][0].lower())
+        continuation = title.replies[0][1]["buttons"][0]["id"]
+        token = continuation.split(":")[1]
+        self.assertTrue(token)
+
+        open_description = FakeInteraction(argument=f"{token}:continue_description")
+        asyncio.run(bot._handlers[("button", "bixie_embed_action")](open_description))
+        description_form = open_description.answers[0]
         self.assertNotIn("private", description_form)
         self.assertEqual(len(description_form["form"]["fields"]), 1)
         self.assertTrue(description_form["form"]["fields"][0]["long"])
-        token = description_form["form"]["id"].partition(":")[2]
-        self.assertTrue(token)
 
         description = FakeInteraction(
             options={"description": "Hello there"},
@@ -138,7 +144,9 @@ class EmbedCommandTests(unittest.TestCase):
 
         title = FakeInteraction(options={"title": "Rules"})
         asyncio.run(bot._handlers[("form", "bixie_embed_title")](title))
-        token = title.answers[0]["form"]["id"].partition(":")[2]
+        token = title.replies[0][1]["buttons"][0]["id"].split(":")[1]
+        open_description = FakeInteraction(argument=f"{token}:continue_description")
+        asyncio.run(bot._handlers[("button", "bixie_embed_action")](open_description))
 
         description = FakeInteraction(options={"description": ""}, argument=token)
         asyncio.run(bot._handlers[("form", "bixie_embed_description")](description))
@@ -151,7 +159,11 @@ class EmbedCommandTests(unittest.TestCase):
 
         field_name = FakeInteraction(options={"field_name": "Rules"}, argument=token)
         asyncio.run(bot._handlers[("form", "bixie_embed_field_name")](field_name))
-        field_value_form = field_name.answers[0]["form"]
+        self.assertFalse(field_name.answers)
+        self.assertIn("saved", field_name.replies[0][0].lower())
+        open_field_value = FakeInteraction(argument=f"{token}:continue_field_value")
+        asyncio.run(bot._handlers[("button", "bixie_embed_action")](open_field_value))
+        field_value_form = open_field_value.answers[0]["form"]
         self.assertEqual(len(field_value_form["fields"]), 1)
         self.assertTrue(field_value_form["fields"][0]["long"])
 
