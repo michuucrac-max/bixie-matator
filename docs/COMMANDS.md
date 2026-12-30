@@ -37,7 +37,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /counter-remove channel:#member-counter
 /welcome-setup channel:#welcome message:Welcome {user} to {server}!
 /farewell-setup channel:#farewell message:{user_id} has left {server}.
-/verification-setup channel:#rules role:Verified title:Community rules rules:Please read and accept the rules.
+/verification-setup channel:#rules role:Verified title:Community rules
 /suggestion-setup channel:#suggestions
 /suggest
 /suggestion-review channel:#suggestions message_id:123456 status:accepted
@@ -124,10 +124,10 @@ The welcome event can fill in `{user}`, `{user_id}` and `{server}`. The member-l
 Publish a rules card:
 
 ```text
-/verification-setup channel:#rules role:Verified title:Community rules rules:Please read and accept the rules.
+/verification-setup channel:#rules role:Verified title:Community rules
 ```
 
-The card includes an **I agree · Verify** button. When a member selects it, Bixie assigns the configured safe role. Use `/verification-disable` to stop the old panel from assigning roles.
+The command then opens a separate private long-text form for the rules, avoiding a long command parameter. The card includes an **I agree · Verify** button. When a member selects it, Bixie assigns the configured safe role. Use `/verification-disable` to stop the old panel from assigning roles.
 
 **Access-control warning:** the button itself only assigns a role. It does not create private channels or change channel permissions. To use it as a gate, configure the relevant Matator channel permissions so only verified members can see the member areas. Review those permissions in Matator before opening the server.
 
