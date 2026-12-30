@@ -42,6 +42,53 @@ class SettingsTests(unittest.TestCase):
 
         self.assertEqual(settings.test_server_id, "server-123")
 
+    def test_default_rotating_statuses_are_enabled(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+        })
+
+        self.assertGreaterEqual(len(settings.rotating_statuses), 3)
+        self.assertEqual(settings.status_rotation_interval, 60)
+
+    def test_rotating_statuses_can_be_customised_from_environment(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_ROTATING_STATUSES": "Hello Matator | Playing with Bixie | Hello Matator",
+            "MATATOR_STATUS_INTERVAL": "90",
+        })
+
+        self.assertEqual(
+            settings.rotating_statuses,
+            ("Hello Matator", "Playing with Bixie"),
+        )
+        self.assertEqual(settings.status_rotation_interval, 90)
+
+    def test_rotating_statuses_can_be_disabled(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_ROTATING_STATUSES": "off",
+        })
+
+        self.assertEqual(settings.rotating_statuses, ())
+
+    def test_status_interval_is_clamped_and_invalid_values_use_default(self):
+        low = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_STATUS_INTERVAL": "1",
+        })
+        invalid = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_STATUS_INTERVAL": "not-a-number",
+        })
+
+        self.assertEqual(low.status_rotation_interval, 15)
+        self.assertEqual(invalid.status_rotation_interval, 60)
+
     def test_token_is_required(self):
         with self.assertRaisesRegex(ValueError, "MATADOR_TOKEN"):
             Settings.from_env({"MATADOR_TEST_SERVER_ID": "server-123"})
