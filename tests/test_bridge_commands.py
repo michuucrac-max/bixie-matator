@@ -51,6 +51,18 @@ class BridgeCommandTests(unittest.TestCase):
             _resolve_selected_channel_id("123456789012345678", "current-server", cache),
             "123456789012345678",
         )
+        self.assertEqual(
+            _resolve_selected_channel_id(
+                {"id": "123456789012345678", "server_id": "current-server", "name": "general"},
+                "current-server",
+                cache,
+            ),
+            "123456789012345678",
+        )
+        self.assertEqual(
+            _resolve_selected_channel_id("general", "current-server", cache),
+            "123456789012345678",
+        )
         with self.assertRaisesRegex(ValueError, "different server"):
             _resolve_selected_channel_id("123456789012345679", "current-server", cache)
         with self.assertRaisesRegex(ValueError, "text channel"):
