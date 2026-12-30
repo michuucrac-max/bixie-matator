@@ -216,7 +216,7 @@ To stop a counter and restore the channel's previous name:
 
 All these commands require Matador Admin or Manage roles for the invoking member, and the bot itself must have permission and role hierarchy to make the requested change. The counter feature renames an existing channel; it does not create or delete channels.
 
-## 6. Import a Discord server structure
+## 7. Import a Discord server structure
 
 Run `/import` **inside the Matador server that should receive the new structure**. The caller needs Matador **Admin** in that destination.
 
