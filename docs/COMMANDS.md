@@ -4,6 +4,8 @@ Bixie Matator is an independent, unofficial community implementation. It is not 
 
 This document describes commands currently registered in this repository; it is not a catalogue of every feature available on the Matador platform.
 
+For copyable command examples, form walkthroughs, Spanish explanations and troubleshooting, see [EXAMPLES.md](EXAMPLES.md). The slash-command identifiers themselves remain in English; the Spanish entries are translations of their meaning, not aliases.
+
 ## External platform and SDK references
 
 - [Python package on PyPI](https://pypi.org/project/matador-chat/)
@@ -15,6 +17,23 @@ This document describes commands currently registered in this repository; it is 
 - [Expanded SDK/API and compatibility guide](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md)
 
 The SDK and API references are maintained outside Bixie. Use the API documentation and OpenAPI schema for route details; do not infer HTTP routes or payload fields from SDK helper names. A platform-hosted Python integration listing does not indicate that this bot or its library is official.
+
+## Quick command examples
+
+```text
+/ping
+/status
+/help
+/embed
+/role-create name:Community Helper
+/role-rename role:Community Helper name:Community Support
+/role-assign person:@ExampleMember role:Community Support
+/role-remove person:@ExampleMember role:Community Support
+/role-delete role:Old Event Role confirm:true
+/import
+```
+
+These are examples of the registered command names and option labels. Select members and roles using Matador's native pickers. `/embed` and `/import` open forms; they are not one-line commands that accept the full form content inline. The complete walkthroughs and translations are in [EXAMPLES.md](EXAMPLES.md).
 
 ## Command catalogue
 
@@ -33,6 +52,8 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 | `/import` | Import Discord channels, categories, roles and supported permissions. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. A private preview requires confirmation. |
 
 The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
+
+**Important:** the slash command name is the exact identifier Matador registers. Spanish translations in the examples guide help people understand the action; they do not create alternate command names such as `/crear-rol`.
 
 ## Embed-card editor
 
