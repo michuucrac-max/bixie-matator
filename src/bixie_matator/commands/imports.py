@@ -162,6 +162,7 @@ def register_import_commands(bot: Bot) -> None:
             f"• {counts['overwrites']} channel permission entries to review\n\n"
             "Bixie has verified that it is a member of the Discord server and has Administrator there. "
             "No members, messages or threads will be copied. Channels that rely on member-specific visibility or connection rules that cannot be reproduced safely will be skipped. "
+            "This adds new resources; it does not merge existing roles or channels, so importing the same server again can create duplicates. "
             "Review the destination before confirming; existing Matator resources will not be deleted."
         )
         await interaction.edit(
