@@ -48,8 +48,17 @@ The project registers a modular, test-server-only command catalogue:
 - `/autorole-add`, `/autorole-remove` and `/autorole-list` — manage automatic roles for members who join in future.
 - `/counter-setup` and `/counter-remove` — rename an existing channel to show a live member, channel or role count, then restore its previous name.
 - `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
+- `/bridge` — connects the current Matator channel with a Discord channel using Bixie Relay. Setup is mutual, text-only and applies a five-second per-user cooldown.
 
 The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`. Administrators use one `/community-setup` panel instead of a separate setup command for each feature. It configures join/leave messages, up to 20 independent CAPTCHA panels, suggestions, introductions, native polls, planned events and announcements. CAPTCHA methods mirror the supported parts of Bixie's Discord flow: private one-use codes, maths challenges and word-sequence buttons, each with expiry and attempt limits. `/community-test` checks saved configuration without sending messages or changing roles. Member submission commands `/suggest` and `/introduce` remain separate. The role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters rename existing channels only. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
+
+### Bixie Relay
+
+Run `/bridge` in the Matator channel you want to connect and choose **Setup**. Enter the Discord invite link and its server ID. Bixie verifies that the invite belongs to that ID and that the Discord bot is already a member. Then run `/bridge setup` in the Discord channel, entering the Matator invite and server ID. The connection becomes active only when both sides point to each other's server IDs.
+
+Use `/bridge status` to check the connection and `/bridge disconnect` to remove the Matator side. Discord has matching `/bridge status` and `/bridge disconnect` subcommands. Messages are relayed as text with the source platform and username. Each user has a five-second cooldown; bot messages, webhooks, mentions and attachment-only messages are not relayed. The initial version does not copy attachments, embeds, reactions or edits.
+
+The Matator configuration is stored independently at `$MATATOR_HOME/.state/bridge.json`. The local transport is authenticated and bound to localhost; the Discord token is never passed to Matator.
 
 ### Discord server import
 

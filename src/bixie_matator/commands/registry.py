@@ -8,6 +8,7 @@ from .core import register_core_commands
 from .community import register_community_commands
 from .embeds import register_embed_commands
 from .imports import register_import_commands
+from .bridge import register_bridge_commands
 from .roles import register_role_commands
 from .role_setup import register_role_setup_commands
 from .utility import register_utility_commands
@@ -21,6 +22,7 @@ _COMMAND_MODULES = (
     register_role_commands,
     register_role_setup_commands,
     register_import_commands,
+    register_bridge_commands,
 )
 
 

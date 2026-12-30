@@ -40,6 +40,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /suggest
 /introduce
 /import
+/bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 ```
 
 These are examples of the registered command names and option labels. Select members and roles using Matador's native pickers. `/embed` opens a compact sequence of private forms and preview buttons; `/import` opens a source-details form and a confirmation preview. The commands do not accept their full content inline. The complete walkthroughs and translations are in [EXAMPLES.md](EXAMPLES.md).
@@ -69,10 +70,19 @@ These are examples of the registered command names and option labels. Select mem
 | `/counter-setup` | Turn an existing channel into a live count label. | Requires Matador Admin or Manage server. Supports `members`, `channels` and `roles`; member totals require the Matador **Server members** bot setting. |
 | `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matador Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
+| `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Setup verifies the Discord invite and bot membership; both platform sides must match before messages relay. Includes status and disconnect actions and a five-second per-user cooldown. |
 
 The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
 
 **Important:** the slash command name is the exact identifier Matador registers. Spanish translations in the examples guide help people understand the action; they do not create alternate command names such as `/crear-rol`.
+
+## Bixie Relay
+
+Run `/bridge` in the Matator channel that should be shared. Select **Setup**, then provide the HTTPS Discord invite link and matching Discord server ID. The Discord bot must already be in that server. In Discord, run `/bridge setup` in the destination channel and provide the Matator invite and Matator server ID. The bridge activates only after both sides have registered matching server IDs.
+
+Use `/bridge status` on either platform to inspect the connection. Use `/bridge disconnect` to remove that platform's configuration. Text messages are relayed with the source platform and username. Each user has a five-second cooldown. Bot messages are ignored to prevent loops; mentions are neutralised. Attachments, embeds, reactions, edits and threads are not included in this first version.
+
+Matator's endpoint settings are stored under `$MATATOR_HOME/.state/bridge.json`, separate from Discord storage. The Node/Python transport uses a random bearer token on a localhost-only HTTP server; the Discord bot token is not sent to Matator.
 
 ## Embed-card editor
 

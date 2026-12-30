@@ -4,6 +4,16 @@
 
 This guide explains the commands that are actually registered by this repository. It is written in English; the Spanish column below translates each command's purpose for readers, but it does not create Spanish aliases.
 
+## Bixie Relay
+
+```text
+/bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
+/bridge action:status
+/bridge action:disconnect
+```
+
+Run setup inside the Matator channel you want to connect. Then configure the Discord side with `/bridge setup`, supplying the Matator invite link and Matator server ID. Both sides must be configured and point to each other's server IDs before messages flow. Each user has a five-second cooldown.
+
 ## 1. Before using commands
 
 Matator commands are Matador application commands and start with `/`. They are not Discord prefix commands. Type the command name exactly as shown in the Matador command picker, then choose the options in the interface.

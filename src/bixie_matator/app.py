@@ -9,6 +9,7 @@ from importlib.metadata import PackageNotFoundError, version as package_version
 from matador import Bot
 
 from .commands import register_all_commands
+from .commands.bridge import install_bridge_runtime
 from .config import Settings
 
 log = logging.getLogger("bixie_matator")
@@ -96,6 +97,7 @@ def create_bot(settings: Settings) -> Bot:
         )
 
     register_all_commands(bot)
+    install_bridge_runtime(bot)
 
     @bot.on("READY")
     async def on_ready(event):
