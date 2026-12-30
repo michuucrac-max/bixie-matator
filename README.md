@@ -40,21 +40,16 @@ The project registers a modular, test-server-only command catalogue:
 - `/role-rename` — renames a selected role.
 - `/role-delete` — deletes a selected role only after explicit confirmation.
 - `/role-assign` — assigns a selected role to a selected member.
-- `/welcome-setup`, `/welcome-disable`, `/farewell-setup` and `/farewell-disable` — configure member join and departure messages.
-- `/verification-setup` and `/verification-disable` — publish rules cards with a button that assigns a safe verified role.
-- `/suggestion-setup`, `/suggest`, `/suggestion-review` and `/suggestion-disable` — configure suggestion submissions, member votes and moderator decisions.
-- `/introduction-setup`, `/introduce` and `/introduction-disable` — configure member introductions.
-- `/community-poll` — publish native Matator polls.
-- `/community-event` — create scheduled Matator server events.
-- `/community-announce` — publish announcement cards.
-- `/community-status` — show configured community modules.
+- `/community-setup` — opens one private, section-based setup panel for welcome, farewell, CAPTCHA verification, suggestions, introductions, polls, events and announcements.
+- `/community-test` — runs read-only diagnostics against the current Matator server's community configuration.
+- `/suggest` and `/introduce` — member-facing private forms for community suggestions and introductions.
 - `/role-remove` — removes a selected role from a selected member.
 - `/role-setup` — builds a Unicode emoji reaction-role panel; adding/removing a reaction grants/removes its mapped role.
 - `/autorole-add`, `/autorole-remove` and `/autorole-list` — manage automatic roles for members who join in future.
 - `/counter-setup` and `/counter-remove` — rename an existing channel to show a live member, channel or role count, then restore its previous name.
 - `/import` — imports channels, categories, roles, translated role permissions and role colours from a verified Discord server. Channel permission overwrites are not copied.
 
-The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`: member welcome/farewell messages, rules and role verification, suggestions with votes and moderation status, member introductions, native polls, planned events, announcements and community status. Suggestions and introductions use private forms; polls and event creation use Matator's own API. Welcome/farewell handlers listen to member join/leave events. The separate role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters rename existing channels only. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
+The catalogue is assembled centrally through `commands/registry.py`. The community suite is registered in `commands/community.py` and stores per-server configuration in `$MATATOR_HOME/.state/community.json`. Administrators use one `/community-setup` panel instead of a separate setup command for each feature. It configures join/leave messages, up to 20 independent CAPTCHA panels, suggestions, introductions, native polls, planned events and announcements. CAPTCHA methods mirror the supported parts of Bixie's Discord flow: private one-use codes, maths challenges and word-sequence buttons, each with expiry and attempt limits. `/community-test` checks saved configuration without sending messages or changing roles. Member submission commands `/suggest` and `/introduce` remain separate. The role setup module stores reaction panels, autoroles and counters under `$MATATOR_HOME/.state/role-setup.json`. Reaction roles listen for `REACTION_ADD` and `REACTION_REMOVE`; autoroles listen for `MEMBER_JOIN`. Counters rename existing channels only. The systems do not reuse Discord command definitions, payload builders, permission values or storage.
 
 ### Discord server import
 
