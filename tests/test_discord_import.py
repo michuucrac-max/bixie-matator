@@ -131,6 +131,58 @@ class DiscordImportTranslationTests(unittest.TestCase):
         self.assertEqual(bot.channels.overwrites[2][1], "destination-server")
         self.assertEqual(bot.channels.overwrites[2][2]["deny"], str(1 << 10))
 
+    def test_default_role_visibility_is_explicit_when_source_has_no_channel_overwrite(self):
+        source_guild_id = "12345678901234567"
+        bot = FakeBot()
+        snapshot = {
+            "verified": {"bixie_has_administrator": True},
+            "guild": {"id": source_guild_id},
+            "everyone_permissions": str(1 << 10),
+            "roles": [{"id": source_guild_id, "permissions": str(1 << 10), "colour": 0}],
+            "channels": [{
+                "id": "public-room",
+                "name": "general",
+                "type": 0,
+                "parent_id": None,
+                "overwrites": [],
+            }],
+        }
+
+        import asyncio
+        report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        self.assertEqual(report["channels_created"], 1)
+        self.assertEqual(len(bot.channels.overwrites), 1)
+        channel_id, target_id, payload = bot.channels.overwrites[0]
+        self.assertEqual(channel_id, "mat-channel-1")
+        self.assertEqual(target_id, "destination-server")
+        self.assertEqual(payload["allow"], str(1 << 10))
+        self.assertEqual(payload["deny"], "0")
+
+    def test_private_by_default_source_creates_an_explicit_view_deny(self):
+        source_guild_id = "12345678901234567"
+        bot = FakeBot()
+        snapshot = {
+            "verified": {"bixie_has_administrator": True},
+            "guild": {"id": source_guild_id},
+            "everyone_permissions": "0",
+            "roles": [{"id": source_guild_id, "permissions": "0", "colour": 0}],
+            "channels": [{
+                "id": "private-room",
+                "name": "staff",
+                "type": 0,
+                "parent_id": None,
+                "overwrites": [],
+            }],
+        }
+
+        import asyncio
+        report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        self.assertEqual(report["channels_created"], 1)
+        self.assertEqual(bot.channels.overwrites[0][2]["allow"], "0")
+        self.assertEqual(bot.channels.overwrites[0][2]["deny"], str(1 << 10))
+
     def test_private_channel_is_deleted_when_default_privacy_rule_cannot_be_applied(self):
         bot = FakeBot(fail_default_overwrite=True)
         source_guild_id = "12345678901234567"
