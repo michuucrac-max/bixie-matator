@@ -854,6 +854,10 @@ def register_role_setup_commands(bot: Bot) -> None:
     async def update_counters_member_leave(event):
         await refresh_counter_event(event)
 
+    @bot.on("MEMBER_UPDATE")
+    async def update_counters_member_update(event):
+        await refresh_counter_event(event)
+
     @bot.on("CHANNEL_CREATE")
     async def update_counters_channel_create(event):
         await refresh_counter_event(event)
