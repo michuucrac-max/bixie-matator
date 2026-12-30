@@ -122,7 +122,7 @@ The available Matator-native challenge methods are adapted from Bixie's Discord 
 
 Challenges expire after 60–1,800 seconds. Each panel allows 1–10 attempts. A wrong answer consumes an attempt; exhausting the attempts starts a 60-second cooldown. Expired challenges cannot grant a role, and each active challenge is bound to the member, server and panel that created it. Bixie checks that the panel is still active and the reward role is still safe before assigning anything.
 
-The verified role must not contain Admin, Manage server or Manage roles. The bot must have the Matador permissions and role hierarchy needed to assign it. The direct-message methods require the member to be able to receive DMs from the bot and the bot's **Message content** Gateway intent to be enabled so replies can be read. The word-sequence method uses private buttons and does not need a DM reply.
+The verified role must not contain Admin, Manage server or Manage roles. The bot must have the Matador permissions and role hierarchy needed to assign it. The direct-message methods require the member to be able to receive DMs from the bot and Matator to deliver the corresponding private-message `MESSAGE_CREATE` events to the bot. The word-sequence method uses private buttons and does not need a DM reply.
 
 **Access-control warning:** a successful CAPTCHA assigns the configured role; it does not automatically hide channels or edit channel permissions. Configure Matador's channel access rules separately so unverified members cannot see restricted areas. Review those rules in Matador before opening the server. This first Matator adaptation does not implement Bixie's website-only wait, Cloudflare Turnstile or website verification modes.
 
