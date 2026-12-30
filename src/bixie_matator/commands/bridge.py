@@ -17,7 +17,7 @@ from typing import Any, Mapping
 from urllib.parse import urlparse
 
 import aiohttp
-from matador import Bot
+from matador import ApiError, Bot
 
 from .roles import ADMIN_PERMISSION, extract_permission_mask, extract_server_id
 
@@ -287,8 +287,35 @@ async def _poll_discord_outbox(bot: Bot, server_id: str) -> None:
                 formatted = "[" + platform + "] " + username + ":\n" + content
                 try:
                     await bot.messages.send(channel_id, formatted)
+                except ApiError as error:
+                    if error.status in {401, 403, 404}:
+                        log.error(
+                            "Bixie Relay delivery paused for Matator server %s and channel %s "
+                            "(HTTP %s, %s). The queued message was kept. For 403/404, give the "
+                            "Matator Bixie bot View Channel and Send Messages access in that "
+                            "channel, then run /bridge setup again. Details: %s",
+                            server_id,
+                            channel_id,
+                            error.status,
+                            error.code or "api_error",
+                            error.message or "no additional details",
+                        )
+                        return
+                    log.warning(
+                        "Could not deliver queued Discord message %s to Matator channel %s "
+                        "(HTTP %s): %s",
+                        message_id,
+                        channel_id,
+                        error.status,
+                        error.message or error.code or "unknown API error",
+                    )
+                    break
                 except Exception:
-                    log.exception("Could not deliver a queued Discord message to Matator server %s.", server_id)
+                    log.exception(
+                        "Could not deliver queued Discord message %s to Matator server %s.",
+                        message_id,
+                        server_id,
+                    )
                     break
                 await _relay_request("POST", "/ack", payload={"id": message_id})
         except asyncio.CancelledError:
