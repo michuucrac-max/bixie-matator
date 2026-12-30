@@ -163,98 +163,102 @@ Admin or Manage roles is sufficient for the caller-side check. Missing or unreco
 
 ## 6. Community features
 
-These settings belong to the current Matator server. They are stored under `$MATATOR_HOME/.state/community.json`; they do not share configuration with the Discord bot.
+Community settings belong to the current Matator server and are stored separately from Discord under \`$MATATOR_HOME/.state/community.json\`. Instead of adding a command for each setting, Bixie provides one private setup panel.
+
+### Open Community Setup
+
+Run:
+
+~~~text
+/community-setup
+~~~
+
+Choose one of the sections in the private menu: **Welcome messages**, **Farewell messages**, **CAPTCHA verification**, **Suggestions**, **Introductions**, or **Community activities**. Follow the buttons, channel/role menus and short forms. Your setup session belongs to the member and server that opened it.
+
+You need Matador **Admin** or **Manage server** to change community settings. Ordinary members do not need access to the setup panel to use the configured submission commands.
 
 ### Welcome and farewell
 
-Set up a greeting:
+Open **Community Setup → Welcome messages**, choose \`#welcome\`, and enter:
 
-```text
-/welcome-setup channel:#welcome message:Welcome {user} to {server}!
-```
+~~~text
+Welcome {user} to {server}!
+~~~
 
-Available welcome placeholders are `{user}`, `{user_id}` and `{server}`.
+Welcome placeholders are \`{user}\`, \`{user_id}\` and \`{server}\`.
 
-A departure message can be configured separately:
+Open **Farewell messages**, choose \`#farewell\`, and enter:
 
-```text
-/farewell-setup channel:#farewell message:{user_id} has left {server}.
-```
+~~~text
+{user_id} has left {server}.
+~~~
 
-Matator's member-leave event supplies the user ID rather than a complete member profile, so `{user_id}` is the reliable departure placeholder. Turn either feature off with `/welcome-disable` or `/farewell-disable`.
+Matador's member-leave event reliably provides the user ID, not a full member profile. That is why \`{user_id}\` is the safe departure placeholder.
 
-### Rules and verification
+### Rules and CAPTCHA verification
 
-Publish a rules card with a verification button:
+Open **Community Setup → CAPTCHA verification → Create CAPTCHA panel**. Select the channel for the rules card, the safe role to grant after success, and one of the challenge methods. Then enter a panel name, card title, rules text, expiry and maximum attempts.
 
-```text
-/verification-setup channel:#rules role:Verified title:Community rules
-```
+Bixie adapts three of the verification styles used by its Discord bot:
 
-Bixie then opens a separate private long-text form for the rules (1–3,500 characters). The command stays short, while the rules text is collected on its own screen.
+| Method in the setup menu | What happens |
+| --- | --- |
+| **Private six-digit code** | Bixie opens a direct message, sends a one-use code and waits for the member's reply in that DM. |
+| **Private maths challenge** | Bixie sends a small maths question by DM. The member replies with the answer. |
+| **Word sequence · buttons** | A word appears briefly in a private interaction. After it is hidden, the member reconstructs it with letter buttons in the correct order. |
 
-Members who select **I agree · Verify** receive the configured role. To disable the active panel:
+Each panel supports an expiry of 60–1,800 seconds and 1–10 attempts. Wrong answers use up attempts. Exhausting them starts a 60-second cooldown. An expired challenge or a disabled panel cannot grant the verified role. Up to 20 active panels can be configured independently in the same server, each with its own channel, role and challenge method.
 
-```text
-/verification-disable
-```
+The reward role must not have Admin, Manage server or Manage roles permissions. Bixie also checks that the panel is still active and that the role is still safe when the challenge finishes.
 
-**Important:** the button assigns a role; it does not itself hide channels or modify channel permissions. To make verification a real access gate, configure the member-area permissions in Matator so only the verified role can see those channels. Check the result before inviting everyone. Admin, Manage server and Manage roles roles cannot be used as verification rewards.
+**Important access-control note:** passing the CAPTCHA assigns the verified role; it does not set channel visibility. Configure Matador's channel permissions separately so only verified members can see the intended member channels. Check those rules before inviting members. For code and maths challenges, members must be able to receive DMs from the bot, and the bot's **Message content** Gateway intent must be enabled to read replies. The word-sequence challenge uses private buttons instead.
+
+The current Matator version does not copy Bixie's website-only wait, Cloudflare Turnstile or website challenge modes. It uses methods that can run natively through Matator's bot SDK.
+
+Older rules-only panels created by the previous release are recognised and now start the word-sequence CAPTCHA. You can disable or replace them from the CAPTCHA verification section.
 
 ### Suggestions
 
-Set the destination and invite members to submit:
+After an administrator selects **Community Setup → Suggestions** and chooses \`#suggestions\`, members can run:
 
-```text
-/suggestion-setup channel:#suggestions
+~~~text
 /suggest
-```
+~~~
 
-The suggestion is entered in a private form, then posted as a card with 👍 and 👎 buttons. A member can change their vote or press the same choice again to remove it.
-
-Moderators can review a suggestion using its message ID:
-
-```text
-/suggestion-review channel:#suggestions message_id:123456 status:accepted
-```
-
-The supported statuses are `accepted`, `declined` and `open`. Accepted and declined cards lose their voting buttons. Use `/suggestion-disable` to stop new submissions; existing suggestions stay in the channel.
+The suggestion form is private. Bixie posts a card in the configured channel with 👍 and 👎 voting buttons. A member can change their vote or press the same choice again to remove it. Moderators with Admin or Manage server can use the card's **Accept** or **Decline** controls. Closed suggestions lose their voting controls.
 
 ### Introductions
 
-```text
-/introduction-setup channel:#introductions
+After an administrator selects **Community Setup → Introductions** and chooses \`#introductions\`, members can run:
+
+~~~text
 /introduce
-```
+~~~
 
-Members submit an introduction through a private form. Bixie publishes it as a card in the configured channel. Use `/introduction-disable` to stop new posts.
+The member completes a private form; Bixie publishes the introduction as a card in the selected channel.
 
-### Polls
+### Polls, events and announcements
 
-```text
-/community-poll question:Which game next? choices:Chess | Trivia | Drawing hours:24
-```
+Open **Community Setup → Community activities**.
 
-Separate the choices with `|`. Use 2–10 unique choices, each up to 100 characters. The duration must be 1–168 hours; 24 hours is the default. This uses Matator's native poll message field.
+For a poll, choose a channel, question, 2–10 unique choices separated by \`|\`, and a duration between 1 and 168 hours. Matator publishes its native poll.
 
-### Scheduled events
+For a planned event, enter the event name, location, and start/end date-times using ISO 8601 with a UTC offset. For example: \`2030-01-03T18:00:00-05:00\`. The start must be in the future and the end must be later.
 
-```text
-/community-event name:Game night starts:2030-01-03T18:00:00-05:00 ends:2030-01-03T20:00:00-05:00 place:General voice room
-```
+For an announcement, choose a channel and enter a title and message. Bixie posts a Matator card.
 
-Both date/time values must include a UTC offset, such as `-05:00` or `+00:00`. The start must be in the future, and the end must be later. This creates a planned Matator server event.
+### Community Test
 
-### Announcements and configuration overview
+Run:
 
-```text
-/community-announce channel:#announcements title:Weekend event message:Join us this Saturday.
-/community-status
-```
+~~~text
+/community-test
+~~~
 
-The announcement is published as a card. The status command privately lists whether welcome, farewell, verification, suggestions and introductions are configured.
+The private diagnostic checks saved channels, whether CAPTCHA roles still exist and are safe, the selected method, expiry/attempt limits, panel message IDs, Gateway cache availability and community state reads.
 
-Community configuration requires Matator Admin or Manage server. Member commands such as `/suggest` and `/introduce` are available to regular members after the relevant destination is configured.
+This test is deliberately read-only. It does not publish a test message, send a CAPTCHA, change a role, rename a channel or modify permissions. A passing result checks the saved configuration; it does not prove that every member can receive DMs or that your live channel permissions are correct. Test those in the Matator server before opening it.
+
 
 ## 7. Reaction roles, autoroles and counters
 
