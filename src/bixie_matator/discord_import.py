@@ -1011,6 +1011,14 @@ async def import_discord_structure(
                 ) from delete_error
             channel_map.pop(source_channel_id, None)
             channel_manifest.pop(source_channel_id, None)
+            if source_channel_id in reused_channel_ids:
+                report["channels_updated"] = max(0, report["channels_updated"] - 1)
+                if matator_channel_kind(source_channel.get("type")) == "category":
+                    report["categories_updated"] = max(0, report["categories_updated"] - 1)
+            else:
+                report["channels_created"] = max(0, report["channels_created"] - 1)
+                if matator_channel_kind(source_channel.get("type")) == "category":
+                    report["categories_created"] = max(0, report["categories_created"] - 1)
             report["channels_rejected_for_access_rules"] += 1
             report["failed_resources"] += 1
             continue
