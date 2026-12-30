@@ -5,12 +5,16 @@ from __future__ import annotations
 from matador import Bot
 
 from .core import register_core_commands
+from .embeds import register_embed_commands
+from .roles import register_role_commands
 from .utility import register_utility_commands
 
 
 _COMMAND_MODULES = (
     register_core_commands,
     register_utility_commands,
+    register_embed_commands,
+    register_role_commands,
 )
 
 
