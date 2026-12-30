@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import secrets
 import time
 from collections.abc import Mapping
@@ -14,6 +15,8 @@ from matador import ApiError, Bot
 from .roles import ADMIN_PERMISSION, extract_permission_mask, extract_server_id
 from ..discord_import import DiscordImportError, fetch_discord_snapshot, import_discord_structure
 
+
+log = logging.getLogger("bixie_matator.imports")
 
 _PENDING_IMPORTS: dict[str, dict[str, Any]] = {}
 _PENDING_TTL_SECONDS = 600
@@ -278,6 +281,11 @@ def register_import_commands(bot: Bot) -> None:
 
         # Consume the confirmation before making API calls, preventing double-click duplicates.
         _PENDING_IMPORTS.pop(token, None)
+        log.info(
+            "Import confirmation accepted: Matador destination server ID=%s; Discord source server ID=%s.",
+            destination_id,
+            pending["source_guild_id"],
+        )
         await interaction.wait(content="Rechecking the Discord source before importing…", private=True)
         try:
             latest_snapshot = await fetch_discord_snapshot(
