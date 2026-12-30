@@ -1,8 +1,10 @@
-"""Discord-to-Matator snapshot retrieval and structure translation."""
+"""Discord-to-Matator structure import, reconciliation and ordering."""
 
 from __future__ import annotations
 
+import json
 import os
+from pathlib import Path
 from collections.abc import Mapping
 from typing import Any
 
@@ -11,7 +13,7 @@ from matador import ApiError
 
 
 # Discord permission bit index -> the documented Matator permission bit index.
-# Unsupported Discord permissions are deliberately omitted, never guessed.
+# Unsupported permissions are deliberately omitted, never guessed.
 DISCORD_TO_MATATOR_PERMISSION_BITS = {
     0: 4,    # Create invites
     1: 5,    # Kick members
@@ -55,6 +57,7 @@ MAX_IMPORT_ROLES = 250
 MAX_IMPORT_CHANNELS = 500
 MATATOR_VIEW_CHANNEL = 1 << 10
 MATATOR_CONNECT = 1 << 20
+_MANIFEST_VERSION = 1
 
 
 class DiscordImportError(RuntimeError):
@@ -119,6 +122,188 @@ def _optional_field_rejected(error: Exception, field: str) -> bool:
     )
 
 
+def _manifest_path() -> Path:
+    explicit = os.environ.get("BIXIE_MATATOR_IMPORT_STATE", "").strip()
+    if explicit:
+        return Path(explicit).expanduser()
+    home = Path(
+        os.environ.get("MATATOR_HOME")
+        or Path(__file__).resolve().parents[2]
+    ).expanduser()
+    return home / ".state" / "discord-imports.json"
+
+
+def _load_manifest() -> dict[str, Any]:
+    path = _manifest_path()
+    if not path.exists():
+        return {"version": _MANIFEST_VERSION, "imports": {}}
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        raise DiscordImportError(
+            "The saved import map could not be read. No resources were changed, to prevent duplicates."
+        ) from error
+    if (
+        not isinstance(value, dict)
+        or value.get("version") != _MANIFEST_VERSION
+        or not isinstance(value.get("imports"), dict)
+    ):
+        raise DiscordImportError(
+            "The saved import map has an unsupported format. No resources were changed."
+        )
+    return value
+
+
+def _save_manifest(manifest: Mapping[str, Any]) -> None:
+    path = _manifest_path()
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary.write_text(
+            json.dumps(manifest, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
+            encoding="utf-8",
+        )
+        os.replace(temporary, path)
+    except OSError as error:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise DiscordImportError(
+            "The import map could not be saved. Stop before retrying and check Matator's local state storage."
+        ) from error
+
+
+def _manifest_key(destination_server_id: str, source_guild_id: str) -> str:
+    return f"{destination_server_id}:{source_guild_id}"
+
+
+def _cached_server(bot: Any, destination_server_id: str) -> Mapping[str, Any]:
+    cache = getattr(bot, "cache", None)
+    server = None
+    if cache is not None:
+        getter = getattr(cache, "server", None)
+        if callable(getter):
+            server = getter(destination_server_id)
+        if server is None:
+            servers = getattr(cache, "servers", None)
+            if isinstance(servers, Mapping):
+                server = servers.get(destination_server_id)
+    if not isinstance(server, Mapping):
+        raise DiscordImportError(
+            "Matator has not loaded this destination server into its cache. Restart Matator and run /import again."
+        )
+    return server
+
+
+def _resource_id(result: Any) -> str | None:
+    """Extract the ID from an API response without assuming one wrapper shape."""
+
+    if isinstance(result, str) and result.strip():
+        return result.strip()
+    if not isinstance(result, Mapping):
+        return None
+    for key in ("id", "role_id", "channel_id"):
+        value = result.get(key)
+        if value:
+            return str(value)
+    for key in ("role", "channel", "data"):
+        nested = result.get(key)
+        found = _resource_id(nested)
+        if found:
+            return found
+    return None
+
+
+def _normalised_permission(value: Any) -> str | None:
+    if value is None:
+        return None
+    parsed = _integer(value, default=-1)
+    return str(parsed) if parsed >= 0 else None
+
+
+def _normalised_colour(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, int) or (isinstance(value, str) and value.strip().isdigit()):
+        return discord_colour_to_matator(value)
+    text = str(value).strip().upper()
+    if not text:
+        return None
+    if not text.startswith("#"):
+        text = f"#{text}"
+    if len(text) == 7:
+        try:
+            int(text[1:], 16)
+            return text
+        except ValueError:
+            return None
+    return None
+
+
+def _safe_resource_name(value: Any, fallback: str) -> str:
+    name = str(value or "").strip()
+    return (name or fallback)[:100]
+
+
+def _importable_roles(snapshot_roles: list[Any], source_guild_id: str) -> list[Mapping[str, Any]]:
+    return [
+        role for role in snapshot_roles
+        if isinstance(role, Mapping)
+        and str(role.get("id") or "") != source_guild_id
+        and not role.get("managed")
+        and str(role.get("id") or "")
+    ]
+
+
+def _match_previous_roles(
+    source_roles: list[Mapping[str, Any]],
+    destination_roles: list[Any],
+) -> dict[str, str]:
+    """Adopt a prior import once, using unique name + translated permission matches."""
+
+    available = [
+        role for role in destination_roles
+        if isinstance(role, Mapping) and str(role.get("id") or "")
+    ]
+    used: set[str] = set()
+    mapping: dict[str, str] = {}
+
+    for source_role in sorted(source_roles, key=lambda item: _integer(item.get("position"))):
+        source_id = str(source_role.get("id") or "")
+        source_name = _safe_resource_name(source_role.get("name"), "Imported role")
+        expected_permissions, _ = translate_discord_permissions(
+            source_role.get("permissions", "0")
+        )
+        same_name = [
+            role for role in available
+            if str(role.get("name") or "") == source_name
+            and str(role.get("id")) not in used
+        ]
+        exact_permissions = [
+            role for role in same_name
+            if _normalised_permission(role.get("permissions")) == str(expected_permissions)
+        ]
+        candidates = exact_permissions or [
+            role for role in same_name
+            if _normalised_permission(role.get("permissions")) is None
+        ]
+        expected_colour = discord_colour_to_matator(source_role.get("colour"))
+        if len(candidates) > 1 and expected_colour:
+            colour_matches = [
+                role for role in candidates
+                if _normalised_colour(role.get("color", role.get("colour"))) == expected_colour
+            ]
+            if colour_matches:
+                candidates = colour_matches
+        if len(candidates) == 1:
+            target_id = str(candidates[0]["id"])
+            mapping[source_id] = target_id
+            used.add(target_id)
+
+    return mapping
+
+
 async def fetch_discord_snapshot(invite_url: str, guild_id: str) -> dict[str, Any]:
     """Ask Bixie's localhost-only Node bridge for a verified Discord snapshot."""
 
@@ -174,32 +359,10 @@ async def fetch_discord_snapshot(invite_url: str, guild_id: str) -> dict[str, An
     return payload
 
 
-def _resource_id(result: Any) -> str | None:
-    """Extract the ID from the API response without assuming one wrapper shape."""
-
-    if isinstance(result, str) and result.strip():
-        return result.strip()
-    if not isinstance(result, Mapping):
-        return None
-    for key in ("id", "role_id", "channel_id"):
-        value = result.get(key)
-        if value:
-            return str(value)
-    for key in ("role", "channel", "data"):
-        nested = result.get(key)
-        found = _resource_id(nested)
-        if found:
-            return found
-    return None
-
-
-def _safe_resource_name(value: Any, fallback: str) -> str:
-    name = str(value or "").strip()
-    return (name or fallback)[:100]
-
-
-async def _create_role(bot, destination_server_id: str, source_role: Mapping[str, Any]):
-    source_permissions, unsupported = translate_discord_permissions(source_role.get("permissions", "0"))
+async def _create_role(bot: Any, destination_server_id: str, source_role: Mapping[str, Any]):
+    source_permissions, unsupported = translate_discord_permissions(
+        source_role.get("permissions", "0")
+    )
     name = _safe_resource_name(source_role.get("name"), "Imported role")
     colour = discord_colour_to_matator(source_role.get("colour"))
     fields = {"name": name, "permissions": str(source_permissions)}
@@ -222,43 +385,101 @@ async def _create_role(bot, destination_server_id: str, source_role: Mapping[str
     return role_id, unsupported, colour_sent
 
 
+async def _update_role(
+    bot: Any,
+    destination_server_id: str,
+    target_role_id: str,
+    source_role: Mapping[str, Any],
+) -> int:
+    permissions, unsupported = translate_discord_permissions(
+        source_role.get("permissions", "0")
+    )
+    fields = {
+        "name": _safe_resource_name(source_role.get("name"), "Imported role"),
+        "permissions": str(permissions),
+        "color": discord_colour_to_matator(source_role.get("colour")),
+        "hoist": bool(source_role.get("hoist")),
+        "mentionable": bool(source_role.get("mentionable")),
+    }
+    await bot.roles.edit(destination_server_id, target_role_id, **fields)
+    return unsupported
+
+
+async def _apply_role_order(
+    bot: Any,
+    destination_server_id: str,
+    destination_roles: list[Any],
+    source_roles: list[Mapping[str, Any]],
+    role_map: Mapping[str, str],
+) -> bool:
+    """Reorder imported roles from highest Discord rank to lowest, retaining other roles."""
+
+    if not role_map:
+        return False
+    current_ids = [
+        str(role.get("id"))
+        for role in destination_roles
+        if isinstance(role, Mapping) and role.get("id")
+    ]
+    if not current_ids:
+        current_ids = []
+
+    imported_ids = set(role_map.values())
+    desired_import_order = [
+        role_map[str(role["id"])]
+        for role in sorted(
+            source_roles,
+            key=lambda item: _integer(item.get("position")),
+            reverse=True,
+        )
+        if str(role.get("id") or "") in role_map
+    ]
+    slots = [index for index, role_id in enumerate(current_ids) if role_id in imported_ids]
+    if slots:
+        for index, role_id in zip(slots, desired_import_order):
+            current_ids[index] = role_id
+        present = set(current_ids)
+        missing = [role_id for role_id in desired_import_order if role_id not in present]
+        current_ids = missing + current_ids
+    else:
+        current_ids = desired_import_order + current_ids
+
+    # The API takes the complete role-id array in display order.
+    if not current_ids:
+        return False
+    await bot.roles.reorder(destination_server_id, body=current_ids)
+    return True
+
+
 async def _create_channel(
-    bot,
+    bot: Any,
     destination_server_id: str,
     source_channel: Mapping[str, Any],
-    *,
-    parent_id: str | None,
-):
+) -> str:
     kind = matator_channel_kind(source_channel.get("type"))
     if not kind:
-        return None, False
-
+        raise DiscordImportError("This Discord channel type is not supported by Matator.")
     name = _safe_resource_name(source_channel.get("name"), "imported-channel")
-    fields: dict[str, Any] = {"name": name, "kind": kind}
-    if parent_id:
-        fields["parent_id"] = parent_id
-
-    try:
-        created = await bot.channels.create(destination_server_id, **fields)
-        parent_sent = bool(parent_id)
-    except ApiError as error:
-        if not parent_id or not _optional_field_rejected(error, "parent_id"):
-            raise
-        created = await bot.channels.create(
-            destination_server_id,
-            name=name,
-            kind=kind,
-        )
-        parent_sent = False
-
+    created = await bot.channels.create(
+        destination_server_id,
+        name=name,
+        kind=kind,
+    )
     channel_id = _resource_id(created)
     if not channel_id:
         raise DiscordImportError(f"Matator did not return an ID for the channel '{name}'.")
-    return channel_id, parent_sent
+    return channel_id
+
+
+def _access_bits_for_channel(channel_kind: str) -> int:
+    mask = MATATOR_VIEW_CHANNEL
+    if channel_kind in {"voice", "stage"}:
+        mask |= MATATOR_CONNECT
+    return mask
 
 
 async def _apply_channel_overwrites(
-    bot,
+    bot: Any,
     destination_server_id: str,
     source_guild_id: str,
     destination_channel_id: str,
@@ -267,160 +488,98 @@ async def _apply_channel_overwrites(
     source_everyone_permissions: Any,
     channel_kind: str,
 ) -> tuple[bool, int, int, int]:
-    """Apply translated overwrites without broadening channel access.
+    """Apply role/default overwrites; retain channels when user-specific rules are omitted.
 
-    Returns (access_rule_failed, applied_count, skipped_count, unsupported_count).
-    The destination server ID is used as the Matator default-role reference;
-    that convention still requires a live test against the configured server.
+    Returns (default_rule_failed, applied_count, skipped_count, unsupported_count).
+    Member-specific access exceptions cannot be represented without importing members.
+    For those access bits, @everyone is denied by default; imported role grants can still
+    provide access. Administrators must review these channels after the import.
     """
 
     if not isinstance(source_overwrites, list):
         source_overwrites = []
 
-    access_bits = [MATATOR_VIEW_CHANNEL]
-    if channel_kind in {"voice", "stage"}:
-        access_bits.append(MATATOR_CONNECT)
-    access_mask = 0
-    for bit in access_bits:
-        access_mask |= bit
-
+    access_mask = _access_bits_for_channel(channel_kind)
+    access_bits = [
+        bit for bit in (MATATOR_VIEW_CHANNEL, MATATOR_CONNECT)
+        if access_mask & bit
+    ]
     source_base_mask, unsupported_base = translate_discord_permissions(
         source_everyone_permissions
     )
-    valid_overwrites = [
-        item for item in source_overwrites if isinstance(item, Mapping)
-    ]
-    invalid_overwrite_count = len(source_overwrites) - len(valid_overwrites)
-    everyone_entry = next(
-        (
-            item for item in valid_overwrites
-            if str(item.get("id") or "") == source_guild_id
-            and _integer(item.get("type"), default=-1) == 0
-        ),
-        None,
-    )
+    valid_overwrites = [item for item in source_overwrites if isinstance(item, Mapping)]
+    skipped = len(source_overwrites) - len(valid_overwrites)
+    unsupported_total = unsupported_base
+    forced_default_deny = 0
 
-    # Every imported channel gets explicit default-role access bits. For voice
-    # and stage channels, both visibility and the ability to connect are copied.
+    parsed_overwrites: list[tuple[Mapping[str, Any], int, int]] = []
+    everyone_entry = None
+    for item in valid_overwrites:
+        target_id = str(item.get("id") or "")
+        target_type = _integer(item.get("type"), default=-1)
+        try:
+            allow, unsupported_allow = translate_discord_permissions(item.get("allow", "0"))
+            deny, unsupported_deny = translate_discord_permissions(item.get("deny", "0"))
+        except ValueError:
+            skipped += 1
+            if target_id == source_guild_id and target_type == 0:
+                return True, 0, skipped, unsupported_total
+            continue
+        unsupported_total += unsupported_allow + unsupported_deny
+        allow &= ~deny
+        parsed_overwrites.append((item, allow, deny))
+        if target_type == 0 and target_id == source_guild_id:
+            everyone_entry = (item, allow, deny)
+
+    # Member exceptions and unmapped role access rules are deliberately omitted.
+    # Keep the channel, but deny the affected access bits to the default role so
+    # that dropping an individual rule does not turn the whole channel public.
+    for item, allow, deny in parsed_overwrites:
+        target_type = _integer(item.get("type"), default=-1)
+        target_id = str(item.get("id") or "")
+        access_change = (allow | deny) & access_mask
+        if target_type == 1:
+            forced_default_deny |= access_change
+        elif target_type == 0 and target_id != source_guild_id:
+            if target_id not in role_map:
+                forced_default_deny |= access_change
+        elif target_type != 0:
+            forced_default_deny |= access_change
+
     if everyone_entry is None:
-        everyone_allow = 0
-        everyone_deny = 0
-        for bit in access_bits:
-            if source_base_mask & bit:
-                everyone_allow |= bit
-            else:
-                everyone_deny |= bit
-        source_overwrites = [
-            *valid_overwrites,
-            {
-                "id": source_guild_id,
-                "type": 0,
-                "allow": str(everyone_allow),
-                "deny": str(everyone_deny),
-            },
-        ]
+        everyone_allow = source_base_mask & access_mask
+        everyone_deny = access_mask & ~source_base_mask
     else:
-        everyone_allow, _ = translate_discord_permissions(
-            everyone_entry.get("allow", "0")
-        )
-        everyone_deny, _ = translate_discord_permissions(
-            everyone_entry.get("deny", "0")
-        )
+        _, everyone_allow, everyone_deny = everyone_entry
         for bit in access_bits:
             if not ((everyone_allow | everyone_deny) & bit):
                 if source_base_mask & bit:
                     everyone_allow |= bit
                 else:
                     everyone_deny |= bit
-        adjusted = dict(everyone_entry)
-        adjusted["allow"] = str(everyone_allow)
-        adjusted["deny"] = str(everyone_deny)
-        source_overwrites = [
-            adjusted if item is everyone_entry else item
-            for item in valid_overwrites
-        ]
 
-    ordered = sorted(
-        source_overwrites,
-        key=lambda item: (
-            0
-            if str(item.get("id")) == source_guild_id
-            and _integer(item.get("type")) == 0
-            else 1
-        ),
-    )
-    applied = 0
-    skipped = invalid_overwrite_count
-    unsupported_total = unsupported_base
-
-    async def discard_unsafe_channel(message: str) -> tuple[bool, int, int, int]:
-        try:
-            await bot.channels.delete(destination_channel_id)
-        except Exception as delete_error:
-            raise DiscordImportError(
-                f"{message} Matator could not remove channel {destination_channel_id}; "
-                "check that channel manually before retrying."
-            ) from delete_error
-        return True, applied, skipped, unsupported_total
-
-    for overwrite in ordered:
-        if not isinstance(overwrite, Mapping):
-            continue
-
-        overwrite_type = _integer(overwrite.get("type"), default=-1)
-        source_target_id = str(overwrite.get("id") or "")
-        try:
-            allow, unsupported_allow = translate_discord_permissions(
-                overwrite.get("allow", "0")
-            )
-            deny, unsupported_deny = translate_discord_permissions(
-                overwrite.get("deny", "0")
-            )
-        except ValueError:
-            if source_target_id == source_guild_id:
+    everyone_allow &= ~forced_default_deny
+    everyone_deny |= forced_default_deny
+    ordered: list[tuple[str, int, int]] = [
+        (destination_server_id, everyone_allow, everyone_deny)
+    ]
+    for item, allow, deny in parsed_overwrites:
+        target_type = _integer(item.get("type"), default=-1)
+        source_target_id = str(item.get("id") or "")
+        if target_type != 0 or source_target_id == source_guild_id:
+            if target_type == 1:
                 skipped += 1
-                return await discard_unsafe_channel(
-                    "The source default-role access rule was invalid."
-                )
-            skipped += 1
+            elif target_type != 0:
+                skipped += 1
             continue
-
-        unsupported_total += unsupported_allow + unsupported_deny
-        # A deny takes precedence if the source contains contradictory bits.
-        allow &= ~deny
-        access_change = bool((allow | deny) & access_mask)
-
-        # A member-specific access rule cannot be recreated because this import
-        # deliberately does not copy members. Drop the channel rather than let
-        # its visibility or voice connectivity become broader than the source.
-        if overwrite_type == 1:
-            skipped += 1
-            if access_change:
-                return await discard_unsafe_channel(
-                    "A member-specific visibility or connection rule could not be imported."
-                )
-            continue
-        if overwrite_type != 0:
-            skipped += 1
-            if access_change:
-                return await discard_unsafe_channel(
-                    "An unrecognised access rule could not be imported."
-                )
-            continue
-
-        target_id = (
-            destination_server_id
-            if source_target_id == source_guild_id
-            else role_map.get(source_target_id)
-        )
+        target_id = role_map.get(source_target_id)
         if not target_id:
             skipped += 1
-            if access_change:
-                return await discard_unsafe_channel(
-                    "A role controlling channel visibility or connection was not imported."
-                )
             continue
+        ordered.append((target_id, allow, deny))
 
+    applied = 0
+    for index, (target_id, allow, deny) in enumerate(ordered):
         try:
             await bot.channels.set_overwrite(
                 destination_channel_id,
@@ -433,28 +592,119 @@ async def _apply_channel_overwrites(
             applied += 1
         except Exception:
             skipped += 1
-            if access_change:
-                return await discard_unsafe_channel(
-                    "Matator rejected a role-based visibility or connection rule."
-                )
-            if source_target_id == source_guild_id:
-                return await discard_unsafe_channel(
-                    "Matator rejected the default-role channel permissions."
-                )
+            if index == 0:
+                return True, applied, skipped, unsupported_total
 
     return False, applied, skipped, unsupported_total
 
 
+def _ordered_source_channels(
+    source_channels: list[Mapping[str, Any]],
+    channel_map: Mapping[str, str],
+    category_map: Mapping[str, str],
+) -> list[dict[str, str | None]]:
+    """Return a top-to-bottom channel order with each category followed by its children."""
+
+    by_id = {
+        str(channel.get("id") or ""): channel
+        for channel in source_channels
+        if channel.get("id")
+    }
+    children: dict[str, list[Mapping[str, Any]]] = {}
+    roots: list[Mapping[str, Any]] = []
+
+    for channel in source_channels:
+        parent_id = str(channel.get("parent_id") or "")
+        if parent_id in category_map:
+            children.setdefault(parent_id, []).append(channel)
+        else:
+            roots.append(channel)
+
+    roots.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
+    for items in children.values():
+        items.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
+
+    ordered: list[dict[str, str | None]] = []
+    seen: set[str] = set()
+
+    def add(channel: Mapping[str, Any], parent_target_id: str | None) -> None:
+        source_id = str(channel.get("id") or "")
+        target_id = channel_map.get(source_id)
+        if not target_id or source_id in seen:
+            return
+        seen.add(source_id)
+        ordered.append({"id": target_id, "parent_id": parent_target_id})
+
+    for root in roots:
+        root_id = str(root.get("id") or "")
+        kind = matator_channel_kind(root.get("type"))
+        add(root, None)
+        if kind == "category":
+            target_category = category_map.get(root_id)
+            for child in children.get(root_id, []):
+                add(child, target_category)
+
+    # A malformed or unsupported parent reference must not hide a channel from the ordering pass.
+    for channel in sorted(
+        source_channels,
+        key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")),
+    ):
+        source_id = str(channel.get("id") or "")
+        if source_id in seen:
+            continue
+        parent_source_id = str(channel.get("parent_id") or "")
+        add(channel, category_map.get(parent_source_id))
+
+    return ordered
+
+
+async def _apply_channel_order(
+    bot: Any,
+    destination_server_id: str,
+    destination_channels: list[Any],
+    imported_order: list[dict[str, str | None]],
+) -> bool:
+    """Send the complete channel order while retaining unrelated destination channels."""
+
+    imported_ids = {item["id"] for item in imported_order if item.get("id")}
+    current = [
+        {
+            "id": str(channel.get("id")),
+            "parent_id": (
+                str(channel.get("parent_id"))
+                if channel.get("parent_id") is not None
+                else None
+            ),
+        }
+        for channel in destination_channels
+        if isinstance(channel, Mapping) and channel.get("id")
+    ]
+    slots = [
+        index for index, item in enumerate(current)
+        if item["id"] in imported_ids
+    ]
+    ordered_imported = [item for item in imported_order if item.get("id")]
+    if slots:
+        for index, item in zip(slots, ordered_imported):
+            current[index] = item
+        present = {item["id"] for item in current}
+        missing = [item for item in ordered_imported if item["id"] not in present]
+        current = missing + current
+    else:
+        current = ordered_imported + current
+
+    if not current:
+        return False
+    await bot.channels.reorder(destination_server_id, body=current)
+    return True
+
+
 async def import_discord_structure(
-    bot,
+    bot: Any,
     destination_server_id: str,
     snapshot: Mapping[str, Any],
 ) -> dict[str, int]:
-    """Create the Discord roles/channels inside one Matator server.
-
-    No members, messages, threads or member-specific overwrites are imported.
-    Existing Matator resources are not deleted or edited.
-    """
+    """Create once, then reconcile the same Discord source without making duplicates."""
 
     guild = snapshot.get("guild")
     roles = snapshot.get("roles")
@@ -478,10 +728,43 @@ async def import_discord_structure(
             "The source @everyone permission baseline is missing or invalid."
         ) from error
 
+    server_state = _cached_server(bot, destination_server_id)
+    destination_roles = [
+        role for role in server_state.get("roles", [])
+        if isinstance(role, Mapping) and role.get("id")
+    ]
+    destination_channels = [
+        channel for channel in server_state.get("channels", [])
+        if isinstance(channel, Mapping) and channel.get("id")
+    ]
+
+    manifest = _load_manifest()
+    key = _manifest_key(destination_server_id, source_guild_id)
+    existing_record = manifest["imports"].get(key)
+    has_saved_record = isinstance(existing_record, Mapping)
+    record = dict(existing_record) if has_saved_record else {}
+    role_manifest = dict(record.get("roles") or {})
+    channel_manifest = dict(record.get("channels") or {})
+    if not isinstance(record.get("roles", {}), Mapping) or not isinstance(record.get("channels", {}), Mapping):
+        raise DiscordImportError("The saved import map is invalid. No resources were changed.")
+
+    source_roles = _importable_roles(roles, source_guild_id)
+    source_channels = [
+        channel for channel in channels
+        if isinstance(channel, Mapping) and matator_channel_kind(channel.get("type"))
+        and str(channel.get("id") or "")
+    ]
+
     report = {
         "roles_created": 0,
+        "roles_updated": 0,
+        "roles_missing": 0,
+        "roles_reordered": 0,
         "channels_created": 0,
+        "channels_updated": 0,
         "categories_created": 0,
+        "categories_updated": 0,
+        "channels_reordered": 0,
         "channel_overwrites_applied": 0,
         "channel_overwrites_skipped": 0,
         "role_colours_sent": 0,
@@ -494,71 +777,200 @@ async def import_discord_structure(
         "failed_resources": 0,
     }
 
-    # Matador's documented overwrite API accepts a role/member ID. This adapter
-    # uses the server ID as its default-role reference and fails closed if rejected.
     role_map: dict[str, str] = {source_guild_id: destination_server_id}
+    destination_role_ids = {
+        str(role.get("id")): role for role in destination_roles if role.get("id")
+    }
 
-    for source_role in sorted(
-        (role for role in roles if isinstance(role, Mapping)),
-        key=lambda role: _integer(role.get("position")),
-    ):
-        source_role_id = str(source_role.get("id") or "")
-        if not source_role_id or source_role_id == source_guild_id or source_role.get("managed"):
-            continue
-        try:
-            target_id, unsupported, colour_sent = await _create_role(
-                bot, destination_server_id, source_role
-            )
-        except (ApiError, DiscordImportError, ValueError):
-            report["failed_resources"] += 1
-            continue
-        role_map[source_role_id] = target_id
-        report["roles_created"] += 1
-        report["unsupported_permissions"] += unsupported
-        if discord_colour_to_matator(source_role.get("colour")):
-            if colour_sent:
+    # A previous release created roles but did not keep an ID map. Adopt those roles
+    # only when most of the source roles match uniquely by exact name and permissions.
+    # This recognises the user's already-imported roles and prevents a second set.
+    if role_manifest:
+        for source_id, target_id in role_manifest.items():
+            if str(target_id) in destination_role_ids:
+                role_map[str(source_id)] = str(target_id)
+    elif not has_saved_record:
+        adopted = _match_previous_roles(source_roles, destination_roles)
+        adoption_threshold = max(1, (len(source_roles) + 1) // 2) if source_roles else 1
+        if len(adopted) >= adoption_threshold:
+            role_map.update(adopted)
+            role_manifest.update(adopted)
+
+    reconciliation_mode = bool(role_manifest) or has_saved_record
+
+    # First-time imports create roles. A reconciliation never creates additional roles:
+    # unmatched source roles are reported instead of producing duplicates.
+    if not reconciliation_mode:
+        for source_role in sorted(source_roles, key=lambda item: _integer(item.get("position"))):
+            source_role_id = str(source_role.get("id") or "")
+            try:
+                target_id, unsupported, colour_sent = await _create_role(
+                    bot, destination_server_id, source_role
+                )
+            except (ApiError, DiscordImportError, ValueError):
+                report["failed_resources"] += 1
+                continue
+            role_map[source_role_id] = target_id
+            role_manifest[source_role_id] = target_id
+            report["roles_created"] += 1
+            report["unsupported_permissions"] += unsupported
+            colour = discord_colour_to_matator(source_role.get("colour"))
+            if colour:
+                if colour_sent:
+                    report["role_colours_sent"] += 1
+                else:
+                    report["role_colours_skipped"] += 1
+            destination_roles.append({
+                "id": target_id,
+                "name": _safe_resource_name(source_role.get("name"), "Imported role"),
+                "permissions": str(translate_discord_permissions(source_role.get("permissions", "0"))[0]),
+                "color": colour,
+                "position": 0,
+            })
+            destination_role_ids[target_id] = destination_roles[-1]
+            manifest["imports"][key] = {"roles": role_manifest, "channels": channel_manifest}
+            _save_manifest(manifest)
+
+    else:
+        for source_role in source_roles:
+            source_role_id = str(source_role.get("id") or "")
+            target_id = role_map.get(source_role_id)
+            if not target_id:
+                report["roles_missing"] += 1
+                continue
+            if target_id not in destination_role_ids:
+                report["roles_missing"] += 1
+                continue
+            try:
+                unsupported = await _update_role(
+                    bot, destination_server_id, target_id, source_role
+                )
+            except (ApiError, DiscordImportError, ValueError):
+                report["failed_resources"] += 1
+                continue
+            report["roles_updated"] += 1
+            report["unsupported_permissions"] += unsupported
+            colour = discord_colour_to_matator(source_role.get("colour"))
+            if colour:
                 report["role_colours_sent"] += 1
-            else:
-                report["role_colours_skipped"] += 1
+            destination_role_ids[target_id] = {
+                **destination_role_ids[target_id],
+                "name": _safe_resource_name(source_role.get("name"), "Imported role"),
+                "permissions": str(translate_discord_permissions(source_role.get("permissions", "0"))[0]),
+                "color": colour,
+            }
 
+    try:
+        if await _apply_role_order(
+            bot,
+            destination_server_id,
+            destination_roles,
+            source_roles,
+            role_map,
+        ):
+            report["roles_reordered"] = 1
+    except Exception:
+        report["failed_resources"] += 1
+
+    # Keep the map available before channel work so a partial run can be resumed safely.
+    manifest["imports"][key] = {"roles": role_manifest, "channels": channel_manifest}
+    _save_manifest(manifest)
+
+    category_source_ids = {
+        str(channel.get("id"))
+        for channel in source_channels
+        if matator_channel_kind(channel.get("type")) == "category"
+    }
     category_map: dict[str, str] = {}
 
-    supported = [
-        channel for channel in channels
-        if isinstance(channel, Mapping) and matator_channel_kind(channel.get("type"))
-    ]
-    source_channels_by_id = {str(channel.get("id")): channel for channel in supported if channel.get("id")}
-    categories = sorted(
-        [channel for channel in supported if matator_channel_kind(channel.get("type")) == "category"],
-        key=lambda channel: _integer(channel.get("position")),
-    )
-    regular_channels = sorted(
-        [channel for channel in supported if matator_channel_kind(channel.get("type")) != "category"],
-        key=lambda channel: _integer(channel.get("position")),
-    )
+    # Reuse saved channel IDs on every later run. The previous buggy version deleted
+    # all channels when it encountered a member-only permission, so the first repair
+    # run has no saved channel map and creates the missing channels exactly once.
+    existing_channel_ids = {
+        str(channel.get("id")) for channel in destination_channels if channel.get("id")
+    }
+    if channel_manifest:
+        channel_map: dict[str, str] = {}
+        for source_channel_id, target_channel_id in channel_manifest.items():
+            target_channel_id = str(target_channel_id)
+            if target_channel_id in existing_channel_ids:
+                channel_map[str(source_channel_id)] = target_channel_id
+    else:
+        channel_map = {}
+        categories = [
+            channel for channel in source_channels
+            if matator_channel_kind(channel.get("type")) == "category"
+        ]
+        regular_channels = [
+            channel for channel in source_channels
+            if matator_channel_kind(channel.get("type")) != "category"
+        ]
+        categories.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
+        regular_channels.sort(key=lambda item: (_integer(item.get("position")), str(item.get("id") or "")))
 
-    async def create_and_configure_channel(source_channel: Mapping[str, Any], *, category: bool) -> str | None:
-        source_channel_id = str(source_channel.get("id") or "")
-        parent_source_id = str(source_channel.get("parent_id") or "")
-        parent_target_id = category_map.get(parent_source_id) if parent_source_id else None
-        parent_source = source_channels_by_id.get(parent_source_id) if parent_source_id else None
+        for source_channel in [*categories, *regular_channels]:
+            source_channel_id = str(source_channel.get("id") or "")
+            try:
+                target_id = await _create_channel(
+                    bot, destination_server_id, source_channel
+                )
+            except (ApiError, DiscordImportError):
+                report["failed_resources"] += 1
+                continue
+            channel_map[source_channel_id] = target_id
+            channel_manifest[source_channel_id] = target_id
+            destination_channels.append({
+                "id": target_id,
+                "name": _safe_resource_name(source_channel.get("name"), "imported-channel"),
+                "kind": matator_channel_kind(source_channel.get("type")),
+                "position": 0,
+                "parent_id": None,
+                "overwrites": [],
+            })
+            existing_channel_ids.add(target_id)
+            report["channels_created"] += 1
+            if matator_channel_kind(source_channel.get("type")) == "category":
+                report["categories_created"] += 1
+            manifest["imports"][key] = {"roles": role_manifest, "channels": channel_manifest}
+            _save_manifest(manifest)
 
-        try:
-            target_channel_id, parent_sent = await _create_channel(
-                bot,
-                destination_server_id,
-                source_channel,
-                parent_id=parent_target_id,
-            )
-        except (ApiError, DiscordImportError):
+    for channel in source_channels:
+        source_id = str(channel.get("id") or "")
+        target_id = channel_map.get(source_id)
+        if not target_id:
             report["failed_resources"] += 1
-            return None
+            continue
+        if channel_manifest and target_id in existing_channel_ids:
+            # A channel first created in this same run is already named correctly.
+            # Existing mappings are edited on later runs.
+            if source_id in channel_manifest and report["channels_created"] == 0:
+                try:
+                    await bot.channels.edit(
+                        target_id,
+                        name=_safe_resource_name(channel.get("name"), "imported-channel"),
+                    )
+                    report["channels_updated"] += 1
+                    if matator_channel_kind(channel.get("type")) == "category":
+                        report["categories_updated"] += 1
+                except Exception:
+                    report["failed_resources"] += 1
 
-        if parent_source_id and not parent_sent:
-            report["channels_without_parent"] += 1
+    for channel in source_channels:
+        source_id = str(channel.get("id") or "")
+        if matator_channel_kind(channel.get("type")) == "category" and source_id in channel_map:
+            category_map[source_id] = channel_map[source_id]
 
-        # Discord category rules are inherited by synced channels. Replicate those
-        # rules on the child as well, so a missing Matator parent_id cannot expose it.
+    source_channels_by_id = {
+        str(channel.get("id")): channel for channel in source_channels if channel.get("id")
+    }
+
+    for source_channel in source_channels:
+        source_channel_id = str(source_channel.get("id") or "")
+        target_channel_id = channel_map.get(source_channel_id)
+        if not target_channel_id:
+            continue
+        parent_source_id = str(source_channel.get("parent_id") or "")
+        parent_source = source_channels_by_id.get(parent_source_id)
         inherited = parent_source.get("overwrites", []) if isinstance(parent_source, Mapping) else []
         own = source_channel.get("overwrites", [])
         merged: dict[tuple[str, int], Mapping[str, Any]] = {}
@@ -582,29 +994,64 @@ async def import_discord_structure(
         report["channel_overwrites_applied"] += applied
         report["channel_overwrites_skipped"] += skipped
         report["unsupported_channel_permissions"] += unsupported_overwrites
-
-        member_overwrites = sum(
+        report["member_overwrites_skipped"] += sum(
             1 for overwrite in overwrites
-            if isinstance(overwrite, Mapping) and _integer(overwrite.get("type"), default=-1) == 1
-        ) if isinstance(overwrites, list) else 0
-        report["member_overwrites_skipped"] += member_overwrites
-
+            if isinstance(overwrite, Mapping)
+            and _integer(overwrite.get("type"), default=-1) == 1
+        )
         if default_failed:
-            report["failed_resources"] += 1
+            # Without a working default-role access rule, retaining the channel
+            # could expose private content. Keep the fail-closed deletion here.
+            try:
+                await bot.channels.delete(target_channel_id)
+            except Exception as delete_error:
+                raise DiscordImportError(
+                    f"Matator rejected the default access rule and could not remove channel "
+                    f"{target_channel_id}; check it manually before retrying."
+                ) from delete_error
+            channel_map.pop(source_channel_id, None)
+            channel_manifest.pop(source_channel_id, None)
             report["channels_rejected_for_access_rules"] += 1
-            return None
+            report["failed_resources"] += 1
+            continue
 
-        report["channels_created"] += 1
-        if category:
-            report["categories_created"] += 1
-        return target_channel_id
+    for source_id in category_source_ids:
+        if source_id not in category_map or source_id not in channel_map:
+            continue
 
-    for category in categories:
-        target_id = await create_and_configure_channel(category, category=True)
-        if target_id:
-            category_map[str(category.get("id"))] = target_id
+    ordered_channels = _ordered_source_channels(
+        source_channels,
+        channel_map,
+        category_map,
+    )
+    for item in ordered_channels:
+        source_channel = source_channels_by_id.get(
+            next(
+                (
+                    source_id for source_id, target_id in channel_map.items()
+                    if target_id == item["id"]
+                ),
+                "",
+            )
+        )
+        if source_channel and source_channel.get("parent_id"):
+            if not item.get("parent_id"):
+                report["channels_without_parent"] += 1
 
-    for channel in regular_channels:
-        await create_and_configure_channel(channel, category=False)
+    try:
+        if await _apply_channel_order(
+            bot,
+            destination_server_id,
+            destination_channels,
+            ordered_channels,
+        ):
+            report["channels_reordered"] = 1
+    except Exception:
+        report["failed_resources"] += 1
 
+    manifest["imports"][key] = {
+        "roles": role_manifest,
+        "channels": channel_map,
+    }
+    _save_manifest(manifest)
     return report
