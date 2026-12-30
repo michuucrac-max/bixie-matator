@@ -25,6 +25,8 @@ Role commands require the Matator Admin or Manage roles permission in the intera
 
 The obsolete quick-report component is not included. The visible command and response language is British English.
 
+The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md).
+
 ## Requirements
 
 - Python 3.11 or newer.
@@ -126,6 +128,15 @@ docs/
 .env.example
 pyproject.toml
 requirements.txt
+```
+
+## Tests
+
+Run the syntax compilation and unit test suite before updating the production command catalogue:
+
+```bash
+python -m compileall -q src tests
+python -m unittest discover -s tests -v
 ```
 
 ## Security
