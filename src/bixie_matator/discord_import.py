@@ -361,7 +361,7 @@ async def _apply_channel_overwrites(
                 f"{message} Matator could not remove channel {destination_channel_id}; "
                 "check that channel manually before retrying."
             ) from delete_error
-        return True, applied, skipped + 1, unsupported_total
+        return True, applied, skipped, unsupported_total
 
     for overwrite in ordered:
         if not isinstance(overwrite, Mapping):
@@ -378,6 +378,7 @@ async def _apply_channel_overwrites(
             )
         except ValueError:
             if source_target_id == source_guild_id:
+                skipped += 1
                 return await discard_unsafe_channel(
                     "The source default-role access rule was invalid."
                 )
