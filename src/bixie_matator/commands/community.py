@@ -1182,51 +1182,85 @@ def register_community_commands(bot: Bot) -> None:
 
     # ── Community Test: read-only checks, no messages or roles are changed ──
 
-    @bot.command("community-test", "Run read-only checks on this server's community setup")
+    @bot.command("community-test", "Run live, read-only diagnostics on this server's community features")
     async def community_test(interaction):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
             return
+
+        await interaction.wait(content="Checking Bixie community features and saved resources…", private=True)
         try:
+            from .embeds import build_embed_card
+            from .role_setup import (
+                _COUNTERS as ROLE_COUNTERS,
+                _available_roles as available_reaction_roles,
+                _counter_value as get_counter_value,
+                _read_state as read_role_setup_state,
+            )
+
             config = _server_config(server_id)
             server = _cached_server(bot, server_id)
             checks: list[tuple[str, str, str]] = []
-            checks.append((
-                "Matator server cache",
-                "PASS" if isinstance(server, Mapping) else "WARN",
-                "Server details are available in the Gateway cache." if isinstance(server, Mapping)
-                else "Server details are not cached; channel and role checks may be incomplete.",
-            ))
 
-            def check_channel(label: str, channel_id: Any) -> None:
-                valid = _valid_channel(bot, server_id, {"id": str(channel_id or "")})
-                checks.append((
-                    label,
-                    "PASS" if valid else "FAIL",
-                    "The configured text channel exists." if valid else "The configured channel is missing or is not a supported text channel.",
-                ))
+            def add_check(label: str, passed: bool | None, details: str) -> None:
+                status = "SKIP" if passed is None else "PASS" if passed else "FAIL"
+                checks.append((label, status, details))
+
+            if isinstance(server, Mapping):
+                add_check("Matator server cache", True, "The current server is present in the Gateway cache.")
+            else:
+                add_check("Matator server cache", False, "The current server is missing from the Gateway cache.")
+
+            async def check_published_message(label: str, channel_id: str, message_id: str) -> None:
+                if not channel_id or not message_id:
+                    add_check(label, False, "The channel or saved message ID is missing.")
+                    return
+                try:
+                    messages = await bot.messages.list(channel_id, around=message_id)
+                    found = any(_message_id(item) == message_id for item in (messages or []))
+                    add_check(
+                        label,
+                        found,
+                        "The saved message can be fetched from Matador." if found
+                        else "Matador did not return the saved message. It may have been deleted or is not visible to the bot.",
+                    )
+                except ApiError as error:
+                    add_check(label, False, f"Matador rejected the read request (HTTP {error.status}). Check channel access.")
+                except Exception:
+                    log.exception("Community Test could not read message %s in channel %s.", message_id, channel_id)
+                    add_check(label, False, "The bot could not read the saved message from Matador.")
 
             for key, label in (("welcome", "Welcome messages"), ("farewell", "Farewell messages")):
                 value = config.get(key)
                 if isinstance(value, Mapping):
-                    check_channel(label, value.get("channel_id"))
+                    valid = _valid_channel(bot, server_id, value.get("channel_id"))
+                    add_check(
+                        label,
+                        bool(valid),
+                        "The configured text channel exists." if valid else "The configured text channel is missing or unsupported.",
+                    )
                 else:
-                    checks.append((label, "SKIP", "Not configured."))
+                    add_check(label, None, "Not configured.")
 
             for key, label in (("suggestion_channel_id", "Suggestions"), ("introduction_channel_id", "Introductions")):
                 value = config.get(key)
                 if value:
-                    check_channel(label, value)
+                    valid = _valid_channel(bot, server_id, value)
+                    add_check(
+                        label,
+                        bool(valid),
+                        "The configured text channel exists." if valid else "The configured text channel is missing or unsupported.",
+                    )
                 else:
-                    checks.append((label, "SKIP", "Not configured."))
+                    add_check(label, None, "Not configured.")
 
-            panels = _verification_panels(config)
-            if not panels:
-                checks.append(("CAPTCHA verification", "SKIP", "No active verification panels are configured."))
+            verification_panels = _verification_panels(config)
+            if not verification_panels:
+                add_check("CAPTCHA verification", None, "No active verification panels are configured.")
             else:
-                for index, panel in enumerate(panels, start=1):
-                    valid_channel = _valid_channel(bot, server_id, {"id": str(panel.get("channel_id") or "")})
-                    valid_role = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
+                for index, panel in enumerate(verification_panels[:20], start=1):
+                    valid_channel = _valid_channel(bot, server_id, panel.get("channel_id"))
+                    valid_role = _valid_automation_role(bot, server_id, panel.get("role_id"))
                     method = _normalise_captcha_method(panel.get("method"))
                     try:
                         expires_value = int(panel.get("expires_seconds") or 0)
@@ -1234,26 +1268,172 @@ def register_community_commands(bot: Bot) -> None:
                     except (TypeError, ValueError):
                         expires_value = attempts_value = 0
                     valid_limits = 60 <= expires_value <= 1800 and 1 <= attempts_value <= 10
-                    passed = bool(valid_channel and valid_role and method and valid_limits and panel.get("message_id"))
-                    details = (
-                        f"Method: {method or 'invalid'}; channel: {'OK' if valid_channel else 'missing'}; "
-                        f"role: {'OK' if valid_role else 'missing or privileged'}; "
-                        f"limits: {'OK' if valid_limits else 'invalid'}; "
-                        f"message: {'saved' if panel.get('message_id') else 'missing'}."
+                    valid_record = bool(valid_channel and valid_role and method and valid_limits and panel.get("message_id"))
+                    add_check(
+                        f"CAPTCHA panel {index}: {panel.get('name') or 'Unnamed'}",
+                        valid_record,
+                        f"Channel: {'OK' if valid_channel else 'missing'}; reward role: {'safe' if valid_role else 'missing or privileged'}; "
+                        f"method: {method or 'invalid'}; limits: {'OK' if valid_limits else 'invalid'}.",
                     )
-                    checks.append((f"CAPTCHA panel {index}: {panel.get('name') or 'Unnamed'}", "PASS" if passed else "FAIL", details))
+                    if valid_channel and panel.get("message_id"):
+                        await check_published_message(
+                            f"CAPTCHA panel {index} published message",
+                            str(panel["channel_id"]),
+                            str(panel["message_id"]),
+                        )
+                if len(verification_panels) > 20:
+                    add_check("CAPTCHA panel list", False, "More than 20 active records were found; review the saved state.")
+
+            suggestions = config.get("suggestions", [])
+            if isinstance(suggestions, list) and suggestions:
+                checked_suggestions = 0
+                for item in reversed(suggestions):
+                    if not isinstance(item, Mapping) or not item.get("message_id") or not item.get("channel_id"):
+                        continue
+                    checked_suggestions += 1
+                    await check_published_message(
+                        f"Recent suggestion card {checked_suggestions}",
+                        str(item["channel_id"]),
+                        str(item["message_id"]),
+                    )
+                    if checked_suggestions >= 3:
+                        break
+            else:
+                add_check("Suggestion cards", None, "No saved suggestion cards are available to inspect.")
 
             try:
                 _read_state()
-                checks.append(("Community storage", "PASS", "The server-scoped configuration can be read."))
+                add_check("Community storage", True, "The server-scoped community configuration can be read.")
             except Exception:
-                checks.append(("Community storage", "FAIL", "The saved community state could not be read."))
+                log.exception("Community Test could not read community state.")
+                add_check("Community storage", False, "The community state file could not be read.")
+
+            # Check the actual role-reaction state and the corresponding Gateway handlers.
+            try:
+                role_state = read_role_setup_state()
+                reaction_panels = [
+                    item for item in role_state.get("reaction_panels", [])
+                    if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
+                ]
+                reaction_handlers = (
+                    bool(bot._events.get("REACTION_ADD"))
+                    and bool(bot._events.get("REACTION_REMOVE"))
+                    and ("command", "role-setup") in bot._handlers
+                )
+                add_check(
+                    "Reaction-role engine",
+                    reaction_handlers,
+                    "The role setup command and both reaction Gateway handlers are registered."
+                    if reaction_handlers else "The role setup command or reaction Gateway handlers are missing.",
+                )
+                available_roles = {item["id"] for item in available_reaction_roles(bot, server_id)}
+                if not reaction_panels:
+                    add_check("Reaction-role panels", None, "No reaction-role panels are configured in this server.")
+                else:
+                    for index, panel in enumerate(reaction_panels[:10], start=1):
+                        channel_id = str(panel.get("channel_id") or "")
+                        message_id = str(panel.get("message_id") or "")
+                        channel_ok = bool(_valid_channel(bot, server_id, channel_id))
+                        entries = panel.get("roles", [])
+                        safe = isinstance(entries, list) and bool(entries) and all(
+                            isinstance(entry, Mapping) and str(entry.get("role_id") or "") in available_roles
+                            for entry in entries
+                        )
+                        add_check(
+                            f"Reaction-role panel {index}",
+                            bool(channel_ok and safe and message_id),
+                            f"Channel: {'OK' if channel_ok else 'missing'}; mapped roles: "
+                            f"{'present and non-privileged' if safe else 'missing, empty or privileged'}; "
+                            f"message ID: {'saved' if message_id else 'missing'}.",
+                        )
+                        if channel_ok and message_id:
+                            await check_published_message(
+                                f"Reaction-role panel {index} published message",
+                                channel_id,
+                                message_id,
+                            )
+                    if len(reaction_panels) > 10:
+                        add_check("Reaction-role panel scan", None, "Only the first 10 panels were checked to keep diagnostics bounded.")
+            except Exception:
+                log.exception("Community Test could not inspect reaction-role state.")
+                add_check("Reaction-role state", False, "The reaction-role configuration could not be read.")
+
+            # Counters are checked against live Gateway counts and channel names.
+            try:
+                role_state = read_role_setup_state()
+                counters = [
+                    item for item in role_state.get("counters", [])
+                    if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
+                ]
+                counter_handlers = (
+                    ("command", "counter-setup") in bot._handlers
+                    and ("command", "counter-remove") in bot._handlers
+                    and bool(bot._events.get("READY"))
+                    and bool(bot._events.get("SERVER_UPDATE"))
+                )
+                add_check(
+                    "Counter engine",
+                    counter_handlers,
+                    "Counter setup/removal commands and refresh events are registered."
+                    if counter_handlers else "Counter commands or refresh events are missing.",
+                )
+                if not counters:
+                    add_check("Live counters", None, "No counters are configured in this server.")
+                else:
+                    channels_by_id = {
+                        str(item.get("id")): item
+                        for item in (server.get("channels", []) if isinstance(server, Mapping) else [])
+                        if isinstance(item, Mapping) and item.get("id")
+                    }
+                    for index, counter in enumerate(counters[:10], start=1):
+                        channel_id = str(counter.get("channel_id") or "")
+                        kind = str(counter.get("kind") or "")
+                        channel = channels_by_id.get(channel_id)
+                        value = get_counter_value(bot, server_id, kind)
+                        valid_kind = kind in ROLE_COUNTERS
+                        expected = (
+                            f"{ROLE_COUNTERS[kind][0]} {ROLE_COUNTERS[kind][1]}: {value}"[:100]
+                            if valid_kind and value is not None else ""
+                        )
+                        current_name = str(channel.get("name") or "") if channel else ""
+                        channel_exists = channel is not None
+                        current = bool(channel_exists and valid_kind and value is not None and current_name == expected)
+                        add_check(
+                            f"Counter {index}: {kind or 'unknown'}",
+                            current if channel_exists else False,
+                            f"Channel: {'OK' if channel_exists else 'missing'}; count: "
+                            f"{str(value) if value is not None else 'unavailable'}; "
+                            f"name: {'up to date' if current else 'stale or invalid'}.",
+                        )
+                    if len(counters) > 10:
+                        add_check("Counter scan", None, "Only the first 10 counters were checked to keep diagnostics bounded.")
+            except Exception:
+                log.exception("Community Test could not inspect counter state.")
+                add_check("Counter state", False, "The saved counter configuration could not be read.")
+
+            # Validate the embed-card builder locally; do not publish a test card.
+            try:
+                card = build_embed_card({"title": "Bixie diagnostic", "description": "Local card validation."})
+                embed_ok = ("command", "embed") in bot._handlers and bool(card.get("title") and card.get("text"))
+                add_check(
+                    "Embed-card builder",
+                    embed_ok,
+                    "The /embed command is registered and a Matator card payload passes local validation."
+                    if embed_ok else "The /embed command or card payload builder is unavailable.",
+                )
+            except Exception:
+                log.exception("Community Test could not validate the embed builder.")
+                add_check("Embed-card builder", False, "The local embed-card payload validation failed.")
 
             configured = [status for _, status, _ in checks if status in {"PASS", "FAIL", "WARN"}]
             passed_count = sum(1 for status in configured if status == "PASS")
             failed_count = sum(1 for status in configured if status == "FAIL")
             warning_count = sum(1 for status in configured if status == "WARN")
-            summary = f"Passed: {passed_count} · Failed: {failed_count} · Warnings: {warning_count}"
+            skipped_count = sum(1 for _, status, _ in checks if status == "SKIP")
+            summary = (
+                f"Passed: {passed_count} · Failed: {failed_count} · "
+                f"Warnings: {warning_count} · Not configured: {skipped_count}"
+            )
             diagnostic_lines = [
                 f"{status} · {label}: {detail}"
                 for label, status, detail in checks
@@ -1264,19 +1444,22 @@ def register_community_commands(bot: Bot) -> None:
                     "name": f"Diagnostics {start + 1}–{min(start + 8, len(diagnostic_lines))}",
                     "value": "\n".join(diagnostic_lines[start:start + 8])[:1000],
                 })
-            await interaction.reply(
+            if len(fields) > 10:
+                fields = fields[:9] + [{
+                    "name": "Additional diagnostics",
+                    "value": f"{len(diagnostic_lines) - 72} additional result(s) omitted. Review individual modules for more details.",
+                }]
+            await interaction.edit(
                 cards=[{
                     "title": "Bixie · Community Test",
-                    "text": summary + "\n\nThis is a read-only diagnostic. It does not publish messages, change roles or alter channel permissions.",
+                    "text": summary + "\n\nLive checks fetch saved panel messages from Matator. This test is read-only: it does not publish messages, assign roles, rename channels or modify permissions. It cannot prove that Matator will accept future role changes or message sends.",
                     "color": "#16a34a" if not failed_count and not warning_count else "#d97706" if not failed_count else "#dc2626",
-                    "fields": fields[:10],
+                    "fields": fields,
                 }],
-                private=True,
             )
         except Exception:
             log.exception("Community Test failed.")
-            await interaction.reply("Community Test could not complete because the saved configuration could not be checked.", private=True)
-
+            await interaction.edit("Community Test could not complete. Check the Matator Gateway, API access and saved configuration logs.")
     # ── Welcome and farewell Gateway events ────────────────────────────────
 
     @bot.on("MEMBER_JOIN")
