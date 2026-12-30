@@ -1,0 +1,22 @@
+"""Central registration point for Matator command modules."""
+
+from __future__ import annotations
+
+from matador import Bot
+
+from .core import register_core_commands
+from .utility import register_utility_commands
+
+
+_COMMAND_MODULES = (
+    register_core_commands,
+    register_utility_commands,
+)
+
+
+def register_all_commands(bot: Bot) -> Bot:
+    """Register each implemented command module exactly once."""
+
+    for register_module in _COMMAND_MODULES:
+        register_module(bot)
+    return bot
