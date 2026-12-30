@@ -97,17 +97,17 @@ The permission translator maps only named permissions documented by Matador. Exa
 
 ### Channel visibility and permissions
 
-Discord's `@everyone` baseline can make a channel visible even when the channel itself has no `@everyone` overwrite. The importer reads the source `@everyone` role permission mask and derives an explicit Matator View channel allow/deny for every imported category and channel. Category overwrites are merged into children when needed so that a child does not accidentally become more visible if Matator declines the optional parent-category field.
+Discord's `@everyone` baseline can make a channel visible even when the channel itself has no `@everyone` overwrite. The importer reads the source `@everyone` role permission mask and derives an explicit Matator View channel allow/deny for every imported category and channel. Voice and stage channels also receive an explicit Connect allow/deny derived from the source baseline and overwrites. Category overwrites are merged into children when needed so that a child does not accidentally become more visible or connectable if Matator declines the optional parent-category field.
 
 The adapter currently uses the destination Matator server ID as the default-role target for `channels.set_overwrite`. The pinned SDK reference documents the overwrite call but does not specify the special default-role identifier. This must be verified in the configured Matator test server. If Matator rejects the overwrite, the newly created channel is deleted; if deletion also fails, the command reports the channel ID for manual review.
 
-The source `@everyone` role's other server-wide base permission bits are not rewritten as a global Matator default-role permission set. The importer copies supported role permissions and explicit channel overwrites, and derives the default-role View channel visibility per channel. Member-specific overwrites are not recreated.
+The source `@everyone` role's other server-wide base permission bits are not rewritten as a global Matator default-role permission set. The importer copies supported role permissions and explicit channel overwrites, and derives default-role View channel visibility per channel plus Connect access for voice and stage channels. Member-specific overwrites are not recreated. If a member-specific overwrite controls View channel or Connect, or a required role access rule cannot be mapped, the affected channel is deleted instead of importing a less restrictive channel. Other member-specific overwrites are skipped and counted.
 
 ### What is not copied
 
 - Members and their role assignments, messages, threads or message history.
-- Member-specific channel overwrites, because users are not imported.
-- Server-wide `@everyone` base permission bits other than the per-channel View channel visibility derived above.
+- Member-specific channel overwrites are not recreated because users are not imported. A channel that relies on a member-specific View channel or Connect rule is skipped to avoid broadening access; other member-specific overrides are counted as skipped.
+- Server-wide `@everyone` base permission bits other than the per-channel View channel visibility and voice/stage Connect access derived above.
 - Discord role icons, channel topics, channel slow mode, member limits and other platform-specific settings not supported by the pinned Matator SDK.
 - Discord role or channel positions as exact numeric positions; resources are created in source order.
 
