@@ -248,7 +248,8 @@ def register_embed_commands(bot: Bot) -> None:
             return
 
         if action in {"edit_title", "edit_description", "colour", "add_field", "edit_field"}:
-            if action in {"add_field", "edit_field"} and action == "add_field":
+            if action in {"add_field", "edit_field"}:
+                # Never let a half-edited field publish with an old value.
                 draft["field_name"] = ""
                 draft["field_value"] = ""
             form_details = {
