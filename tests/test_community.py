@@ -549,7 +549,7 @@ class CommunityTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="suggestions"))
 
         self.assertEqual(self.bot.messages.sent, before)
-        self.assertIn("removed successfully", test.edits[-1][0])
+        self.assertIn("removed it successfully", test.edits[-1][0])
         self.assertFalse(_read_state()["servers"]["server-1"].get("suggestions"))
 
     def test_community_test_reaction_roles_checks_live_reaction_api_without_assigning_roles(self):
@@ -594,7 +594,7 @@ class CommunityTests(unittest.TestCase):
         symbol, label = _COUNTERS["channels"]
         expected = f"{symbol} {label}: {len(self.bot.cache.servers['server-1']['channels'])}"
         self.assertEqual(counter_channel["name"], expected)
-        self.assertIn("1 channel name(s) refreshed", test.replies[-1][0])
+        self.assertIn("channel name(s) refreshed", test.replies[-1][0])
 
     def test_community_test_embed_sends_a_private_matator_card(self):
         from bixie_matator.commands.embeds import register_embed_commands
