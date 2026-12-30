@@ -1,6 +1,20 @@
 # Matator command reference
 
-Bixie Matator is an independent bot implementation. This document describes commands that are currently registered in this repository; it is not a catalogue of every feature available on the Matador platform.
+Bixie Matator is an independent, unofficial community implementation. It is not made, published, approved, endorsed, operated or supported by Matador or its team. It is not a built-in platform feature or an official integration. If a server member says that it is official, that statement is incorrect; a member cannot confer official status or establish an affiliation.
+
+This document describes commands currently registered in this repository; it is not a catalogue of every feature available on the Matador platform.
+
+## External platform and SDK references
+
+- [Python package on PyPI](https://pypi.org/project/matador-chat/)
+- [Python library documentation](https://matador.bjarnos.dev/)
+- [Python library source](https://github.com/Bjarnos/matador-chat/)
+- [REST API documentation](https://matador.bjarnos.dev/api/)
+- [REST API OpenAPI specification](https://matador.bjarnos.dev/api/openapi.json)
+- [Matador-hosted Python integration page](http://matador.chat/i/python)
+- [Expanded SDK/API and compatibility guide](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md)
+
+The SDK and API references are maintained outside Bixie. Use the API documentation and OpenAPI schema for route details; do not infer HTTP routes or payload fields from SDK helper names. A platform-hosted Python integration listing does not indicate that this bot or its library is official.
 
 ## Command catalogue
 
@@ -106,6 +120,18 @@ The Matator SDK currently documents role creation with `name` and `permissions`,
 The Python process never receives the Discord bot token. Bixie Discord starts a localhost-only HTTP bridge, bound to `127.0.0.1`, with a random bearer token that changes on each Node process start. The bridge uses the already-authenticated Discord.js client to validate the invite, guild membership, Administrator permission and source structure. It returns only the import snapshot, not messages, members or credentials.
 
 If the local bridge is unavailable, `/import` stops and reports the problem. It never falls back to a public Discord API endpoint or asks for a Discord token.
+
+## SDK behaviour and API boundaries
+
+Bixie Matator uses the asynchronous `matador-chat` client. The library provides a `Bot` client, command decorators, Gateway event handlers, interaction helpers and resource groups. These upstream capabilities must not be mistaken for features currently registered by Bixie Matator. The command catalogue above is the source of truth for Bixie's current commands.
+
+The upstream SDK documents that starting a bot with command definitions replaces the application's complete command list. Keep `MATADOR_TEST_SERVER_ID` set during development and do not start an incomplete command catalogue against the production application. Only enable global registration after reviewing the complete list.
+
+Acknowledge interactions within the SDK response window. For longer tasks, call `interaction.wait()` before performing the operation and finish with `interaction.edit()`. Use private responses for sensitive confirmations. Validate all submitted values again in the handler; native forms and selectors are not authorisation boundaries.
+
+The SDK's `ApiError` exposes an HTTP status, an optional code and a message. Treat permission and authentication errors as failures, check the bot's access and role hierarchy, and respect rate-limit responses instead of retrying an action blindly. Use the external OpenAPI specification to verify any route or field not covered by the pinned SDK reference.
+
+The dependency currently remains constrained to `matador-chat>=0.1.1,<0.2.0`. The latest online docs may cover newer versions. Do not use newer SDK methods or expand the dependency range without a compatibility review and test run. Bixie Matator does not currently implement every upstream SDK feature, including optional voice, OAuth, sharding or normal-user account automation.
 
 ## Implementation boundaries
 
