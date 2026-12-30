@@ -1,4 +1,4 @@
-"""Small starter command catalogue for the Matador application."""
+"""Catálogo inicial, único y en español para Bixie en Matador."""
 
 from __future__ import annotations
 
@@ -6,26 +6,29 @@ from matador import Bot
 
 
 def register_core_commands(bot: Bot) -> None:
-    """Register the complete starter command set for this project."""
+    """Registrar el catálogo inicial sin nombres duplicados."""
 
-    @bot.command("ping", "Check whether Bixie is responding on Matador")
+    @bot.command("ping", "Comprueba si Bixie responde en Matador")
     async def ping(interaction):
-        await interaction.reply("Pong. Bixie is responding on Matador.", private=True)
-
-    @bot.command("about", "Learn about Bixie on Matador")
-    async def about(interaction):
         await interaction.reply(
-            "Bixie on Matador is an independent implementation. "
-            "Its commands, events and data are separate from the Discord bot.",
+            "¡Pong! Bixie está respondiendo en Matador.",
             private=True,
         )
 
-    @bot.command("help", "Show the available starter commands")
+    @bot.command("acerca", "Conoce Bixie en Matador")
+    async def about(interaction):
+        await interaction.reply(
+            "Bixie en Matador es una implementación independiente. "
+            "Sus comandos, eventos y datos están separados del bot de Discord.",
+            private=True,
+        )
+
+    @bot.command("ayuda", "Muestra los comandos disponibles")
     async def help_command(interaction):
         await interaction.reply(
-            "Bixie · Matador commands\n"
-            "/ping — Check whether the bot is responding.\n"
-            "/about — Learn about this Matador instance.\n"
-            "/help — Show this command list.",
+            "Bixie · Comandos de Matador\n"
+            "/ping — Comprueba si el bot responde.\n"
+            "/acerca — Información sobre esta instancia de Matador.\n"
+            "/ayuda — Muestra esta lista de comandos.",
             private=True,
         )
