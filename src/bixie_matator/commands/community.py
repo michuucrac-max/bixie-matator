@@ -794,6 +794,321 @@ async def _start_setup_form(interaction: Any, token: str, draft: dict[str, Any])
         )
 
 
+
+
+async def _send_test_dm(bot: Any, user_id: str, *, content: str | None = None, cards=None) -> str:
+    """Open the caller's direct-message channel and send a test payload."""
+    dm = await bot.dms.open(users=[user_id])
+    dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
+    if not dm_id:
+        raise RuntimeError("Matator did not return a direct-message channel.")
+    fields = {"cards": cards} if cards is not None else {}
+    await bot.messages.send(dm_id, content, **fields)
+    return dm_id
+
+
+async def _test_community_feature(interaction: Any, bot: Any, server_id: str, feature: str) -> None:
+    """Run one real feature test while keeping destructive side effects out of scope."""
+    user_id = _interaction_user_id(interaction)
+    user = getattr(interaction, "user", None)
+    user_name = str(user.get("name") or user.get("username") or user.get("global_name") or user_id) if isinstance(user, Mapping) else user_id
+    server_name = _server_name(bot, server_id)
+    config = _server_config(server_id)
+
+    if feature in {"welcome", "farewell"}:
+        setting = config.get(feature)
+        if not isinstance(setting, Mapping):
+            await interaction.reply(f"{feature.title()} is not configured in this server yet.", private=True)
+            return
+        channel_id = _valid_channel(bot, server_id, setting.get("channel_id"))
+        template = str(setting.get("message") or "")
+        if not channel_id or not template:
+            await interaction.reply(f"The configured {feature} channel or message is missing. Review Community Setup.", private=True)
+            return
+        # A real join has a member profile; a leave event only gives us the user ID.
+        rendered_user = _member_name({"user": user}) if feature == "welcome" else user_id
+        rendered = _render_template(
+            template,
+            user=rendered_user,
+            user_id=user_id,
+            server=server_name,
+        )
+        await interaction.wait(content=f"Sending your configured {feature} message privately…", private=True)
+        try:
+            await _send_test_dm(bot, user_id, content=rendered)
+        except Exception:
+            log.exception("Community Test could not send the %s preview by direct message.", feature)
+            await interaction.edit(f"I could not send the {feature} test by direct message. Check your Matator DM settings and bot access.")
+            return
+        server = _cached_server(bot, server_id)
+        channels = server.get("channels", []) if isinstance(server, Mapping) else []
+        channel_name = next(
+            (str(item.get("name") or channel_id) for item in channels
+             if isinstance(item, Mapping) and str(item.get("id")) == channel_id),
+            channel_id,
+        )
+        await interaction.edit(
+            f"Your configured {feature} message was sent to your direct messages. "
+            f"It was rendered with your account details; the normal destination is **#{channel_name}**. "
+            "No public test message was posted."
+        )
+        return
+
+    if feature == "verification":
+        panels = _verification_panels(config)
+        if not panels:
+            await interaction.reply("CAPTCHA verification has no active panel to test. Create one in Community Setup first.", private=True)
+            return
+        panel = panels[0]
+        channel_id = _valid_channel(bot, server_id, panel.get("channel_id"))
+        role_info = _valid_automation_role(bot, server_id, panel.get("role_id"))
+        method = _normalise_captcha_method(panel.get("method"))
+        if not channel_id or not role_info or not method or not panel.get("message_id"):
+            await interaction.reply("The first active CAPTCHA panel is incomplete or uses an unsafe role. Review Community Setup.", private=True)
+            return
+        try:
+            messages = await bot.messages.list(channel_id, around=str(panel["message_id"]))
+            if not any(_message_id(item) == str(panel["message_id"]) for item in (messages or [])):
+                await interaction.reply("The configured CAPTCHA panel message could not be found. Republish it from Community Setup.", private=True)
+                return
+        except Exception:
+            log.exception("Community Test could not read the configured CAPTCHA panel.")
+            await interaction.reply("I could not read the configured CAPTCHA panel. Check the bot's channel access.", private=True)
+            return
+        try:
+            expires_seconds = max(60, min(1800, int(panel.get("expires_seconds") or 300)))
+            max_attempts = max(1, min(10, int(panel.get("max_attempts") or 5)))
+        except (TypeError, ValueError):
+            await interaction.reply("The CAPTCHA expiry or attempt limit is invalid. Reconfigure the panel.", private=True)
+            return
+
+        nonce = secrets.token_hex(8)
+        test_panel_id = f"test-{panel.get('id') or 'panel'}"
+        key = _captcha_key(server_id, user_id, test_panel_id)
+        existing_nonce = _ACTIVE_CAPTCHA_KEYS.get(key)
+        existing = _ACTIVE_CAPTCHAS.get(existing_nonce or "")
+        if existing and time.monotonic() < float(existing.get("expires_at", 0)):
+            await interaction.reply("You already have a CAPTCHA test open. Finish it or let it expire first.", private=True)
+            return
+        if existing_nonce:
+            _clear_captcha(existing_nonce)
+
+        challenge: dict[str, Any] = {
+            "nonce": nonce,
+            "server_id": server_id,
+            "user_id": user_id,
+            "panel_id": test_panel_id,
+            "role_id": role_info[0],
+            "method": method,
+            "attempts_left": max_attempts,
+            "expires_at": time.monotonic() + expires_seconds,
+            "key": key,
+            "panel": dict(panel),
+            "test_only": True,
+        }
+
+        if method == "buttons":
+            challenge.update(_make_button_challenge())
+            challenge["progress"] = 0
+            challenge["ready_at"] = time.monotonic() + _BUTTON_WORD_DISPLAY_SECONDS
+            _ACTIVE_CAPTCHAS[nonce] = challenge
+            _ACTIVE_CAPTCHA_KEYS[key] = nonce
+            await interaction.reply(
+                f"**CAPTCHA TEST · {panel.get('name') or 'Verification panel'}**\n"
+                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; rebuild it using the buttons.\n"
+                "Passing this test will not assign a role.",
+                buttons=_captcha_buttons(nonce, challenge["choices"]),
+                private=True,
+            )
+            _schedule_button_word_hide(interaction, nonce)
+            return
+
+        if method == "code":
+            answer = f"{secrets.randbelow(900000) + 100000:06d}"
+            prompt = (
+                "**Bixie CAPTCHA test**\n"
+                f"Your test code is: {answer}\n"
+                f"Reply with the six digits within {expires_seconds} seconds. "
+                "Completing this test will not assign a role."
+            )
+        elif method == "math":
+            left = secrets.randbelow(9) + 2
+            right = secrets.randbelow(9) + 2
+            answer = str(left + right)
+            prompt = (
+                "**Bixie CAPTCHA test**\n"
+                f"Complete: {left} + {right} = ?\n"
+                f"Reply with the result within {expires_seconds} seconds. "
+                "Completing this test will not assign a role."
+            )
+        else:
+            await interaction.reply("This CAPTCHA method is not supported by the test runner.", private=True)
+            return
+
+        challenge["answer"] = answer
+        await interaction.wait(content="Opening a private CAPTCHA test…", private=True)
+        try:
+            dm = await bot.dms.open(users=[user_id])
+            dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
+            if not dm_id:
+                raise RuntimeError("Matator did not return a direct-message channel.")
+            challenge["dm_channel_id"] = dm_id
+            _ACTIVE_CAPTCHAS[nonce] = challenge
+            _ACTIVE_CAPTCHA_KEYS[key] = nonce
+            await bot.messages.send(dm_id, prompt)
+        except Exception:
+            _clear_captcha(nonce)
+            log.exception("Community Test could not send a private CAPTCHA test.")
+            await interaction.edit("I could not send the CAPTCHA test by DM. Check your Matator direct-message settings.")
+            return
+        await interaction.edit(
+            f"The **{method}** CAPTCHA test for **{panel.get('name') or 'the first active panel'}** was sent by DM. "
+            "Reply there to complete it; no role will be assigned."
+        )
+        return
+
+    if feature in {"suggestions", "introductions"}:
+        key = "suggestion_channel_id" if feature == "suggestions" else "introduction_channel_id"
+        channel_id = _valid_channel(bot, server_id, config.get(key))
+        if not channel_id:
+            await interaction.reply(f"{feature.title()} is not configured with a valid text channel. Review Community Setup.", private=True)
+            return
+        if feature == "suggestions":
+            card = {
+                "title": "[BIXIE TEST] Community suggestion",
+                "text": "Temporary test card. This is not a real suggestion and is not stored in the suggestion database.",
+                "color": _DEFAULT_CARD_COLOUR,
+                "fields": [{"name": "Submitted by", "value": user_name}, {"name": "Votes", "value": "👍 0  ·  👎 0"}],
+            }
+        else:
+            card = {
+                "title": f"[BIXIE TEST] Meet {user_name}"[:100],
+                "text": "Temporary test introduction card. It is not saved as a member introduction.",
+                "color": _DEFAULT_CARD_COLOUR,
+            }
+        await interaction.wait(content=f"Testing {feature} channel publishing…", private=True)
+        try:
+            message = await bot.messages.send(channel_id, cards=[card])
+            message_id = _message_id(message)
+            if not message_id:
+                raise RuntimeError("Matator did not return a message ID for the test card.")
+        except Exception:
+            log.exception("Community Test could not publish a temporary %s card.", feature)
+            await interaction.edit(f"The {feature} test card could not be published. Check the configured channel and the bot's send-message permission.")
+            return
+        try:
+            await bot.messages.delete(channel_id, message_id)
+        except Exception:
+            log.exception("Community Test published but could not remove its temporary %s card.", feature)
+            await interaction.edit(
+                f"The {feature} test card was published, so sending works, but Matator would not remove it. "
+                f"The clearly marked test card remains in channel {channel_id} (message {message_id})."
+            )
+            return
+        await interaction.edit(
+            f"The {feature} channel accepted a temporary test card and Bixie removed it successfully. "
+            "No suggestion or introduction record was created."
+        )
+        return
+
+    if feature == "reaction-roles":
+        try:
+            from .role_setup import _available_roles, _read_state as read_role_state
+            role_state = read_role_state()
+            panels = [
+                item for item in role_state.get("reaction_panels", [])
+                if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
+            ]
+            if not panels:
+                await interaction.reply("No reaction-role panel is configured in this server.", private=True)
+                return
+            panel = panels[0]
+            channel_id = str(panel.get("channel_id") or "")
+            message_id = str(panel.get("message_id") or "")
+            entries = panel.get("roles", [])
+            available = {str(item.get("id")) for item in _available_roles(bot, server_id)}
+            entry = next(
+                (item for item in entries if isinstance(item, Mapping)
+                 and str(item.get("role_id") or "") in available and str(item.get("emoji") or "")),
+                None,
+            )
+            if not _valid_channel(bot, server_id, channel_id) or not message_id or not entry:
+                await interaction.reply("The first reaction-role panel is missing its channel, message or a safe role mapping.", private=True)
+                return
+            messages = await bot.messages.list(channel_id, around=message_id)
+            if not any(_message_id(item) == message_id for item in (messages or [])):
+                await interaction.reply("The configured reaction-role message could not be found. Rebuild the panel with /role-setup.", private=True)
+                return
+            emoji = str(entry["emoji"])
+            await interaction.wait(content="Checking reaction access on the configured panel…", private=True)
+            await bot.messages.react(channel_id, message_id, emoji)
+            try:
+                await bot.messages.unreact(channel_id, message_id, emoji)
+            except Exception:
+                log.exception("The reaction-role test could not remove its temporary bot reaction.")
+                await interaction.edit(
+                    f"Matador accepted the test reaction **{emoji}**, but Bixie could not remove it. "
+                    "The bot reaction may remain on the panel. No member role was changed."
+                )
+                return
+            await interaction.edit(
+                f"The configured reaction-role message accepted and removed a test reaction (**{emoji}**). "
+                "This checks the panel and reaction API; it does not grant or remove a member role."
+            )
+        except Exception:
+            log.exception("Community Test could not exercise the reaction-role panel.")
+            await interaction.edit("The reaction-role test failed. Check the saved panel, channel access and Matator reaction permissions.")
+        return
+
+    if feature == "counters":
+        try:
+            from .role_setup import _refresh_server_counters
+            result = await _refresh_server_counters(bot, server_id)
+            total = int(result.get("total", 0))
+            if total == 0:
+                await interaction.reply("No live counters are configured in this server. Run /counter-setup first.", private=True)
+                return
+            updated = int(result.get("updated", 0))
+            unchanged = int(result.get("unchanged", 0))
+            failed = int(result.get("failed", 0))
+            unavailable = int(result.get("unavailable", 0))
+            await interaction.reply(
+                f"Counter test finished: **{updated}** channel name(s) refreshed, **{unchanged}** already current, "
+                f"**{failed}** update(s) rejected and **{unavailable}** counter(s) unavailable. "
+                "This runs the same refresh operation used by the live counter events.",
+                private=True,
+            )
+        except Exception:
+            log.exception("Community Test could not refresh live counters.")
+            await interaction.reply("The counter test failed. Check the counter state, Gateway cache and channel permissions.", private=True)
+        return
+
+    if feature == "embed":
+        try:
+            from .embeds import build_embed_card
+            card = build_embed_card({
+                "title": "Bixie · Embed test",
+                "description": "This private test checks the Matator card builder and message endpoint.",
+                "colour": _DEFAULT_CARD_COLOUR,
+                "field_name": "Result",
+                "field_value": "No card was published in a server channel.",
+            })
+            await interaction.wait(content="Sending a private embed-card test…", private=True)
+            await _send_test_dm(bot, user_id, cards=[card])
+        except Exception:
+            log.exception("Community Test could not send an embed-card test.")
+            await interaction.edit("The embed-card test failed. Check the card builder and direct-message access.")
+            return
+        await interaction.edit("The embed card was built and sent to your direct messages. Nothing was published in a server channel.")
+        return
+
+    await interaction.reply(
+        "Choose a feature: welcome, farewell, verification, suggestions, introductions, reaction-roles, counters or embed. "
+        "Run /community-test without a feature to inspect the saved configuration.",
+        private=True,
+    )
+
+
 def register_community_commands(bot: Bot) -> None:
     """Register a compact setup dashboard, diagnostics and member-facing actions."""
 
@@ -1180,12 +1495,26 @@ def register_community_commands(bot: Bot) -> None:
 
         await interaction.reply("That Community Setup form is not recognised.", private=True)
 
-    # ── Community Test: read-only checks, no messages or roles are changed ──
+    # ── Community Test: real per-feature tests plus optional diagnostics ───
 
-    @bot.command("community-test", "Run live, read-only diagnostics on this server's community features")
-    async def community_test(interaction):
+    @bot.command(
+        "community-test",
+        "Run a real test of one configured community feature, or inspect all settings",
+        options=[{
+            "name": "feature",
+            "about": "Feature to exercise; leave blank to run the full diagnostic",
+            "kind": "text",
+            "required": False,
+            "choices": ["welcome", "farewell", "verification", "suggestions", "introductions", "reaction-roles", "counters", "embed"],
+        }],
+    )
+    async def community_test(interaction, feature=None):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
+            return
+        feature = str(feature or "").strip().casefold()
+        if feature:
+            await _test_community_feature(interaction, bot, server_id, feature)
             return
 
         await interaction.wait(content="Checking Bixie community features and saved resources…", private=True)
@@ -1683,6 +2012,13 @@ def register_community_commands(bot: Bot) -> None:
             )
             return
 
+        if challenge.get("test_only"):
+            _clear_captcha(nonce)
+            await interaction.update(
+                "CAPTCHA test passed. The challenge flow works; no member role was assigned or changed.",
+                buttons=[],
+            )
+            return
         ok, result = await _assign_verification_role(
             bot,
             challenge["panel"],
@@ -1730,6 +2066,13 @@ def register_community_commands(bot: Bot) -> None:
             return
         answer = "".join(content.split())
         if secrets.compare_digest(answer, str(challenge.get("answer") or "")):
+            if challenge.get("test_only"):
+                _clear_captcha(nonce)
+                await bot.messages.send(
+                    channel_id,
+                    "CAPTCHA test passed. The private challenge flow works; no member role was assigned or changed.",
+                )
+                return
             ok, result = await _assign_verification_role(
                 bot,
                 challenge["panel"],
