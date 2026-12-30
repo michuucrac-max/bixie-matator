@@ -192,11 +192,10 @@ def register_embed_commands(bot: Bot) -> None:
             "field_name": "",
             "field_value": "",
         }
-        await _show_form(
-            interaction,
-            f"bixie_embed_description:{token}",
-            "Embed builder · Description",
-            [{"id": "description", "label": "Description (optional)", "long": True}],
+        await interaction.reply(
+            "The title has been saved. Continue to the description step.",
+            buttons=[{"id": f"bixie_embed_action:{token}:continue_description", "label": "Continue to description", "main": True}],
+            private=True,
         )
 
     @bot.form("bixie_embed_description")
@@ -220,6 +219,24 @@ def register_embed_commands(bot: Bot) -> None:
         draft = _draft_for(interaction, token)
         if not separator or not draft:
             await interaction.reply("This embed draft expired or belongs to someone else. Run /embed again.", private=True)
+            return
+
+        if action == "continue_description":
+            await _show_form(
+                interaction,
+                f"bixie_embed_description:{token}",
+                "Embed builder · Description",
+                [{"id": "description", "label": "Description (optional)", "long": True}],
+            )
+            return
+
+        if action == "continue_field_value":
+            await _show_form(
+                interaction,
+                f"bixie_embed_field_value:{token}",
+                "Embed builder · Field value",
+                [{"id": "field_value", "label": "Field value", "long": True}],
+            )
             return
 
         if action == "cancel":
@@ -343,11 +360,10 @@ def register_embed_commands(bot: Bot) -> None:
             return
         draft["field_name"] = field_name
         draft["created_at"] = time.monotonic()
-        await _show_form(
-            interaction,
-            f"bixie_embed_field_value:{token}",
-            "Embed builder · Field value",
-            [{"id": "field_value", "label": "Field value", "long": True}],
+        await interaction.reply(
+            "The field name has been saved. Continue to enter its value.",
+            buttons=[{"id": f"bixie_embed_action:{token}:continue_field_value", "label": "Continue to field value", "main": True}],
+            private=True,
         )
 
     @bot.form("bixie_embed_field_value")
