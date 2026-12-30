@@ -261,6 +261,53 @@ class DiscordImportTranslationTests(unittest.TestCase):
             ["role-high", "role-low", "role-other"],
         )
 
+    def test_reconciliation_adopts_existing_roles_and_does_not_create_unmatched_roles(self):
+        destination_roles = [
+            {"id": "existing-role-a", "name": "Members", "permissions": "0", "position": 1},
+            {"id": "existing-role-b", "name": "Moderators", "permissions": "4", "position": 2},
+        ]
+        bot = FakeBot(roles=destination_roles)
+        snapshot = make_snapshot(
+            roles=[
+                {
+                    "id": "source-role-a",
+                    "name": "Members",
+                    "permissions": "0",
+                    "colour": 0,
+                    "position": 1,
+                    "managed": False,
+                },
+                {
+                    "id": "source-role-b",
+                    "name": "Moderators",
+                    "permissions": str(1 << 28),
+                    "colour": 0xFF0000,
+                    "position": 10,
+                    "managed": False,
+                },
+                {
+                    "id": "source-role-c",
+                    "name": "Missing role",
+                    "permissions": "0",
+                    "colour": 0,
+                    "position": 20,
+                    "managed": False,
+                },
+            ],
+            channels=[],
+        )
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(
+            os.environ,
+            {"BIXIE_MATATOR_IMPORT_STATE": os.path.join(directory, "state.json")},
+        ):
+            report = asyncio.run(import_discord_structure(bot, "destination-server", snapshot))
+
+        self.assertEqual(report["roles_created"], 0)
+        self.assertEqual(report["roles_updated"], 2)
+        self.assertEqual(report["roles_missing"], 1)
+        self.assertEqual(bot.roles.created, [])
+
     def test_member_specific_access_is_skipped_but_channel_is_kept_private_by_default(self):
         bot = FakeBot()
         snapshot = make_snapshot(
