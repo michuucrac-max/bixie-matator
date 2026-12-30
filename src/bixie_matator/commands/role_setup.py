@@ -724,7 +724,8 @@ def register_role_setup_commands(bot: Bot) -> None:
         "Rename a channel to show a live member, channel or role count",
         options=[
             {"name": "channel", "about": "Existing channel to use as the counter", "kind": "channel", "required": True},
-            {"name": "kind", "about": "Type: members, channels or roles", "kind": "text", "required": True},
+            {"name": "kind", "about": "Counter type", "kind": "text", "required": True,
+             "choices": ["members", "channels", "roles"]},
         ],
     )
     async def counter_setup(interaction, channel, kind):
@@ -869,3 +870,14 @@ def register_role_setup_commands(bot: Bot) -> None:
     @bot.on("SERVER_UPDATE")
     async def update_counters_server(event):
         await refresh_counter_event(event, server_key="id")
+
+    @bot.on("READY")
+    async def refresh_counters_after_gateway_ready(event):
+        state = _read_state()
+        server_ids = {
+            str(item.get("server_id"))
+            for item in state["counters"]
+            if isinstance(item, Mapping) and item.get("server_id")
+        }
+        for server_id in sorted(server_ids):
+            await _refresh_server_counters(bot, server_id)
