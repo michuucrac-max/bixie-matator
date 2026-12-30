@@ -252,6 +252,10 @@ class CommunityTests(unittest.TestCase):
         suggestion = self.bot.messages.sent[-1]
         self.assertEqual(suggestion["channel_id"], "suggestions")
         self.assertIn("monthly community game night", suggestion["cards"][0]["text"])
+        saved = _read_state()["servers"]["server-1"]["suggestions"]
+        self.assertEqual(len(saved), 1)
+        self.assertEqual(saved[0]["message_id"], suggestion["id"])
+        self.assertEqual(saved[0]["channel_id"], "suggestions")
 
         vote = FakeInteraction(
             channel_id="suggestions",
@@ -260,7 +264,7 @@ class CommunityTests(unittest.TestCase):
             user_id="voter-1",
         )
         asyncio.run(self.bot._handlers[("button", "bixie_suggestion_vote")](vote))
-        self.assertEqual(len(vote.updates), 1)
+        self.assertEqual(len(vote.updates), 1, f"Replies: {vote.replies}; message: {vote.message}; server: {vote.server_id}")
         self.assertEqual(vote.updates[0][1]["buttons"][0]["label"], "👍 1")
 
         review = FakeInteraction(channel_id="welcome")
