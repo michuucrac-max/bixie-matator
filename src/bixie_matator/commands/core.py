@@ -36,7 +36,13 @@ def register_core_commands(bot: Bot) -> None:
             "/role-delete — Delete a role after confirmation.\n"
             "/role-assign — Assign a role to a member.\n"
             "/role-remove — Remove a role from a member.\n"
-            "/import — Import Discord channels, roles and translated permissions.\n"
+            "/role-setup — Create an emoji reaction-role panel.\n"
+            "/autorole-add — Assign a role automatically to new members.\n"
+            "/autorole-remove — Remove an automatic join role.\n"
+            "/autorole-list — List automatic join roles.\n"
+            "/counter-setup — Show a live member, channel or role count in a channel name.\n"
+            "/counter-remove — Stop a live counter and restore the channel name.\n"
+            "/import — Import Discord channels, categories and roles.\n"
             "/help — Show this command list.",
             private=True,
         )
