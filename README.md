@@ -10,7 +10,7 @@ This is the initial runtime foundation. It currently registers a small, test-ser
 
 - `ping` — confirms that the Matator bot is responding.
 - `about` — identifies this as Bixie's independent Matator instance.
-- `help` — lists the starter commands.
+- `/ayuda` — muestra los comandos disponibles.
 
 Features from the Discord bot will be rebuilt against Matator's native API and permission model. Discord command definitions, event payloads, permission bitfields and storage are not reused as platform implementations.
 
