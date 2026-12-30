@@ -22,6 +22,14 @@ Bixie Matator connects to the Matador platform through the community-maintained,
 
 These are external references, not Bixie-owned services. They may change independently. A platform-hosted integration page does not prove that Bixie or the SDK is officially endorsed.
 
+## Bixie Bridge integration
+
+Bixie Bridge is installed as a Python dependency and imported directly by the existing Matator process. The matching JavaScript package is installed in the Bixie Discord repository. Both applications call the same versioned translation rules in their own runtimes; Bixie Bridge does not run as a central translator server, separate bot, daemon or public API.
+
+The Bridge package is responsible for deterministic payload conversion. Discord and Matator clients, credentials, command registries and primary storage remain inside their respective repositories.
+
+The authenticated localhost endpoint mentioned in the `/import` section below is a separate, narrow handoff used only so the Node.js process can verify a Discord invite and provide a filtered structure snapshot to this Python process. It is not the Bixie Bridge runtime and does not relay ordinary messages or live events.
+
 ## Documentation
 
 - [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
