@@ -54,7 +54,7 @@ The catalogue is assembled centrally through `commands/registry.py`. The communi
 
 ### Bixie Relay
 
-Run `/bridge` in the Matator channel you want to connect and choose **Setup**. Enter the Discord invite link and its server ID. Bixie verifies that the invite belongs to that ID and that the Discord bot is already a member. Then run `/bridge setup` in the Discord channel, entering the Matator invite and server ID. The connection becomes active only when both sides point to each other's server IDs.
+Run `/bridge` in the Matator server and choose **Setup**. Select the Matator text channel that should receive messages from Discord, then enter the Discord invite link and its server ID. Bixie verifies that the invite belongs to that ID and that the Discord bot is already a member. Then run `/bridge setup` in Discord, select the Discord text channel that should receive Matator messages, and enter the Matator invite and server ID. The connection becomes active only when both selected channels and both server IDs match. The command's current invocation channel is not used as an implicit destination.
 
 Use `/bridge status` to check the connection and `/bridge disconnect` to remove the Matator side. Discord has matching `/bridge status` and `/bridge disconnect` subcommands. Messages are relayed as text with the source platform and username. Each user has a five-second cooldown; bot messages, webhooks, mentions and attachment-only messages are not relayed. The initial version does not copy attachments, embeds, reactions or edits.
 
