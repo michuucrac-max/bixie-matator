@@ -40,7 +40,7 @@ class BridgeCommandTests(unittest.TestCase):
                 return {
                     "id": server_id,
                     "channels": [
-                        {"id": "123456789012345678", "server_id": server_id, "kind": "text"},
+                        {"id": "123456789012345678", "server_id": server_id, "name": "general", "kind": "text"},
                         {"id": "123456789012345679", "server_id": "another-server", "kind": "text"},
                         {"id": "123456789012345680", "server_id": server_id, "kind": "voice"},
                     ],
@@ -61,6 +61,10 @@ class BridgeCommandTests(unittest.TestCase):
         )
         self.assertEqual(
             _resolve_selected_channel_id("general", "current-server", cache),
+            "123456789012345678",
+        )
+        self.assertEqual(
+            _resolve_selected_channel_id("discord-chat", "current-server", cache),
             "123456789012345678",
         )
         with self.assertRaisesRegex(ValueError, "different server"):
