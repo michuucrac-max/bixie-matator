@@ -204,9 +204,16 @@ class CommunityTests(unittest.TestCase):
             channel={"id": "rules"},
             role={"id": "verified"},
             title="Community rules",
-            rules="Be kind. Keep private information private.",
         ))
-        self.assertIn("published", setup.edits[-1][0].lower())
+        self.assertEqual(setup.forms[0]["fields"][0]["id"], "rules")
+        token = setup.forms[0]["id"].partition(":")[2]
+        publish = FakeInteraction(
+            channel_id="rules",
+            argument=token,
+            options={"rules": "Be kind. Keep private information private."},
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_verification_rules")](publish))
+        self.assertIn("published", publish.edits[-1][0].lower())
         panel = self.bot.messages.sent[-1]
         self.assertEqual(panel["channel_id"], "rules")
         self.assertEqual(panel["buttons"][0]["id"], "bixie_community_verify")
