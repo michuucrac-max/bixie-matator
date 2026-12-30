@@ -26,9 +26,11 @@ The catalogue is assembled centrally through `commands/registry.py`. Embed cards
 
 Run `/import` inside the destination Matator server. The caller must have Matator Admin. The form asks for a Discord invite link and the matching Discord server ID. Before showing a confirmation preview, Bixie's Discord process verifies that the invite belongs to that ID, that Bixie is already a member of the source server, and that Bixie has Discord Administrator permission there.
 
-The Discord bot token stays inside the Node.js Discord process. Matator receives a filtered source snapshot over a short-lived, authenticated localhost-only bridge; the token is not passed to the Python process. Existing Matator resources are not deleted. Import creates new roles and channels; it does not import members, messages or threads.
+The Discord bot token stays inside the Node.js Discord process. Matator receives a filtered source snapshot over a short-lived, authenticated localhost-only bridge; the token is not passed to the Python process. Existing Matator resources are not deleted. Import creates new roles and channels; it does not import members, role assignments, messages or threads.
 
-Discord permission bits are mapped by permission name to the documented Matator permission bit positions. Unsupported Discord permissions are omitted and counted in the result. Discord's decimal RGB role colours are converted to Matator-style hexadecimal colour strings. The pinned Matator SDK does not document role colour or category-parent fields, so the importer attempts those optional fields and reports when Matator rejects them. Member-specific channel overwrites are skipped because this import does not copy members. The default-role channel overwrite is applied first; if Matator rejects that privacy rule, the new channel is deleted rather than left potentially visible.
+Discord permission bits are mapped by permission name to the documented Matator permission bit positions. Unsupported permissions are omitted and counted. Discord's decimal RGB role colours are converted to Matator-style hexadecimal strings. The pinned Matator SDK does not document role-colour or channel-parent fields, so the importer tries those optional fields and reports when Matator rejects them.
+
+Channel visibility receives extra care: each imported channel gets an explicit Matator default-role View channel allow/deny derived from the source server's `@everyone` baseline and channel/category overwrites. If Matator rejects that default-role overwrite, the newly created channel is deleted; if deletion also fails, its ID is returned for manual review. The current adapter uses the destination server ID as the default-role reference for Matator's overwrite API; this convention is not specified by the pinned SDK reference and must be verified in the configured test server before production use. Other server-wide `@everyone` base permissions are not directly rewritten; only the view-visibility baseline and explicit channel overwrites are translated.
 
 Role commands require the Matator Admin or Manage roles permission in the interaction context. The permission check fails closed when Matator does not provide a recognised permission mask or server ID. The pinned community SDK exposes raw interaction data but does not formally specify those context fields; verify them with the configured test server before relying on role management. Matador's API remains the final authority and may reject changes when the bot lacks permission or role hierarchy.
 
@@ -113,7 +115,7 @@ MATATOR_HOME=/tmp/bixie-matator
 MATATOR_PYTHON=python3
 ```
 
-No Discord token needs to be added to Matator's environment manually. The Discord import bridge obtains access through the existing Node.js Discord client. Keep the Discord bot token in the existing protected `TOKEN` variable and never paste it into Matador.
+No Discord token needs to be added to Matator's environment manually. The Discord import bridge obtains access through the existing Node.js Discord client. Keep the Discord bot token in the existing protected `TOKEN` variable and never paste it into Matator.
 
 Use the bot token and application ID from the Matador developer portal. Keep `MATADOR_TEST_SERVER_ID` set while developing. Do not enable global command registration until the complete production command catalogue is ready: Matador's SDK replaces the application's whole command list when the bot starts.
 
