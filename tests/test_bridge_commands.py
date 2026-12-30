@@ -6,6 +6,7 @@ from matador import Bot
 from bixie_matator.commands.bridge import (
     _clean_id,
     _resolve_interaction_channel_id,
+    _is_permanent_channel_access_error,
     _safe_message_text,
     _validate_discord_invite,
     register_bridge_commands,
@@ -88,12 +89,15 @@ class BridgeCommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _clean_id("bad id", "Discord server ID")
 
-    def test_matator_channel_access_errors_are_recognised_by_http_status(self):
+    def test_permanent_matator_channel_access_errors_pause_delivery(self):
         from matador import ApiError
 
         for status in (401, 403, 404):
             error = ApiError(status, "not_found", "not visible", "POST /channels/{}/messages")
-            self.assertIn(error.status, {401, 403, 404})
+            self.assertTrue(_is_permanent_channel_access_error(error))
+
+        temporary = ApiError(500, "server_error", "temporary failure", "POST /channels/{}/messages")
+        self.assertFalse(_is_permanent_channel_access_error(temporary))
 
     def test_neutralises_mention_tokens_and_limits_message_length(self):
         text = _safe_message_text("@everyone hello <@123456789>")
