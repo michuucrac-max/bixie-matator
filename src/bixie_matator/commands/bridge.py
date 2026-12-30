@@ -198,13 +198,29 @@ def _resolve_selected_channel_id(value: Any, server_id: str, cache: Any) -> str:
                     break
         if other_server_id:
             raise ValueError("The selected Matator channel belongs to a different server.")
+        cached_channel_summary = [
+            {
+                "id": str(item.get("id") or item.get("channel_id") or ""),
+                "name": str(item.get("name") or "")[:80],
+                "kind": str(item.get("kind") or item.get("type") or ""),
+                "server_id": str(item.get("server_id") or ""),
+            }
+            for item in channels
+            if isinstance(item, Mapping)
+        ][:30]
+        cached_servers = getattr(cache, "servers", None) if cache is not None else None
+        cached_server_ids = list(cached_servers.keys())[:20] if isinstance(cached_servers, Mapping) else []
         log.warning(
             "Matator Relay could not resolve a selected channel in the active server cache "
-            "(server_id=%s, selected_value=%s, selected_name=%s, cached_channels=%s).",
+            "(server_id=%s, selected_value=%s, selected_name=%s, server_object_id=%s, "
+            "cached_channels=%s, cached_channel_summary=%s, cached_server_ids=%s).",
             server_id,
             channel_reference[:100],
             (selected_name or "")[:100],
+            str(server.get("id") or ""),
             len(channels),
+            cached_channel_summary,
+            cached_server_ids,
         )
         raise ValueError("Matator returned a channel that is not present in this server's current cache. Reopen /bridge and select the channel again after the channel list has refreshed.")
 
