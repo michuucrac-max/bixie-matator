@@ -475,6 +475,48 @@ class CommunityTests(unittest.TestCase):
             {"question": "Which game next?", "choices": ["Chess", "Trivia", "Drawing"], "hours": 48},
         )
 
+    def test_activities_setup_creates_a_scheduled_server_event(self):
+        session_token, _ = self.begin_section("activities")
+        create = self.interaction(argument=f"{session_token}:activity_event")
+        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        form_token = create.forms[-1]["id"].partition(":")[2]
+
+        submit = self.interaction(
+            argument=form_token,
+            options={
+                "name": "Community game night",
+                "starts": "2030-01-03T18:00:00-05:00",
+                "ends": "2030-01-03T20:00:00-05:00",
+                "place": "General voice room",
+            },
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
+        self.assertEqual(self.bot.events.created[0][0], "server-1")
+        self.assertEqual(self.bot.events.created[0][1]["name"], "Community game night")
+        self.assertGreater(
+            self.bot.events.created[0][1]["ends"],
+            self.bot.events.created[0][1]["starts"],
+        )
+
+    def test_activities_setup_publishes_an_announcement_card(self):
+        session_token, _ = self.begin_section("activities")
+        create = self.interaction(argument=f"{session_token}:activity_announce")
+        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        draft_token = create.updates[-1][1]["menus"][0]["id"].partition(":")[2]
+
+        channel_pick = self.interaction(argument=draft_token, values=["announcements"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
+        form_token = channel_pick.forms[-1]["id"].partition(":")[2]
+
+        submit = self.interaction(
+            argument=form_token,
+            options={"title": "Weekend event", "message": "Join us this Saturday."},
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
+        message = self.bot.messages.sent[-1]
+        self.assertEqual(message["channel_id"], "announcements")
+        self.assertEqual(message["cards"][0]["title"], "Weekend event")
+
     def test_aware_datetime_parser(self):
         self.assertEqual(
             _parse_aware_datetime("2030-01-03T18:00:00Z"),
