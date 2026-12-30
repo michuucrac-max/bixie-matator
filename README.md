@@ -22,6 +22,11 @@ Bixie Matator connects to the Matador platform through the community-maintained,
 
 These are external references, not Bixie-owned services. They may change independently. A platform-hosted integration page does not prove that Bixie or the SDK is officially endorsed.
 
+## Documentation
+
+- [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
+- [Command examples and Spanish meanings](docs/EXAMPLES.md) — practical slash-command examples, form walkthroughs, import checklist, troubleshooting and a small Spanish glossary. Command identifiers remain in English.
+
 ## Current status
 
 The project registers a modular, test-server-only command catalogue:
@@ -54,7 +59,7 @@ Role commands require the Matator Admin or Manage roles permission in the intera
 
 The obsolete quick-report component is not included. The visible command and response language is British English.
 
-The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md). The external SDK/API overview and compatibility warning are available in the [Bixie Matator external reference](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md).
+The detailed command catalogue, form limits, role permission rules and test instructions are documented in [docs/COMMANDS.md](docs/COMMANDS.md). Practical examples and Spanish command meanings are in [docs/EXAMPLES.md](docs/EXAMPLES.md). The external SDK/API overview and compatibility warning are available in the [Bixie Matator external reference](https://github.com/michuucrac-max/bixie-web/blob/main/docs/MATADOR_EXTERNAL_REFERENCE.md).
 
 ## Requirements
 
