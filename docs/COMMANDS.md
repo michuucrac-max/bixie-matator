@@ -128,6 +128,8 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/roles` | List cached server roles in position order. | Private reply; omits the default role, raw role IDs and permission masks. |
 | `/role-setup` | Create a message-based emoji reaction-role panel. | Requires Matador Admin or Manage roles. Supports up to 15 Unicode emoji mappings. Automated roles with Admin, Manage server or Manage roles are excluded. |
 | `/role-schedule` | Schedule a one-time role addition/removal, list pending/failed schedules or cancel a pending item. | Requires Matador Admin or Manage roles. Only cached members and existing non-privileged roles are accepted. Delays are 1–10,080 minutes; operations revalidate before execution and retry transient failures up to three times. |
+| `/channel-template` | List or apply a public channel preset (`minimal`, `community`, `gaming`, `support-public`). | Applying requires Admin or Manage channels. Existing names are skipped; channels use Matador's default permissions. It does not create private channels or overwrite permissions. |
+| `/role-template` | List or apply a role preset (`minimal`, `community`, `creator`). | Applying requires Admin or Manage roles. Existing names are skipped; only ordinary channel/message/attachment/reaction permissions are granted, never Admin, Manage server, Manage roles or moderation. |
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
 | `/autorole-remove` | Remove a role from the automatic join-role list. | Existing members keep the role; only future assignments stop. |
 | `/autorole-list` | List automatic join roles. | Private response. |
@@ -425,3 +427,10 @@ Run `/birthday action:set date:05-21` to opt in for this Matator server. Only mo
 A server administrator can configure an announcement channel with `/birthday action:set-channel channel:#birthdays`, disable it with `/birthday action:clear-channel`, and set the local time zone with `/birthday action:set-timezone timezone:America/Bogota`. The default time zone is UTC. Bixie groups opt-in members with the same birthday into one server message and marks each local date as announced to avoid repeating it every minute. If the message send fails, the date is not marked as announced and the next worker cycle retries it.
 
 Birthday data is separate from Discord and is stored under `$MATADOR_HOME/.state/birthdays.json`. Only administrators may configure the announcement channel or time zone; members can add or remove their own birthday.
+
+
+## Native templates
+
+`/channel-template action:list` displays the available presets. Apply one with `/channel-template action:apply template:community prefix:server`. Available presets are `minimal`, `community`, `gaming` and `support-public`. These are ordinary channels created with the server's default Matator permissions; they are not private ticket/support areas. Existing channel names are skipped and a failed API call stops the batch while reporting what was already created.
+
+`/role-template action:list` displays role presets. Apply with `/role-template action:apply template:community`. Available presets are `minimal`, `community` and `creator`. Only low-privilege chat permissions are assigned. No Admin, Manage server, Manage roles, channel-management, or moderation permissions are granted. Existing role names are skipped.
