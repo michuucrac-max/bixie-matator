@@ -7,6 +7,7 @@ from matador import Bot
 from .core import register_core_commands
 from .dashboard import register_dashboard_commands
 from .security import register_security_commands
+from .auto_react import register_auto_react_commands
 from .community import register_community_commands
 from .embeds import register_embed_commands
 from .imports import register_import_commands
@@ -20,6 +21,7 @@ _COMMAND_MODULES = (
     register_core_commands,
     register_dashboard_commands,
     register_security_commands,
+    register_auto_react_commands,
     register_community_commands,
     register_utility_commands,
     register_embed_commands,
