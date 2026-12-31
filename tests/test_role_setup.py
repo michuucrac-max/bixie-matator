@@ -108,7 +108,6 @@ class FakeInteraction:
         self.data = {"server_id": "server-1", "permissions": "1"}
         self.replies = []
         self.updates = []
-        self.forms = []
         self.waits = []
         self.edits = []
 
