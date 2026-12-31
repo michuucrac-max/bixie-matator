@@ -661,7 +661,7 @@ class CommunityTests(unittest.TestCase):
             if item["channel_id"] == "suggestions" and item.get("cards")
         )
         self.assertEqual(suggestion["channel_id"], "suggestions")
-        self.assertIn("Submit a vote", suggestion["menus"][0]["hint"])
+        self.assertIn("Cast or remove your vote", suggestion["menus"][0]["hint"])
         dm_messages = [item for item in self.bot.messages.sent if item["channel_id"] == "dm-member-1"]
         self.assertTrue(any("monthly community game night" not in item.get("content", "") for item in dm_messages))
         self.assertTrue(any("submitted" in item.get("content", "").lower() for item in dm_messages))
