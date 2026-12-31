@@ -105,7 +105,7 @@ class BirthdayTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "birthday")](interaction, action="remove")
 
         self.assertNotIn("member-1", birthday._read_state()["servers"]["server-1"]["members"])
-        self.assertIn("removed", interaction.replies[0][0])
+        self.assertIn("eliminó", interaction.replies[0][0])
 
     async def test_announcement_is_sent_once_for_the_local_server_day(self):
         birthday._change_server(
@@ -154,7 +154,7 @@ class BirthdayTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "birthday")](
             denied, action="set-channel", channel={"id": "birthdays"}
         )
-        self.assertIn("Manage server", denied.replies[0][0])
+        self.assertIn("Gestionar servidor", denied.replies[0][0])
 
         allowed = FakeInteraction(
             action="set-channel",
@@ -179,7 +179,7 @@ class BirthdayTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "birthday")](
             invalid, action="set-channel", channel={"id": "voice-1"}
         )
-        self.assertIn("text channel", invalid.replies[0][0])
+        self.assertIn("canal de texto", invalid.replies[0][0])
 
     async def test_time_zone_is_validated_before_persisting(self):
         birthday._change_server(
@@ -198,7 +198,7 @@ class BirthdayTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "birthday")](
             invalid, action="set-timezone", timezone="Mars/Olympus"
         )
-        self.assertIn("time zone", invalid.replies[0][0])
+        self.assertIn("zona horaria", invalid.replies[0][0])
         self.assertEqual(birthday._read_state()["servers"]["server-1"]["timezone"], "UTC")
 
         valid = FakeInteraction(
