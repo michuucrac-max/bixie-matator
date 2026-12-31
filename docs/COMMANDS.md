@@ -44,6 +44,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /role-assign person:@ExampleMember role:Community Support
 /role-remove person:@ExampleMember role:Community Support
 /role-delete role:Old Event Role confirm:true
+/roles
 /role-setup
 /role-schedule action:add member:@ExampleMember role:Community Helper minutes:60
 /role-schedule action:list
@@ -115,6 +116,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/role-delete` | Delete a selected role. | Requires Matador Admin or Manage roles and `confirm=true`. |
 | `/role-assign` | Assign a role to a selected member. | Requires Matador Admin or Manage roles. |
 | `/role-remove` | Remove a role from a selected member. | Requires Matador Admin or Manage roles. |
+| `/roles` | List cached server roles in position order. | Private reply; omits the default role, raw role IDs and permission masks. |
 | `/role-setup` | Create a message-based emoji reaction-role panel. | Requires Matador Admin or Manage roles. Supports up to 15 Unicode emoji mappings. Automated roles with Admin, Manage server or Manage roles are excluded. |
 | `/role-schedule` | Schedule a one-time role addition/removal, list pending/failed schedules or cancel a pending item. | Requires Matador Admin or Manage roles. Only cached members and existing non-privileged roles are accepted. Delays are 1–10,080 minutes; operations revalidate before execution and retry transient failures up to three times. |
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
