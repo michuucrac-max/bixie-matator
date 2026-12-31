@@ -952,13 +952,13 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
         _DRAFTS.pop(token, None)
         await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Se canceló la configuración de comunidad.")
     except ChatInputBusy as error:
-        await interaction.reply(str(error), private=True)
+        await interaction.reply("Ya hay otra entrada de texto en curso. Termina la anterior e inténtalo de nuevo.", private=True)
     except ChatInputTimeout:
         _DRAFTS.pop(token, None)
         await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "La configuración de comunidad venció porque no se recibió una respuesta.")
     except (ChatInputError, ValueError) as error:
         _DRAFTS.pop(token, None)
-        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "La configuración de comunidad se detuvo: " + str(error)[:500])
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "La configuración de comunidad se detuvo. Revisa los datos e inténtalo de nuevo.")
     except Exception:
         _DRAFTS.pop(token, None)
         log.exception("Comunidad chat setup failed for kind %s.", kind)
