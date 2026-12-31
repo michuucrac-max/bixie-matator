@@ -320,6 +320,7 @@ async def _show_channel_permission_panel(
     token: str,
     *,
     notice: str | None = None,
+    deferred: bool = False,
 ) -> None:
     session = _session_for(interaction, token)
     if not session:
@@ -368,11 +369,18 @@ async def _show_channel_permission_panel(
             text += "\nSe muestran los primeros 25 canales disponibles en el selector."
         if notice:
             text = f"{notice}\n\n{text}"
-        await interaction.update(
-            cards=[{"title": title, "text": text, "color": "#7653c9"}],
-            menus=menus,
-            buttons=[],
-        )
+        if deferred:
+            await interaction.edit(
+                cards=[{"title": title, "text": text, "color": "#7653c9"}],
+                menus=menus,
+                buttons=[],
+            )
+        else:
+            await interaction.update(
+                cards=[{"title": title, "text": text, "color": "#7653c9"}],
+                menus=menus,
+                buttons=[],
+            )
         return
 
     role_records = server.get("roles", []) if isinstance(server, Mapping) else []
@@ -447,11 +455,18 @@ async def _show_channel_permission_panel(
         })
     if len(role_choices) > 25:
         text += "\nEl selector muestra los primeros 25 roles."
-    await interaction.update(
-        cards=[{"title": title, "text": text, "color": "#7653c9"}],
-        menus=menus,
-        buttons=[],
-    )
+    if deferred:
+        await interaction.edit(
+            cards=[{"title": title, "text": text, "color": "#7653c9"}],
+            menus=menus,
+            buttons=[],
+        )
+    else:
+        await interaction.update(
+            cards=[{"title": title, "text": text, "color": "#7653c9"}],
+            menus=menus,
+            buttons=[],
+        )
 
 
 async def _channel_permission_operation(
@@ -481,6 +496,9 @@ async def _channel_permission_operation(
         return
     role_id = str(session.get("selected_target") or server_id)
     result = "No se realizó ningún cambio."
+    deferred = action not in {"configure", "unsync"}
+    if deferred:
+        await interaction.wait(content="Actualizando los permisos del canal…", private=True)
     try:
         if action == "configure":
             session["show_permission_menu"] = True
@@ -528,7 +546,7 @@ async def _channel_permission_operation(
     if action != "configure":
         session.pop("show_permission_menu", None)
         session.pop("selected_permission", None)
-    await _show_channel_permission_panel(interaction, bot, token, notice=result)
+    await _show_channel_permission_panel(interaction, bot, token, notice=result, deferred=deferred)
 
 
 def register_dashboard_commands(bot: Bot) -> None:
@@ -672,6 +690,7 @@ def register_dashboard_commands(bot: Bot) -> None:
         if mode not in {"allow", "deny", "inherit"} or permission not in CHANNEL_PERMISSION_TABLE or not channel:
             await interaction.reply("La selección no es válida. Vuelve a elegir el canal, permiso y resultado.", private=True)
             return
+        await interaction.wait(content="Actualizando el permiso del canal…", private=True)
         try:
             await _set_channel_permission(bot, server_id, channel_id, channel, role_id, permission, mode)
             label = CHANNEL_PERMISSION_TABLE[permission][0]
@@ -682,5 +701,5 @@ def register_dashboard_commands(bot: Bot) -> None:
         except Exception as error:
             notice = str(error) or "No se pudo actualizar el permiso."
         session.pop("selected_permission", None)
-        await _show_channel_permission_panel(interaction, bot, token, notice=notice)
+        await _show_channel_permission_panel(interaction, bot, token, notice=notice, deferred=True)
 
