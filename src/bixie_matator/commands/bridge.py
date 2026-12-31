@@ -109,10 +109,10 @@ def _resolve_interaction_channel_id(interaction: Any, server_id: str) -> str:
 
     interaction_server_id = extract_server_id(data) if isinstance(data, Mapping) else None
     if interaction_server_id and str(interaction_server_id) != str(server_id):
-        raise ValueError("The current Matator channel belongs to a different server context.")
+        raise ValueError("El canal actual de Matator pertenece a un contexto de servidor diferente.")
 
     if not channel_id:
-        raise ValueError("Run /bridge setup inside the Matator text channel you want to connect.")
+        raise ValueError("Ejecuta /bridge con la acción configurar dentro del canal de texto de Matator que quieras conectar.")
 
     resolved_id = _clean_id(channel_id, "Matator channel ID")
     channel = _interaction_field(interaction, "channel")
@@ -121,7 +121,7 @@ def _resolve_interaction_channel_id(interaction: Any, server_id: str) -> str:
         or _interaction_field(channel, "guild_id")
     )
     if channel_server_id and str(channel_server_id) != str(server_id):
-        raise ValueError("The current Matator channel belongs to a different server.")
+        raise ValueError("El canal actual de Matator pertenece a otro servidor.")
 
     raw_kind = (
         _interaction_field(channel, "kind")
@@ -130,7 +130,7 @@ def _resolve_interaction_channel_id(interaction: Any, server_id: str) -> str:
     )
     channel_kind = str(getattr(raw_kind, "value", raw_kind) or "").strip().lower()
     if channel_kind in {"voice", "stage", "category", "forum", "media"}:
-        raise ValueError("Run /bridge setup inside a regular text channel.")
+        raise ValueError("Ejecuta /bridge con la acción configurar dentro de un canal de texto normal.")
 
     log.info(
         "Using Matator interaction channel %s for Relay setup in server %s.",
@@ -143,7 +143,7 @@ def _resolve_interaction_channel_id(interaction: Any, server_id: str) -> str:
 def _validate_discord_invite(value: Any) -> str:
     raw = str(value or "").strip()
     if not raw or len(raw) > 500:
-        raise ValueError("Enter a valid Discord invite link.")
+        raise ValueError("Introduce un enlace de invitación de Discord válido.")
     parsed = urlparse(raw)
     if (
         parsed.scheme != "https"
@@ -152,7 +152,7 @@ def _validate_discord_invite(value: Any) -> str:
         or parsed.password
         or parsed.port
     ):
-        raise ValueError("Use an HTTPS Discord invite link from discord.gg or discord.com.")
+        raise ValueError("Usa un enlace HTTPS de invitación de Discord de discord.gg o discord.com.")
     return raw
 
 
@@ -160,10 +160,10 @@ def _relay_settings() -> tuple[str, str]:
     base_url = os.environ.get("BIXIE_MATATOR_RELAY_URL", "").strip().rstrip("/")
     token = os.environ.get("BIXIE_MATATOR_RELAY_TOKEN", "").strip()
     if not base_url or not token:
-        raise RuntimeError("Bixie Relay's authenticated local bridge is unavailable. Restart Matator from Bixie.")
+        raise RuntimeError("El puente local autenticado de Bixie Relay no está disponible. Reinicia Matator desde Bixie.")
     parsed = urlparse(base_url)
     if parsed.scheme != "http" or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-        raise RuntimeError("Bixie Relay's local bridge address is not trusted.")
+        raise RuntimeError("La dirección del puente local de Bixie Relay no es de confianza.")
     return base_url, token
 
 
@@ -183,7 +183,7 @@ async def _relay_request(method: str, route: str, *, params=None, payload=None) 
             except (aiohttp.ContentTypeError, json.JSONDecodeError):
                 result = {}
             if response.status < 200 or response.status >= 300:
-                detail = str(result.get("error") or "The Discord side rejected the Relay request.")
+                detail = str(result.get("error") or "El extremo de Discord rechazó la solicitud de Relay.")
                 raise RuntimeError(detail[:300])
             return result if isinstance(result, dict) else {}
 
