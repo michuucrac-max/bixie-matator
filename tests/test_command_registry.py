@@ -26,7 +26,7 @@ class CommandRegistryTests(unittest.TestCase):
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
                 "role-setup", "autorole-add", "autorole-remove", "autorole-list",
-                "counter-setup", "counter-remove", "role-schedule", "channel-template", "role-template", "channel-permissions", "import", "bridge",
+                "counter-setup", "counter-remove", "channel-permissions", "role-schedule", "channel-template", "role-template", "import", "bridge",
             ],
         )
         self.assertEqual(len(names), len(set(names)))
