@@ -444,7 +444,7 @@ def register_security_commands(bot: Bot) -> None:
         server_id = await _authorise(
             interaction,
             MANAGE_SERVER,
-            "Necesitas Administrar servidor o Administrador para consultar la configuración de seguridad.",
+            "Necesitas el permiso Gestionar servidor o Administrador de Matator para consultar la configuración de seguridad.",
         )
         if not server_id:
             return
@@ -480,8 +480,8 @@ def register_security_commands(bot: Bot) -> None:
                     "rol-exento-añadir", "rol-exento-retirar",
                 ],
             },
-            {"name": "channel", "about": "Canal para Honeypot, registros o excepción", "kind": "channel"},
-            {"name": "role", "about": "Rol exento de los filtros", "kind": "role"},
+            {"name": "channel", "about": "Canal para el Honeypot, los registros o las excepciones", "kind": "channel"},
+            {"name": "role", "about": "Rol exento de los filtros de seguridad", "kind": "role"},
             {"name": "value", "about": "Palabra o dominio que quieres añadir o retirar", "kind": "text"},
         ],
     )
@@ -489,7 +489,7 @@ def register_security_commands(bot: Bot) -> None:
         server_id = await _authorise(
             interaction,
             MANAGE_SERVER,
-            "Necesitas Administrar servidor o Administrador para cambiar la seguridad.",
+            "Necesitas el permiso Gestionar servidor o Administrador de Matator para cambiar la configuración de seguridad.",
         )
         if not server_id:
             return
@@ -601,7 +601,7 @@ def register_security_commands(bot: Bot) -> None:
             },
             {"name": "member", "about": "Miembro afectado", "kind": "person"},
             {"name": "reason", "about": "Motivo de la acción", "kind": "text"},
-            {"name": "minutes", "about": "Duración del timeout en minutos (1–40.320)", "kind": "number"},
+            {"name": "minutes", "about": "Duración del silencio temporal en minutos (1–40.320)", "kind": "number"},
             {"name": "amount", "about": "Cantidad de mensajes a eliminar (1–50)", "kind": "number"},
             {"name": "value", "about": "Número del reporte para resolver", "kind": "text"},
             {"name": "confirm", "about": "Confirma la acción irreversible", "kind": "flag"},
@@ -642,7 +642,7 @@ def register_security_commands(bot: Bot) -> None:
             await interaction.reply("Escribe un motivo para esta acción.", private=True)
             return
         if action in {"kick", "ban", "clear-warnings", "purge"} and confirm is not True:
-            await interaction.reply("Esta acción necesita confirm:true para continuar.", private=True)
+            await interaction.reply("Esta acción necesita confirmación explícita (confirm:true) para continuar.", private=True)
             return
 
         if action == "warn":
@@ -700,14 +700,14 @@ def register_security_commands(bot: Bot) -> None:
             try:
                 await bot.members.edit(server_id, member_id, quiet=duration)
             except ApiError as error:
-                await interaction.edit(f"Matator rechazó el timeout (HTTP {error.status}). Revisa permisos y jerarquía.")
+                await interaction.edit(f"Matator rechazó el silencio temporal (HTTP {error.status}). Revisa los permisos y la jerarquía de roles.")
                 return
             except Exception:
                 log.exception("Could not apply Matator member timeout.")
-                await interaction.edit("No se pudo aplicar el timeout. No se realizó otra acción.")
+                await interaction.edit("No se pudo aplicar el silencio temporal. No se realizó ninguna otra acción.")
                 return
             await _send_log(bot, _server_config(server_id), f"⏱️ Timeout\nMiembro ID: {member_id}\nDuración: {duration} min\nMotivo: {reason_text}\nModerador ID: {moderator_id}")
-            await interaction.edit(f"Timeout aplicado durante {duration} minuto(s).")
+            await interaction.edit(f"Silencio temporal aplicado durante {duration} minuto(s).")
             return
 
         if action == "untimeout":
@@ -719,10 +719,10 @@ def register_security_commands(bot: Bot) -> None:
                 return
             except Exception:
                 log.exception("Could not remove Matator member timeout.")
-                await interaction.edit("No se pudo retirar el timeout.")
+                await interaction.edit("No se pudo retirar el silencio temporal.")
                 return
-            await _send_log(bot, _server_config(server_id), f"🔓 Timeout retirado\nMiembro ID: {member_id}\nModerador ID: {moderator_id}")
-            await interaction.edit("Timeout retirado.")
+            await _send_log(bot, _server_config(server_id), f"🔓 Silencio temporal retirado\nMiembro ID: {member_id}\nModerador ID: {moderator_id}")
+            await interaction.edit("Se retiró el silencio temporal.")
             return
 
         if action in {"kick", "ban", "unban"}:
@@ -741,7 +741,7 @@ def register_security_commands(bot: Bot) -> None:
                 log.exception("Matator moderation action failed.")
                 await interaction.edit("La acción de moderación no se pudo completar.")
                 return
-            label = {"kick": "Miembro expulsado", "ban": "Miembro bloqueado", "unban": "Bloqueo retirado"}[action]
+            label = {"kick": "Miembro expulsado", "ban": "Miembro baneado", "unban": "Baneo retirado"}[action]
             await _send_log(bot, _server_config(server_id), f"🛡️ {label}\nMiembro ID: {member_id}\nMotivo: {reason_text or 'No indicado'}\nModerador ID: {moderator_id}")
             await interaction.edit(label + ".")
             return
@@ -756,7 +756,7 @@ def register_security_commands(bot: Bot) -> None:
                 return
             channel_id = str(getattr(interaction, "channel_id", "") or "")
             if not channel_id:
-                await interaction.reply("Ejecuta /mod purge dentro de un canal de texto.", private=True)
+                await interaction.reply("Ejecuta /mod con la acción purgar dentro de un canal de texto.", private=True)
                 return
             await interaction.wait(content=f"Eliminando hasta {count} mensajes…", private=True)
             try:
@@ -806,14 +806,14 @@ def register_security_commands(bot: Bot) -> None:
                         return True
                 return False
             resolved = _change_server(server_id, resolve_report)
-            await interaction.reply("Reporte marcado como resuelto." if resolved else "No encontré un reporte abierto con ese número.", private=True)
+            await interaction.reply("El reporte se marcó como resuelto." if resolved else "No encontré un reporte abierto con ese número.", private=True)
             return
 
     @bot.command(
         "report",
         "Envía un reporte privado al equipo de moderación",
         options=[
-            {"name": "reason", "about": "Describe qué ocurrió", "kind": "text", "required": True},
+            {"name": "reason", "about": "Describe lo que ocurrió", "kind": "text", "required": True},
             {"name": "member", "about": "Miembro relacionado con el reporte", "kind": "person"},
         ],
     )
