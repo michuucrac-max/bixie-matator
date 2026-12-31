@@ -462,7 +462,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
             permission="send_messages",
             mode="deny",
         )
-        self.assertIn("Admin or Manage channel", interaction.replies[0][0])
+        self.assertIn("Gestionar canales", interaction.replies[0][0])
         self.assertFalse(self.bot.channels.set_calls)
 
     async def test_channel_from_another_server_is_rejected(self):
@@ -474,7 +474,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
             permission="send_messages",
             mode="deny",
         )
-        self.assertIn("does not belong", interaction.replies[0][0])
+        self.assertIn("no pertenece", interaction.replies[0][0])
         self.assertFalse(self.bot.channels.set_calls)
 
     async def test_list_and_status_report_the_channel_permission_table(self):
@@ -494,9 +494,9 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
             channel={"id": "channel-public"},
             role={"id": "role-allowed"},
         )
-        self.assertIn("Target: **Allowed**", status.replies[0][0])
-        self.assertIn("View channel: **ALLOW**", status.replies[0][0])
-        self.assertIn("Send messages: **ALLOW**", status.replies[0][0])
+        self.assertIn("Rol: **Allowed**", status.replies[0][0])
+        self.assertIn("Ver canal: **PERMITIR**", status.replies[0][0])
+        self.assertIn("Enviar mensajes: **PERMITIR**", status.replies[0][0])
 
     def test_module_registers_one_command_and_one_channel_change_listener(self):
         self.assertEqual([item["name"] for item in self.bot._definitions], ["channel-permissions"])
