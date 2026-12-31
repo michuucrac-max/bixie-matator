@@ -91,8 +91,8 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Tarjetas nativas: /embed\n"
             "Contadores: /counter-setup y /counter-remove\n"
             "Diagnóstico de contadores: /community-test feature:counters\n\n"
-            "Autorreacciones, plantillas de canales/roles, emojis y carga de "
-            "archivos aún requieren migración y verificación de API."
+            "Autorreacciones nativas: /autoreact. Las plantillas de canales/roles, "
+            "emojis y cargas de archivos aún requieren migración y verificación de API."
         ),
     },
     "economy": {
