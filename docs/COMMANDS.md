@@ -95,6 +95,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
 | `/server` | Show a read-only summary of the current Matator server's cached channels, roles and members. | Requires a verified server context; member count is labelled unavailable if the Server members cache is disabled. |
 | `/placeholders` | List the three variables supported in community welcome/farewell templates. | Private reply; does not claim support for Discord-only variables. |
+| `/profile` | Show a member's Matator server profile, cached roles and Bixie XP level. | Requires the selected member to be present in the Gateway member cache; uses a private response. It does not provide social customization or follower features. |
 | `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
 | `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
 | `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |
@@ -157,6 +158,8 @@ The level system is opt-in per Matator server. It stores its own state in `$MATA
 /rank
 /rank user:@ExampleMember
 /leaderboard limit:10
+/profile
+/profile user:@ExampleMember
 /experience action:clear-channel
 /rankup action:disable
 ~~~
