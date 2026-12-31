@@ -162,7 +162,7 @@ async def _run_due_once(bot: Any, *, now: float | None = None) -> dict[str, int]
         display_names = ", ".join(names[:20])
         if len(names) > 20:
             display_names += f" and {len(names) - 20} more"
-        message = f"🎂 Happy birthday to {display_names}! Wishing you a lovely day."
+        message = f"🎂 ¡Feliz cumpleaños, {display_names}! Que tengas un día estupendo."
         try:
             await bot.messages.send(channel_id, message)
         except ApiError as error:
@@ -210,12 +210,12 @@ def register_birthday_commands(bot: Bot) -> None:
 
     @bot.command(
         "birthday",
-        "Set or remove your opt-in birthday, or configure server announcements",
+        "Guarda o elimina tu cumpleaños opcional y configura los avisos del servidor",
         options=[
-            {"name": "action", "about": "set, remove, status, set-channel, clear-channel or set-timezone", "kind": "text", "required": True},
-            {"name": "date", "about": "Month and day in MM-DD format (no birth year)", "kind": "text"},
-            {"name": "channel", "about": "Text channel for birthday announcements", "kind": "channel"},
-            {"name": "timezone", "about": "IANA time zone such as America/Bogota", "kind": "text"},
+            {"name": "action", "about": "guardar, eliminar, consultar, configurar-canal, borrar-canal o configurar-zona-horaria", "kind": "text", "required": True},
+            {"name": "date", "about": "Mes y día en formato MM-DD (sin año de nacimiento)", "kind": "text"},
+            {"name": "channel", "about": "Canal de texto para los avisos de cumpleaños", "kind": "channel"},
+            {"name": "timezone", "about": "Zona horaria IANA, por ejemplo America/Bogota", "kind": "text"},
         ],
     )
     async def birthday(interaction, action, date=None, channel=None, timezone=None):
@@ -224,14 +224,14 @@ def register_birthday_commands(bot: Bot) -> None:
         server_id = extract_server_id(data)
         user_id = _user_id(interaction)
         if not server_id:
-            await interaction.reply("A Matator server context is required.", private=True)
+            await interaction.reply("Se necesita un contexto de servidor Matator.", private=True)
             return
         action_value = str(action or "").strip().casefold()
 
         if action_value == "set":
             month_day = _parse_month_day(date)
             if not user_id or not month_day:
-                await interaction.reply("Use date in MM-DD format, for example 05-21. The year is not stored.", private=True)
+                await interaction.reply("Usa la fecha en formato MM-DD, por ejemplo 05-21. No se guarda el año.", private=True)
                 return
             def save(config):
                 config["members"][user_id] = {
@@ -242,17 +242,17 @@ def register_birthday_commands(bot: Bot) -> None:
                 _change_server(server_id, save)
             except Exception:
                 log.exception("Could not save an opt-in birthday.")
-                await interaction.reply("Your birthday setting could not be saved.", private=True)
+                await interaction.reply("No se pudo guardar la configuración de tu cumpleaños.", private=True)
                 return
             await interaction.reply(
-                f"Your birthday is saved as **{month_day}** for this server. Only month and day are stored; use /birthday action:remove to opt out.",
+                f"Tu cumpleaños quedó guardado como **{month_day}** en este servidor. Solo se guarda el mes y el día; usa /birthday action:remove para eliminarlo.",
                 private=True,
             )
             return
 
         if action_value == "remove":
             if not user_id:
-                await interaction.reply("I could not verify your Matator member context.", private=True)
+                await interaction.reply("No pude verificar tu perfil de miembro de Matator.", private=True)
                 return
             removed = False
             def remove(config):
@@ -262,10 +262,10 @@ def register_birthday_commands(bot: Bot) -> None:
                 _change_server(server_id, remove)
             except Exception:
                 log.exception("Could not remove an opt-in birthday.")
-                await interaction.reply("Your birthday setting could not be removed.", private=True)
+                await interaction.reply("No se pudo eliminar la configuración de tu cumpleaños.", private=True)
                 return
             await interaction.reply(
-                "Your birthday was removed from this server." if removed else "You do not have a birthday saved in this server.",
+                "Se eliminó tu cumpleaños de este servidor." if removed else "No tienes un cumpleaños guardado en este servidor.",
                 private=True,
             )
             return
@@ -278,8 +278,8 @@ def register_birthday_commands(bot: Bot) -> None:
             channel_id = config.get("channel_id") if isinstance(config, Mapping) else None
             timezone_value = config.get("timezone", "UTC") if isinstance(config, Mapping) else "UTC"
             await interaction.reply(
-                f"Your saved date: **{date_value or 'not set'}**. "
-                f"Announcement channel: **{'configured' if channel_id else 'off'}**. "
+                f"Tu fecha guardada: **{date_value or 'sin configurar'}**. "
+                f"Canal de avisos: **{'configurado' if channel_id else 'desactivado'}**. "
                 f"Server time zone: **{timezone_value}**.",
                 private=True,
             )
@@ -287,13 +287,13 @@ def register_birthday_commands(bot: Bot) -> None:
 
         server_admin = _manage_server_allowed(interaction)
         if not server_admin:
-            await interaction.reply("You need Matator Admin or Manage server to change birthday announcement settings.", private=True)
+            await interaction.reply("Necesitas el permiso Administrador o Gestionar servidor de Matator para cambiar los avisos de cumpleaños.", private=True)
             return
 
         if action_value == "set-channel":
             channel_id = str(channel.get("id") if isinstance(channel, Mapping) else channel or "").strip()
             if not channel_id:
-                await interaction.reply("Choose a text channel for birthday announcements.", private=True)
+                await interaction.reply("Selecciona un canal de texto para los avisos de cumpleaños.", private=True)
                 return
             cache = getattr(bot, "cache", None)
             getter = getattr(cache, "server", None)
@@ -306,52 +306,52 @@ def register_birthday_commands(bot: Bot) -> None:
                 for item in channels if isinstance(channels, list)
             )
             if not valid:
-                await interaction.reply("Choose a text channel from this Matator server cache.", private=True)
+                await interaction.reply("Selecciona un canal de texto de la caché de este servidor Matator.", private=True)
                 return
-            await interaction.wait(content="Saving birthday announcement channel…", private=True)
+            await interaction.wait(content="Guardando el canal de avisos de cumpleaños…", private=True)
             try:
                 _change_server(server_id, lambda config: config.update({"channel_id": channel_id}))
             except Exception:
                 log.exception("Could not save birthday announcement channel.")
-                await interaction.edit("The birthday channel could not be saved.")
+                await interaction.edit("No se pudo guardar el canal de cumpleaños.")
                 return
-            await interaction.edit("Birthday announcements will use the selected channel.")
+            await interaction.edit("Los avisos de cumpleaños se publicarán en el canal seleccionado.")
             return
 
         if action_value == "clear-channel":
             if channel is not None:
-                await interaction.reply("Do not supply a channel when clearing birthday announcements.", private=True)
+                await interaction.reply("No indiques un canal al desactivar los avisos de cumpleaños.", private=True)
                 return
             try:
                 _change_server(server_id, lambda config: config.update({"channel_id": None}))
             except Exception:
                 log.exception("Could not clear birthday announcement channel.")
-                await interaction.reply("The birthday channel could not be cleared.", private=True)
+                await interaction.reply("No se pudo borrar el canal de cumpleaños.", private=True)
                 return
-            await interaction.reply("Birthday announcements are now disabled for this server.", private=True)
+            await interaction.reply("Los avisos de cumpleaños quedaron desactivados en este servidor.", private=True)
             return
 
         if action_value == "set-timezone":
             zone_name = str(timezone or "").strip()
             if not zone_name:
-                await interaction.reply("Supply an IANA time zone, for example America/Bogota.", private=True)
+                await interaction.reply("Indica una zona horaria IANA, por ejemplo America/Bogota.", private=True)
                 return
             try:
                 ZoneInfo(zone_name)
             except (ZoneInfoNotFoundError, ValueError):
-                await interaction.reply("That time zone is not available. Use an IANA time zone such as America/Bogota or UTC.", private=True)
+                await interaction.reply("That time zone is not available. Use an Zona horaria IANA, por ejemplo America/Bogota or UTC.", private=True)
                 return
             try:
                 _change_server(server_id, lambda config: config.update({"timezone": zone_name}))
             except Exception:
                 log.exception("Could not save birthday time zone.")
-                await interaction.reply("The birthday time zone could not be saved.", private=True)
+                await interaction.reply("No se pudo guardar la zona horaria de cumpleaños.", private=True)
                 return
-            await interaction.reply(f"Birthday announcements will follow **{zone_name}**.", private=True)
+            await interaction.reply(f"Los avisos de cumpleaños usarán la zona horaria **{zone_name}**.", private=True)
             return
 
         await interaction.reply(
-            "Choose set, remove, status, set-channel, clear-channel or set-timezone.",
+            "Choose guardar, eliminar, consultar, configurar-canal, borrar-canal o configurar-zona-horaria.",
             private=True,
         )
 
