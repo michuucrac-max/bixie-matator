@@ -287,8 +287,17 @@ def _server_for_message(bot: Any, message: Mapping[str, Any]) -> str:
     cache = getattr(bot, "cache", None)
     getter = getattr(cache, "channel", None)
     channel = getter(channel_id) if callable(getter) and channel_id else None
-    if isinstance(channel, Mapping):
-        return str(channel.get("server_id") or "")
+    if isinstance(channel, Mapping) and channel.get("server_id"):
+        return str(channel["server_id"])
+    servers = getattr(cache, "servers", None)
+    if isinstance(servers, Mapping):
+        for cached_server_id, server in servers.items():
+            channels = server.get("channels", []) if isinstance(server, Mapping) else []
+            if any(
+                isinstance(item, Mapping) and str(item.get("id") or "") == channel_id
+                for item in channels if isinstance(channels, list)
+            ):
+                return str(cached_server_id)
     return ""
 
 
@@ -377,9 +386,12 @@ def _message_violation(
         limit = max(3, min(20, int(config.get("spam_limit", 6))))
         while bucket and now - bucket[0][0] > window:
             bucket.popleft()
+        if not bucket:
+            _SPAM_TRACKER.pop(key, None)
+            bucket = _SPAM_TRACKER.setdefault(key, deque())
         bucket.append((now, normalised[:300]))
         if len(bucket) >= limit:
-            bucket.clear()
+            _SPAM_TRACKER.pop(key, None)
             return "Ráfaga de mensajes: supera el límite anti-spam"
     return None
 
