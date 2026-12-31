@@ -479,7 +479,8 @@ def _schedule_button_word_hide(interaction: Any, nonce: str) -> None:
         try:
             await interaction.edit(
                 "The word is hidden. Select its letters in the original order.",
-                menus=_captcha_menu(nonce, current.get("choices", [])),\n                buttons=[],
+                menus=_captcha_menu(nonce, current.get("choices", [])),
+                buttons=[],
             )
         except Exception:
             log.debug("Could not hide a private CAPTCHA word after its display period.")
@@ -1451,7 +1452,7 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.reply("Choose one of the available CAPTCHA methods.", private=True)
             return
         draft["method"] = method
-        await _start_setup_form(interaction, token, draft)
+        await _run_setup_chat(interaction, bot, token, draft)
 
     @bot.menu("bixie_community_panel_manage")
     async def manage_verification_panel(interaction):
@@ -1503,181 +1504,9 @@ def register_community_commands(bot: Bot) -> None:
                 "Verification panel disabled" if removed["value"] else "Panel already inactive",
                 "The old panel message will no longer start a CAPTCHA or assign a role.",
             ),
-            buttons=[{"id": f"bixie_community_navigation:{token}:back", "label": "Back"}],
-            menus=[],
+            menus=_community_navigation_menu(token, [("back", "Back to community setup")]),
+            buttons=[],
         )
-
-    @bot.form("bixie_community_setup_form")
-    async def submit_community_setup_form(interaction):
-        token = str(getattr(interaction, "argument", "") or "")
-        draft = _draft_for(interaction, token)
-        if not draft:
-            await interaction.reply("This setup form expired or belongs to another member. Run /community-setup again.", private=True)
-            return
-        kind = str(draft.get("kind") or "")
-        options = getattr(interaction, "options", {})
-        options = options if isinstance(options, Mapping) else {}
-
-        if kind in {"welcome", "farewell"}:
-            template = str(options.get("message") or "").strip()
-            if not template or len(template) > 1500:
-                await interaction.reply("Enter a message of 1–1,500 characters.", private=True)
-                return
-            _change_server(str(draft["server_id"]), lambda config: config.update({
-                kind: {"channel_id": str(draft["channel_id"]), "message": template}
-            }))
-            _DRAFTS.pop(token, None)
-            await interaction.reply(f"{kind.title()} messages are enabled in the selected channel.", private=True)
-            return
-
-        if kind == "verification":
-            name = str(options.get("name") or "").strip()[:64]
-            title = str(options.get("title") or "").strip()[:100]
-            rules = str(options.get("rules") or "").strip()
-            if not name or not title or not rules or len(rules) > 3500:
-                await interaction.reply("Enter a panel name, a title and 1–3,500 characters of rules.", private=True)
-                return
-            try:
-                expires = int(str(options.get("expires") or "300").strip())
-                attempts = int(str(options.get("attempts") or "5").strip())
-            except (TypeError, ValueError):
-                await interaction.reply("Expiry and attempts must be whole numbers.", private=True)
-                return
-            if not 60 <= expires <= 1800 or not 1 <= attempts <= 10:
-                await interaction.reply("Expiry must be 60–1,800 seconds and attempts must be 1–10.", private=True)
-                return
-            panel_id = secrets.token_hex(8)
-            panel = {
-                "id": panel_id,
-                "name": name,
-                "channel_id": str(draft["channel_id"]),
-                "role_id": str(draft["role_id"]),
-                "role_name": str(draft["role_name"]),
-                "title": title,
-                "rules": rules,
-                "method": _normalise_captcha_method(draft.get("method")),
-                "expires_seconds": expires,
-                "max_attempts": attempts,
-                "message_id": "",
-                "enabled": True,
-                "created_at": int(time.time()),
-            }
-            if not panel["method"]:
-                await interaction.reply("The CAPTCHA method is not valid. Start setup again.", private=True)
-                return
-            existing_panels = _verification_panels(_server_config(str(draft["server_id"])))
-            if len(existing_panels) >= _MAX_VERIFICATION_PANELS:
-                await interaction.reply("This server has reached the limit of 20 active CAPTCHA panels. Disable one before creating another.", private=True)
-                return
-            await interaction.wait(content="Publishing your rules and CAPTCHA panel…", private=True)
-            try:
-                message = await bot.messages.send(
-                    panel["channel_id"],
-                    cards=[{
-                        "title": title,
-                        "text": rules,
-                        "color": _DEFAULT_CARD_COLOUR,
-                        "fields": [{
-                            "name": "Verification",
-                            "value": f"Complete the {panel['method']} CAPTCHA to receive **{panel['role_name']}**.",
-                        }],
-                    }],
-                    buttons=[{"id": "bixie_community_verify", "label": "Verify", "main": True}],
-                )
-                message_id = _message_id(message)
-                if not message_id:
-                    raise RuntimeError("Matador did not return a message ID.")
-                panel["message_id"] = message_id
-                def save_panel(config):
-                    panels = _verification_panels(config)
-                    if len(panels) >= _MAX_VERIFICATION_PANELS:
-                        raise ValueError("This server already has the maximum number of active CAPTCHA panels.")
-                    config["verification_panels"] = panels + [panel]
-                    config.pop("verification", None)
-                _change_server(str(draft["server_id"]), save_panel)
-            except Exception as error:
-                log.exception("Could not publish or save a CAPTCHA panel.")
-                await interaction.edit(f"The CAPTCHA panel could not be saved: {str(error)[:180]}")
-                return
-            _DRAFTS.pop(token, None)
-            await interaction.edit(
-                f"CAPTCHA panel **{name}** published in the selected channel. Members must pass the challenge before receiving **{panel['role_name']}**."
-            )
-            return
-
-        if kind == "poll":
-            question = str(options.get("question") or "").strip()
-            raw_choices = str(options.get("choices") or "")
-            choices = [item.strip() for item in raw_choices.split("|") if item.strip()]
-            try:
-                hours = int(str(options.get("hours") or "24").strip())
-            except (TypeError, ValueError):
-                hours = 0
-            if not question or len(question) > 250 or not 2 <= len(choices) <= 10 or len({v.casefold() for v in choices}) != len(choices) or not 1 <= hours <= 168:
-                await interaction.reply("Use a question of up to 250 characters, 2–10 unique choices separated by |, and a duration of 1–168 hours.", private=True)
-                return
-            await interaction.wait(content="Publishing your Matator poll…", private=True)
-            try:
-                await bot.messages.send(
-                    str(draft["channel_id"]),
-                    poll={"question": question, "choices": choices, "hours": hours},
-                )
-            except Exception:
-                log.exception("Could not publish a native Matator poll.")
-                await interaction.edit("The poll could not be published. Check the bot's channel permissions.")
-                return
-            _DRAFTS.pop(token, None)
-            await interaction.edit("Your native Matator poll has been published.")
-            return
-
-        if kind == "announce":
-            title = str(options.get("title") or "").strip()
-            message = str(options.get("message") or "").strip()
-            if not title or len(title) > 100 or not message or len(message) > 3500:
-                await interaction.reply("Use a title of 1–100 characters and a message of 1–3,500 characters.", private=True)
-                return
-            await interaction.wait(content="Publishing your announcement…", private=True)
-            try:
-                await bot.messages.send(
-                    str(draft["channel_id"]),
-                    cards=[{"title": title, "text": message, "color": _DEFAULT_CARD_COLOUR}],
-                )
-            except Exception:
-                log.exception("Could not publish a community announcement.")
-                await interaction.edit("The announcement could not be published.")
-                return
-            _DRAFTS.pop(token, None)
-            await interaction.edit("Your community announcement has been published.")
-            return
-
-        if kind == "event":
-            name = str(options.get("name") or "").strip()
-            place = str(options.get("place") or "").strip()
-            if not name or len(name) > 100 or not place or len(place) > 200:
-                await interaction.reply("Event names must be 1–100 characters and places 1–200 characters.", private=True)
-                return
-            try:
-                starts = _parse_aware_datetime(options.get("starts"))
-                ends = _parse_aware_datetime(options.get("ends"))
-                if ends <= starts:
-                    raise ValueError("The end time must be later than the start time.")
-                if starts <= int(time.time()):
-                    raise ValueError("The event must start in the future.")
-            except ValueError as error:
-                await interaction.reply(str(error), private=True)
-                return
-            await interaction.wait(content="Creating your Matator server event…", private=True)
-            try:
-                await bot.events.create(str(draft["server_id"]), name=name, starts=starts, ends=ends, place=place)
-            except Exception:
-                log.exception("Could not create a Matator server event.")
-                await interaction.edit("The server event could not be created.")
-                return
-            _DRAFTS.pop(token, None)
-            await interaction.edit(f"Server event **{name}** has been created.")
-            return
-
-        await interaction.reply("That Community Setup form is not recognised.", private=True)
 
     # ── Community Test: real per-feature tests plus optional diagnostics ───
 
@@ -2029,13 +1858,17 @@ def register_community_commands(bot: Bot) -> None:
 
     # ── Multi-panel CAPTCHA verification (native Matator implementation) ──
 
-    @bot.button("bixie_community_verify")
+    @bot.menu("bixie_community_verify")
     async def start_member_verification(interaction):
         server_id = _interaction_server_id(interaction)
         user_id = _interaction_user_id(interaction)
+        action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         message = _message_object(interaction)
         message_id = str(message.get("id") or "")
         channel_id = str(getattr(interaction, "channel_id", None) or "")
+        if action != "start":
+            await interaction.reply("Choose Verify from the menu to start the challenge.", private=True)
+            return
         if not server_id or not user_id or not message_id:
             await interaction.reply("This verification panel could not be identified.", private=True)
             return
@@ -2103,7 +1936,7 @@ def register_community_commands(bot: Bot) -> None:
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
             await interaction.reply(
                 f"Memorise this word: **{challenge['word']}**. It will disappear shortly; then rebuild it using the buttons in the correct order.",
-                buttons=_captcha_buttons(nonce, challenge["choices"]),
+                menus=_captcha_menu(nonce, challenge["choices"]),\n                buttons=[],
                 private=True,
             )
             _schedule_button_word_hide(interaction, nonce)
@@ -2138,14 +1971,14 @@ def register_community_commands(bot: Bot) -> None:
             return
         await interaction.edit("Your CAPTCHA was sent by direct message. Reply there before it expires.")
 
-    @bot.button("bixie_community_captcha_choice")
+    @bot.menu("bixie_community_captcha_choice")
     async def answer_button_captcha(interaction):
-        raw = str(getattr(interaction, "argument", "") or "")
-        nonce, separator, choice_raw = raw.partition(":")
+        nonce = str(getattr(interaction, "argument", "") or "")
+        choice_raw = str((getattr(interaction, "values", []) or [""])[0])
         challenge = _ACTIVE_CAPTCHAS.get(nonce)
         user_id = _interaction_user_id(interaction)
         server_id = _interaction_server_id(interaction)
-        if not separator or not challenge or challenge.get("method") != "buttons":
+        if not nonce or not challenge or challenge.get("method") != "buttons":
             await interaction.reply("This CAPTCHA challenge is no longer available. Start again from the verification panel.", private=True)
             return
         if challenge.get("user_id") != user_id or challenge.get("server_id") != server_id:
@@ -2158,7 +1991,7 @@ def register_community_commands(bot: Bot) -> None:
             return
         choices = challenge.get("choices", [])
         sequence = challenge.get("sequence", [])
-        if not isinstance(choices, list) or not isinstance(sequence, list) or not 0 <= index < len(choices):
+        if not isinstance(choices, list) or not isinstance(sequence, list) or not choice_raw.isdigit() or not 0 <= index < len(choices):
             await interaction.reply("That CAPTCHA button is not valid.", private=True)
             return
         if time.monotonic() >= float(challenge.get("expires_at", 0)):
@@ -2192,7 +2025,7 @@ def register_community_commands(bot: Bot) -> None:
         if challenge["progress"] < len(sequence):
             await interaction.update(
                 f"Correct letters: {challenge['progress']}/{len(sequence)}. Choose the next letter.",
-                buttons=_captcha_buttons(nonce, choices),
+                menus=_captcha_menu(nonce, choices),\n                buttons=[],
             )
             return
 
