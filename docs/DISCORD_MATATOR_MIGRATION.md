@@ -76,7 +76,7 @@ La implementación Matator actual registra un catálogo propio desde `src/bixie_
 | Base y diagnóstico | `/ping`, `/about`, `/help`, `/status` | Parcial; falta un panel central de administración |
 | Embeds | `/embed`, editor por pasos y publicación de tarjetas nativas | Adaptado |
 | Comunidad | `/community-setup`, `/community-test`, `/suggest`, `/introduce`; mensajes de bienvenida/despedida, CAPTCHA, encuestas, eventos y anuncios | Parcial |
-| Seguridad | CAPTCHA nativo configurado desde Community Setup | Parcial; faltan AutoMod, Honeypot, protección contra raids y el conjunto de moderación |
+| Seguridad | `/security`, `/security-config`, `/mod`, `/report` más CAPTCHA de Community Setup | Parcial; ya hay filtros nativos anti-spam, enlaces, invitaciones, mayúsculas, menciones, palabras bloqueadas, Honeypot, advertencias, timeouts, kick/ban/unban, purge limitado y reportes. Faltan detección avanzada de raids, medidas coordinadas y controles de riesgo adicionales |
 | Roles | `/role-create`, `/role-rename`, `/role-delete`, `/role-assign`, `/role-remove`, `/role-setup`, `/autorole-add`, `/autorole-remove`, `/autorole-list` | Parcial; faltan reglas basadas en etiquetas y roles programados |
 | Contadores | `/counter-setup`, `/counter-remove`; miembros, canales y roles | Adaptado con límites de caché documentados |
 | Importación y relay | `/import`, `/bridge` | Adaptado a la arquitectura de dos procesos |
@@ -114,7 +114,7 @@ No debe enrutar las operaciones normales de Bixie Matator a través de la facade
 ## Orden recomendado
 
 1. Dashboard Matator central, con accesos a las funciones que realmente existen y estado honesto de las que aún faltan.
-2. Seguridad: diagnóstico, reglas anti-spam, Honeypot y moderación, usando solo operaciones documentadas del SDK.
+2. Seguridad: ampliar diagnóstico, filtros anti-spam/Honeypot y moderación nativa; después añadir detección de raids y controles coordinados, siempre con medidas conservadoras.
 3. Herramientas y comunidad: autorreacciones, automatizaciones, cumpleaños, invitaciones y sorteos.
 4. Experiencia: XP, niveles, recompensas y clasificación.
 5. Tickets y solicitudes.
