@@ -493,7 +493,22 @@ def register_security_commands(bot: Bot) -> None:
         )
         if not server_id:
             return
-        action = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action = {
+            "activar": "enable", "desactivar": "disable",
+            "spam-activar": "spam-on", "spam-desactivar": "spam-off",
+            "enlaces-activar": "links-on", "enlaces-desactivar": "links-off",
+            "invitaciones-activar": "invites-on", "invitaciones-desactivar": "invites-off",
+            "mayúsculas-activar": "caps-on", "mayúsculas-desactivar": "caps-off",
+            "menciones-activar": "mentions-on", "menciones-desactivar": "mentions-off",
+            "palabras-bloqueadas-activar": "blocked-on", "palabras-bloqueadas-desactivar": "blocked-off",
+            "honeypot-configurar": "honeypot-set", "honeypot-borrar": "honeypot-clear",
+            "registro-configurar": "log-set", "registro-borrar": "log-clear",
+            "palabra-bloqueada-añadir": "blocked-add", "palabra-bloqueada-retirar": "blocked-remove",
+            "dominio-permitido-añadir": "allow-domain-add", "dominio-permitido-retirar": "allow-domain-remove",
+            "canal-exento-añadir": "exempt-channel-add", "canal-exento-retirar": "exempt-channel-remove",
+            "rol-exento-añadir": "exempt-role-add", "rol-exento-retirar": "exempt-role-remove",
+        }.get(action_raw, action_raw)
         channel_id = _id_from(channel)
         role_id = _id_from(role)
         text_value = str(value or "").strip()
@@ -593,7 +608,13 @@ def register_security_commands(bot: Bot) -> None:
         ],
     )
     async def moderation(interaction, action, member=None, reason=None, minutes=None, amount=None, value=None, confirm=None):
-        action = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action = {
+            "advertir": "warn", "advertencias": "warnings", "borrar-advertencias": "clear-warnings",
+            "silenciar": "timeout", "retirar-silencio": "untimeout", "expulsar": "kick",
+            "banear": "ban", "desbanear": "unban", "purgar": "purge",
+            "reportes": "reports", "resolver-reporte": "resolve-report",
+        }.get(action_raw, action_raw)
         permission = {
             "warn": MANAGE_SERVER, "warnings": MANAGE_SERVER, "clear-warnings": MANAGE_SERVER,
             "timeout": TIME_OUT_MEMBERS, "untimeout": TIME_OUT_MEMBERS,
