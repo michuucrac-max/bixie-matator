@@ -44,15 +44,12 @@ CHANNEL_PERMISSION_TABLE: dict[str, tuple[str, int]] = {
 }
 
 _ACTIONS = [
-    "consultar",
-    "estado",
-    "cambiar",
-    "privatizar",
-    "autorizar-rol",
-    "retirar-rol",
-    "hacer-publico",
-    "sincronizar-categoria",
-    "dejar-de-sincronizar",
+    "list", "status", "set", "private", "allow-role",
+    "remove-role", "public", "sync-category", "unsync-category",
+]
+_ACTION_CHOICES = [
+    "consultar", "estado", "cambiar", "privatizar", "autorizar-rol",
+    "retirar-rol", "hacer-publico", "sincronizar-categoria", "dejar-de-sincronizar",
 ]
 _STATE_LOCK = threading.RLock()
 
@@ -810,7 +807,7 @@ def register_channel_permission_commands(bot: Bot) -> None:
                 "about": "Consultar, cambiar permisos, privatizar, restaurar y sincronizar categorías",
                 "kind": "text",
                 "required": True,
-                "choices": _ACTIONS,
+                "choices": _ACTION_CHOICES,
             },
             {"name": "channel", "about": "Canal o categoría cuyos permisos quieres modificar", "kind": "channel", "required": True},
             {"name": "role", "about": "Rol al que se aplicará el cambio o el acceso privado", "kind": "role"},
