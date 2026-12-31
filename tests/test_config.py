@@ -89,6 +89,37 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(low.status_rotation_interval, 15)
         self.assertEqual(invalid.status_rotation_interval, 60)
 
+    def test_web_dashboard_uses_matator_app_id_and_can_be_enabled(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_APP_ID": "oauth-client",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_DASHBOARD_URL": "https://matator.example.com/",
+        })
+        self.assertTrue(settings.dashboard_enabled)
+        self.assertEqual(settings.dashboard_oauth_client_id, "oauth-client")
+        self.assertEqual(settings.dashboard_base_url, "https://matator.example.com")
+        self.assertEqual(settings.dashboard_port, 10000)
+
+    def test_web_dashboard_stays_disabled_without_public_url(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+        })
+        self.assertFalse(settings.dashboard_enabled)
+
+    def test_web_dashboard_reads_environment_port_and_optional_oauth_secret(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_DASHBOARD_URL": "http://localhost:10000",
+            "MATATOR_DASHBOARD_OAUTH_CLIENT_ID": "client",
+            "MATATOR_DASHBOARD_OAUTH_CLIENT_SECRET": "secret",
+            "PORT": "12345",
+        })
+        self.assertEqual(settings.dashboard_port, 12345)
+        self.assertEqual(settings.dashboard_oauth_client_secret, "secret")
+
     def test_token_is_required(self):
         with self.assertRaisesRegex(ValueError, "MATADOR_TOKEN"):
             Settings.from_env({"MATADOR_TEST_SERVER_ID": "server-123"})

@@ -21,6 +21,15 @@ class Settings:
     log_level: str
     rotating_statuses: tuple[str, ...]
     status_rotation_interval: int
+    dashboard_oauth_client_id: str | None = None
+    dashboard_oauth_client_secret: str | None = None
+    dashboard_base_url: str | None = None
+    dashboard_host: str = "0.0.0.0"
+    dashboard_port: int = 10000
+
+    @property
+    def dashboard_enabled(self) -> bool:
+        return bool(self.dashboard_oauth_client_id and self.dashboard_base_url)
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] | None = None) -> "Settings":
@@ -68,6 +77,20 @@ class Settings:
             status_rotation_interval = 60
         status_rotation_interval = max(15, min(3600, status_rotation_interval))
 
+        dashboard_base_url = source.get("MATATOR_DASHBOARD_URL", "").strip().rstrip("/") or None
+        dashboard_oauth_client_id = (
+            source.get("MATATOR_DASHBOARD_OAUTH_CLIENT_ID", "").strip()
+            or app_id
+        ) or None
+        dashboard_oauth_client_secret = source.get("MATATOR_DASHBOARD_OAUTH_CLIENT_SECRET", "").strip() or None
+        dashboard_host = source.get("MATATOR_DASHBOARD_HOST", "0.0.0.0").strip() or "0.0.0.0"
+        try:
+            dashboard_port = int(source.get("MATATOR_DASHBOARD_PORT", source.get("PORT", "10000")))
+        except (TypeError, ValueError):
+            dashboard_port = 10000
+        if not 1 <= dashboard_port <= 65535:
+            dashboard_port = 10000
+
         return cls(
             token=token,
             app_id=app_id,
@@ -76,4 +99,9 @@ class Settings:
             log_level=log_level,
             rotating_statuses=rotating_statuses,
             status_rotation_interval=status_rotation_interval,
+            dashboard_oauth_client_id=dashboard_oauth_client_id,
+            dashboard_oauth_client_secret=dashboard_oauth_client_secret,
+            dashboard_base_url=dashboard_base_url,
+            dashboard_host=dashboard_host,
+            dashboard_port=dashboard_port,
         )

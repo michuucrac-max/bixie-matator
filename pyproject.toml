@@ -24,3 +24,6 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+bixie_matator = ["static/*.html", "static/*.css", "static/*.js"]

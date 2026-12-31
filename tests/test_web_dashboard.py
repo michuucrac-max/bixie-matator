@@ -1,0 +1,189 @@
+import asyncio
+import os
+import tempfile
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from aiohttp.test_utils import TestClient, TestServer
+
+from bixie_matator.config import Settings
+from bixie_matator.web_dashboard import create_dashboard_app
+
+
+class FakeOAuth:
+    def __init__(self):
+        self.state = "oauth-state"
+        self.verifier = "oauth-verifier"
+        self.revoked = []
+        self.closed = False
+
+    def start(self, *scopes):
+        self.scopes = scopes
+        return SimpleNamespace(
+            url="https://matador.chat/authorize?test=1",
+            state=self.state,
+            verifier=self.verifier,
+        )
+
+    async def finish(self, query, state, verifier):
+        if state != self.state or verifier != self.verifier or query.get("code") != "test-code":
+            raise ValueError("invalid oauth state")
+        return {"access_token": "access-token", "refresh_token": "refresh-token", "expires_in": 3600}
+
+    async def me(self, access_token):
+        self.assert_token(access_token)
+        return {"id": "member-1", "name": "Matator Member", "preferred_username": "member", "picture": ""}
+
+    async def servers(self, access_token):
+        self.assert_token(access_token)
+        return [
+            {"id": "server-1", "name": "Admin server", "permissions": str((1 << 0) | (1 << 1))},
+            {"id": "server-2", "name": "Role-only server", "permissions": str(1 << 2)},
+            {"id": "server-3", "name": "Owned server", "owner": True, "permissions": "0"},
+        ]
+
+    async def refresh(self, refresh_token):
+        if refresh_token != "refresh-token":
+            raise ValueError("invalid refresh token")
+        return {"access_token": "new-access-token", "refresh_token": "new-refresh-token", "expires_in": 3600}
+
+    async def revoke(self, token):
+        self.revoked.append(token)
+
+    async def close(self):
+        self.closed = True
+
+    @staticmethod
+    def assert_token(token):
+        if token not in {"access-token", "new-access-token"}:
+            raise ValueError("bad access token")
+
+
+class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.environment = patch.dict(os.environ, {"MATATOR_HOME": self.temp.name})
+        self.environment.start()
+        self.settings = Settings.from_env({
+            "MATADOR_TOKEN": "bot-token",
+            "MATADOR_APP_ID": "oauth-client",
+            "MATADOR_TEST_SERVER_ID": "server-1",
+            "MATATOR_DASHBOARD_URL": "http://127.0.0.1:10000",
+        })
+        self.oauth = FakeOAuth()
+        self.bot = SimpleNamespace(
+            cache=SimpleNamespace(
+                servers={
+                    "server-1": {
+                        "id": "server-1",
+                        "name": "Admin server",
+                        "roles": [
+                            {"id": "server-1", "name": "@everyone", "permissions": "0"},
+                            {"id": "support-role", "name": "Support", "permissions": "0"},
+                        ],
+                        "channels": [
+                            {"id": "general", "name": "general", "kind": "text", "overwrites": []},
+                            {"id": "staff-log", "name": "staff-log", "kind": "text", "overwrites": []},
+                        ],
+                    }
+                }
+            ),
+            roles=SimpleNamespace(),
+            channels=SimpleNamespace(),
+        )
+        app = create_dashboard_app(self.bot, self.settings, oauth=self.oauth)
+        self.client = TestClient(TestServer(app))
+        await self.client.start_server()
+
+    async def asyncTearDown(self):
+        await self.client.close()
+        self.environment.stop()
+        self.temp.cleanup()
+
+    async def login(self):
+        response = await self.client.get("/auth/login", allow_redirects=False)
+        self.assertEqual(response.status, 302)
+        callback = await self.client.get(
+            "/auth/callback?code=test-code&state=" + self.oauth.state,
+            allow_redirects=False,
+        )
+        self.assertEqual(callback.status, 302)
+        return await self.client.get("/api/me")
+
+    async def test_oauth_lists_only_servers_where_user_is_admin_or_owner(self):
+        response = await self.login()
+        self.assertEqual(response.status, 200)
+        payload = await response.json()
+        self.assertEqual([item["id"] for item in payload["servers"]], ["server-1", "server-3"])
+        self.assertEqual(payload["user"]["id"], "member-1")
+        self.assertTrue(payload["csrf_token"])
+        self.assertEqual(self.oauth.scopes, ("identify", "servers"))
+
+    async def test_server_snapshot_requires_authorised_server_membership(self):
+        response = await self.login()
+        self.assertEqual(response.status, 200)
+        allowed = await self.client.get("/api/servers/server-1/dashboard")
+        self.assertEqual(allowed.status, 200)
+        snapshot = await allowed.json()
+        self.assertEqual(snapshot["server"]["name"], "Admin server")
+        self.assertEqual(snapshot["channels"][0]["id"], "general")
+
+        denied = await self.client.get("/api/servers/server-2/dashboard")
+        self.assertEqual(denied.status, 403)
+
+    async def test_mutations_require_csrf_and_persist_to_native_server_state(self):
+        response = await self.login()
+        payload = await response.json()
+        missing_csrf = await self.client.post(
+            "/api/servers/server-1/economy",
+            json={"enabled": True, "work_reward": 75},
+        )
+        self.assertEqual(missing_csrf.status, 403)
+
+        saved = await self.client.post(
+            "/api/servers/server-1/economy",
+            json={
+                "enabled": True,
+                "currency_name": "Bixcoins",
+                "work_reward": 75,
+                "work_cooldown_minutes": 45,
+                "daily_reward": 150,
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(saved.status, 200)
+        self.assertTrue((await saved.json())["dashboard"]["economy"]["enabled"])
+
+        from bixie_matator.commands.economy import _config
+        config = _config("server-1")
+        self.assertEqual(config["work_reward"], 75)
+        self.assertEqual(config["work_cooldown_seconds"], 2700)
+        self.assertEqual(config["daily_reward"], 150)
+
+    async def test_module_save_rejects_channels_outside_the_selected_server(self):
+        response = await self.login()
+        payload = await response.json()
+        denied = await self.client.post(
+            "/api/servers/server-1/experience",
+            json={"enabled": True, "announce_channel_id": "foreign-channel"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(denied.status, 400)
+        self.assertIn("canal", (await denied.text()).lower())
+
+    async def test_logout_revokes_refresh_token_and_removes_session(self):
+        response = await self.login()
+        payload = await response.json()
+        logout = await self.client.post(
+            "/api/logout",
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(logout.status, 200)
+        self.assertEqual(self.oauth.revoked, ["refresh-token"])
+        expired = await self.client.get("/api/me")
+        self.assertEqual(expired.status, 401)
+
+
+if __name__ == "__main__":
+    unittest.main()
