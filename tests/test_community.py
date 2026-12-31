@@ -165,7 +165,6 @@ class FakeInteraction:
         self.data = {"server_id": server_id, "permissions": permissions}
         self.message = message or {}
         self.replies = []
-        self.forms = []
         self.waits = []
         self.edits = []
         self.updates = []
