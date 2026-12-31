@@ -1,7 +1,7 @@
-"""Public chat-based input sessions for Matator configuration flows.
+"""Scoped text-input sessions for Matator configuration and member workflows.
 
-Each active setup is scoped to one author and one channel. Replies from other
-members, other channels and the bot itself are ignored.
+A session accepts messages only from the person who opened it and only in the
+channel assigned to that session. Private sessions can be routed to a DM.
 """
 
 from __future__ import annotations
@@ -54,7 +54,15 @@ def _interaction_identity(interaction: Any) -> tuple[str, str, str]:
 
 
 class ChatInputSession:
-    def __init__(self, interaction: Any, bot: Any, identity: tuple[str, str, str], timeout: int, *, private: bool = False):
+    def __init__(
+        self,
+        interaction: Any,
+        bot: Any,
+        identity: tuple[str, str, str],
+        timeout: int,
+        *,
+        private: bool = False,
+    ):
         self.interaction = interaction
         self.bot = bot
         self.server_id, self.channel_id, self.user_id = identity
@@ -74,10 +82,16 @@ class ChatInputSession:
         timeout: int | None = None,
         attempts: int = 3,
     ) -> str:
+        visibility = (
+            "Reply here in this private chat. Only you and Bixie can read your answers. "
+            if self.private
+            else "Reply here in this channel. Your answer is visible to people who can read it. "
+        )
         await self.say(
             str(prompt).rstrip()
-            + "\n\nReply in this channel. Your answer is visible to people who can read it. "
-            "Type `cancel` at any step to stop."
+            + "\n\n"
+            + visibility
+            + "Type cancel at any step to stop."
         )
         for _ in range(max(1, int(attempts))):
             try:
@@ -97,7 +111,7 @@ class ChatInputSession:
             if value.casefold() in {"cancel", "cancelar", "stop", "exit"}:
                 raise ChatInputCancelled("Setup cancelled.")
             if not value and not allow_empty:
-                await self.say("Please send a text answer, or type `cancel` to stop.")
+                await self.say("Please send a text answer, or type cancel to stop.")
                 continue
             if len(value) < min_length and not (allow_empty and not value):
                 await self.say(f"That answer is too short. Please send at least {min_length} characters.")
@@ -123,16 +137,24 @@ async def chat_input_session(
     if channel_id:
         identity = (identity[0], str(channel_id), identity[2])
     if identity in _ACTIVE_SESSIONS:
-        raise ChatInputBusy("You already have a Bixie setup waiting for an answer in this channel.")
+        raise ChatInputBusy("You already have a Bixie setup waiting for an answer in this chat.")
+
     _ACTIVE_SESSIONS.add(identity)
-    session = ChatInputSession(interaction, bot, identity, timeout)
+    session = ChatInputSession(interaction, bot, identity, timeout, private=not announce)
     try:
-        await interaction.reply(
+        intro_text = (
             str(intro).strip()
             + "\n\n**Chat setup** · I will ask one question at a time. "
-            "Reply here with your answer; messages are visible in this channel. "
-            "Type `cancel` to stop."
         )
+        if announce:
+            intro_text += (
+                "Reply here with your answer; messages are visible in this channel. "
+                "Type cancel to stop."
+            )
+            await interaction.reply(intro_text)
+        else:
+            intro_text += "Reply here with your answer. Type cancel to stop."
+            await bot.messages.send(session.channel_id, intro_text)
         yield session
     finally:
         _ACTIVE_SESSIONS.discard(identity)
