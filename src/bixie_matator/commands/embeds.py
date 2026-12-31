@@ -216,6 +216,10 @@ def register_embed_commands(bot: Bot) -> None:
         if action != "publish":
             await interaction.reply("Choose Publish card or Cancel draft from the dropdown.", private=True)
             return
+        await interaction.wait(
+            content="Publicando la tarjeta…",
+            update=True,
+        )
         try:
             await bot.messages.send(
                 str(draft["channel_id"]),
@@ -224,10 +228,12 @@ def register_embed_commands(bot: Bot) -> None:
         except Exception:
             import logging
             logging.getLogger("bixie_matator.embeds").exception("Could not publish an embed card.")
-            await interaction.reply(
+            await interaction.edit(
                 "I could not publish the card. Check that Bixie can send messages in this channel.",
-                private=True,
+                cards=[],
+                menus=[],
+                buttons=[],
             )
             return
         _DRAFTS.pop(token, None)
-        await interaction.update("Your card has been published.", cards=[], menus=[])
+        await interaction.edit("Your card has been published.", cards=[], menus=[], buttons=[])
