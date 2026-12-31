@@ -71,7 +71,7 @@ class ProfileCommandTests(unittest.IsolatedAsyncioTestCase):
         response, fields = interaction.replies[0]
         self.assertTrue(fields["private"])
         self.assertIn("Example", response)
-        self.assertIn("Level: **2**", response)
+        self.assertIn("Nivel: **2**", response)
         self.assertIn("400 XP", response)
         self.assertIn("Community", response)
 
@@ -83,7 +83,7 @@ class ProfileCommandTests(unittest.IsolatedAsyncioTestCase):
     async def test_profile_refuses_members_missing_from_gateway_cache(self):
         interaction = FakeInteraction(user_id="unknown-member")
         await self.bot._handlers[("command", "profile")](interaction)
-        self.assertIn("cannot find this member", interaction.replies[0][0])
+        self.assertIn("No encuentro a este miembro", interaction.replies[0][0])
         self.assertTrue(interaction.replies[0][1]["private"])
 
     def test_module_registers_one_native_profile_command(self):
