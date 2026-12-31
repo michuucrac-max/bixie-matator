@@ -140,8 +140,9 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
 | `/autorole-remove` | Remove a role from the automatic join-role list. | Existing members keep the role; only future assignments stop. |
 | `/autorole-list` | List automatic join roles. | Private response. |
-| `/counter-setup` | Open the counter wizard or configure an existing channel directly. | Requires Matador Admin or Manage server. Choose members, channels or roles, then use an existing text channel or create a new one. Member totals require the Matador **Server members** bot setting. |
-| `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matador Admin or Manage server. Only removes the counter configuration for the selected channel. |
+| `/counter` | Create, edit, list, remove or refresh live counters. | Requires Matador Admin or Manage server. `action:crear` creates a text, voice or forum channel automatically. Values: members, people, bots, channels, roles or members of a selected role. Member-derived values need a complete Gateway member cache. `action:eliminar` restores the original name and keeps the channel. |
+| `/counter-setup` | Guided counter creation or configuration of an existing channel. | Requires Matator Admin or Manage server. The wizard asks for a label and creates a new text channel; use both `channel` and `kind` to link an existing channel. |
+| `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matator Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 | `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Setup verifies the Discord invite and bot membership; both platform sides must match before messages relay. Includes status and disconnect actions and a five-second per-user cooldown. |
 
@@ -296,7 +297,7 @@ Autoroles affect members who join after they are configured; they do not backfil
 
 ### Live channel counters
 
-Run `/counter-setup` to open the private counter wizard. Choose a count type, then choose **Use existing channel** or **Create new counter channel**. The new-channel path creates a Matator text channel and turns it into a counter. You can also configure an existing text-capable channel directly with `/counter-setup channel:#member-counter kind:members`. The accepted kinds are:
+Run `/counter action:crear` to create a new channel counter without selecting an existing channel. Choose a count type, label and optional channel kind (text, voice or forum). Use `/counter action:listar`, `editar`, `eliminar` or `actualizar` to manage it. `/counter-setup` is the guided alternative: choose the count type, enter a label and Matator creates a new text channel. To attach an existing channel, use `/counter-setup channel:#member-counter kind:miembros`.
 
 | Kind | Example channel name | Update events |
 | --- | --- | --- |
@@ -304,7 +305,7 @@ Run `/counter-setup` to open the private counter wizard. Choose a count type, th
 | `channels` | `💬 Channels: 18` | Channel create/delete and server updates |
 | `roles` | `🎭 Roles: 12` | Server updates |
 
-The counter uses the Matator Gateway cache and updates the selected channel on member, channel and server events. The wizard can create a new text channel; removing a counter restores its original name but does not delete the channel. `/counter-remove channel:#member-counter` removes the counter mapping and restores the channel's name from before it was configured.
+Counters use the Matator Gateway cache and update channels on member, channel and server events. Member, people, bot and role-member values require a complete member cache; if that cache is incomplete, the counter refuses to show a partial figure. Counter channels are created with view access while message/history/connect permissions are denied. Removing a counter restores its original name but keeps the channel. The SDK's documented create-channel call does not expose a category-parent parameter, so category placement is not offered in this version.
 
 **Member-counter requirement:** enable **Server members** in the Matador developer portal for this bot, then restart Bixie Matator. Without it, the SDK exposes only the bot in the member list, so a complete member count cannot be calculated. The member counter refuses to start rather than display a misleading number. Channel and role counters do not depend on this setting.
 
@@ -408,7 +409,7 @@ The dependency is constrained to `matador-chat>=0.5.0,<0.6.0` so the importer ca
 8. Scope any future configuration and persistence to the Matator server ID.
 9. Add tests for registration uniqueness, input validation, permission checks and service behaviour before enabling a feature.
 
-Ticket commands are not currently registered. They must be implemented as a Matator-native feature, not by copying the Discord handlers. Do not create a public channel as a fallback for a private ticket. Before enabling private ticket creation, verify the live interaction fields for the server and acting member; the SDK's public interface does not define those raw fields.
+Tickets are Matator-native. From `/dashboard` → Tickets, configure support roles, activate ticket creation, select the public panel channel and publish or update the menu panel. Members select a category, fill in a private form and receive their own private channel. The published panel is tracked and updated in place when possible. A ticket channel includes a close button; the channel is removed if privacy permissions cannot be applied.
 
 ## Tests
 
