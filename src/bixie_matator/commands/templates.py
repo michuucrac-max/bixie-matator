@@ -26,28 +26,28 @@ MANAGE_CHANNELS_PERMISSION = 1 << 3
 _CHANNEL_TEMPLATES: dict[str, list[tuple[str, str]]] = {
     "minimal": [
         ("general", "text"),
-        ("announcements", "announcement"),
-        ("voice-chat", "voice"),
+        ("anuncios", "announcement"),
+        ("chat-voz", "voice"),
     ],
     "community": [
-        ("welcome", "text"),
-        ("announcements", "announcement"),
+        ("bienvenida", "text"),
+        ("anuncios", "announcement"),
         ("general", "text"),
-        ("introductions", "text"),
-        ("media", "text"),
-        ("voice-chat", "voice"),
+        ("presentaciones", "text"),
+        ("multimedia", "text"),
+        ("chat-voz", "voice"),
     ],
     "gaming": [
         ("general", "text"),
-        ("looking-for-group", "text"),
+        ("busqueda-de-grupo", "text"),
         ("clips", "text"),
-        ("voice-chat", "voice"),
+        ("chat-voz", "voice"),
         ("voice-2", "voice"),
     ],
     "support-public": [
-        ("help", "text"),
-        ("faq", "text"),
-        ("support-chat", "text"),
+        ("ayuda", "text"),
+        ("preguntas-frecuentes", "text"),
+        ("chat-soporte", "text"),
     ],
 }
 
@@ -59,14 +59,14 @@ _ROLE_BASE = (
 )
 _ROLE_TEMPLATES: dict[str, list[tuple[str, int]]] = {
     "minimal": [
-        ("Member", _ROLE_BASE),
+        ("Miembro", _ROLE_BASE),
     ],
     "community": [
-        ("Member", _ROLE_BASE | (1 << 18)),
-        ("Community Helper", _ROLE_BASE | (1 << 14) | (1 << 18)),
+        ("Miembro", _ROLE_BASE | (1 << 18)),
+        ("Ayudante de comunidad", _ROLE_BASE | (1 << 14) | (1 << 18)),
     ],
     "creator": [
-        ("Creator", _ROLE_BASE | (1 << 14) | (1 << 15) | (1 << 18)),
+        ("Creador", _ROLE_BASE | (1 << 14) | (1 << 15) | (1 << 18)),
     ],
 }
 
@@ -138,26 +138,26 @@ def register_template_commands(bot: Bot) -> None:
     async def channel_template(interaction, action, template=None, prefix=None):
         server_id, permissions = _server_and_permissions(interaction)
         if not server_id:
-            await _reply_failure(interaction, "I could not verify the current Matator server context.")
+            await _reply_failure(interaction, "No pude verificar el servidor actual de Matator.")
             return
         action_value = str(action or "").strip().casefold()
         if action_value == "list":
             await interaction.reply(
                 "**Plantillas de canales**\n"
-                "• minimal: general, announcements, voice-chat\n"
-                "• community: welcome, announcements, general, introductions, media, voice-chat\n"
-                "• gaming: general, looking-for-group, clips, voice-chat, voice-2\n"
-                "• support-public: help, faq, support-chat\n\n"
-                "All channels are created with Matator's default server permissions. "
-                "No private support channel or permission overwrite is created.",
+                "• básico: general, anuncios, chat-voz\n"
+                "• comunidad: bienvenida, anuncios, general, presentaciones, multimedia, chat-voz\n"
+                "• videojuegos: general, busqueda-de-grupo, clips, chat-voz, voz-2\n"
+                "• soporte-publico: ayuda, preguntas-frecuentes, chat-soporte\n\n"
+                "Todos los canales se crean con los permisos predeterminados del servidor Matator. "
+                "No se crea ningún canal de soporte privado ni se modifica la herencia de permisos.",
                 private=True,
             )
             return
         if action_value != "apply":
-            await _reply_failure(interaction, "Choose action consultar o aplicar.")
+            await _reply_failure(interaction, "Selecciona consultar o aplicar.")
             return
         if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_CHANNELS_PERMISSION):
-            await _reply_failure(interaction, "You need Matator Admin or Manage channels to apply a channel template.")
+            await _reply_failure(interaction, "Necesitas los permisos Administrador o Gestionar canales de Matator para aplicar una plantilla de canales.")
             return
         template_name = str(template or "").strip().casefold()
         items = _CHANNEL_TEMPLATES.get(template_name)
@@ -166,7 +166,7 @@ def register_template_commands(bot: Bot) -> None:
             return
         prefix_value = _normalise_prefix(prefix)
         if prefix_value is None:
-            await _reply_failure(interaction, "The prefix must contain 1–16 letters, numbers or hyphens.")
+            await _reply_failure(interaction, "El prefijo debe contener entre 1 y 16 letras, números o guiones.")
             return
 
         existing = _existing_names(bot, server_id, "channels")
@@ -190,18 +190,18 @@ def register_template_commands(bot: Bot) -> None:
             try:
                 await bot.channels.create(server_id, name=name, kind=kind)
             except ApiError as error:
-                failed = f"Matador returned HTTP {error.status} while creating {name}."
+                failed = f"Matator devolvió HTTP {error.status} al crear {name}."
                 break
             except Exception:
-                failed = f"Matador could not create {name}; the rest of the template was stopped."
+                failed = f"Matator no pudo crear {name}; se detuvo el resto de la plantilla."
                 break
             created.append(name)
 
-        lines = [f"Created: {', '.join(created) if created else 'none'}."]
+        lines = [f"Creados: {', '.join(created) if created else 'ninguno'}."]
         if duplicates:
-            lines.append(f"Skipped existing: {', '.join(duplicates)}.")
+            lines.append(f"Ya existían y se omitieron: {', '.join(duplicates)}.")
         if failed:
-            lines.append(f"Stopped: {failed}")
+            lines.append(f"Detenido: {failed}")
         lines.append("These are ordinary channels with Matador's default permissions.")
         await interaction.edit("\n".join(lines))
 
@@ -217,26 +217,26 @@ def register_template_commands(bot: Bot) -> None:
     async def role_template(interaction, action, template=None, prefix=None):
         server_id, permissions = _server_and_permissions(interaction)
         if not server_id:
-            await _reply_failure(interaction, "I could not verify the current Matator server context.")
+            await _reply_failure(interaction, "No pude verificar el servidor actual de Matator.")
             return
         action_value = str(action or "").strip().casefold()
         if action_value == "list":
             await interaction.reply(
                 "**Plantillas de roles**\n"
-                "• minimal: Member\n"
-                "• community: Member, Community Helper\n"
-                "• creator: Creator\n\n"
-                "Templates only grant ordinary channel, message, history, reaction, embed, "
-                "attachment and app-command permissions as needed. They never grant Admin, "
-                "Manage server, Manage roles, moderation or channel-management permissions.",
+                "• básico: Miembro\n"
+                "• comunidad: Miembro, Ayudante de comunidad\n"
+                "• creador: Creador\n\n"
+                "Las plantillas solo conceden permisos normales de canal, mensajes, historial, reacciones, contenido enriquecido, "
+                "archivos adjuntos y comandos de aplicación según corresponda. Nunca conceden permisos de Administrador, "
+                "Gestionar servidor, Gestionar roles, moderación o administración de canales.",
                 private=True,
             )
             return
         if action_value != "apply":
-            await _reply_failure(interaction, "Choose action consultar o aplicar.")
+            await _reply_failure(interaction, "Selecciona consultar o aplicar.")
             return
         if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_ROLES_PERMISSION):
-            await _reply_failure(interaction, "You need Matator Admin or Manage roles to apply a role template.")
+            await _reply_failure(interaction, "Necesitas los permisos Administrador o Gestionar roles de Matator para aplicar una plantilla de roles.")
             return
         template_name = str(template or "").strip().casefold()
         items = _ROLE_TEMPLATES.get(template_name)
@@ -245,7 +245,7 @@ def register_template_commands(bot: Bot) -> None:
             return
         prefix_value = str(prefix or "").strip()
         if prefix_value and (len(prefix_value) > 24 or any(ord(char) < 32 for char in prefix_value)):
-            await _reply_failure(interaction, "The role prefix must be 1–24 normal text characters.")
+            await _reply_failure(interaction, "El prefijo del rol debe tener entre 1 y 24 caracteres de texto normales.")
             return
 
         existing = _existing_names(bot, server_id, "roles")
@@ -270,22 +270,22 @@ def register_template_commands(bot: Bot) -> None:
                 safe_mask = validate_role_permission_mask(mask)
                 await bot.roles.create(server_id, name=name, permissions=str(safe_mask))
             except ApiError as error:
-                failed = f"Matador returned HTTP {error.status} while creating {name}."
+                failed = f"Matator devolvió HTTP {error.status} al crear {name}."
                 break
             except (ValueError, TypeError):
-                failed = f"The permission mask for {name} was rejected; the rest of the template was stopped."
+                failed = f"Se rechazó la máscara de permisos para {name}; se detuvo el resto de la plantilla."
                 break
             except Exception:
-                failed = f"Matador could not create {name}; the rest of the template was stopped."
+                failed = f"Matator no pudo crear {name}; se detuvo el resto de la plantilla."
                 break
             created.append(name)
 
-        lines = [f"Created: {', '.join(created) if created else 'none'}."]
+        lines = [f"Creados: {', '.join(created) if created else 'ninguno'}."]
         if duplicates:
-            lines.append(f"Skipped existing: {', '.join(duplicates)}.")
+            lines.append(f"Ya existían y se omitieron: {', '.join(duplicates)}.")
         if failed:
-            lines.append(f"Stopped: {failed}")
-        lines.append("No privileged or moderation permissions were granted.")
+            lines.append(f"Detenido: {failed}")
+        lines.append("No se concedieron permisos privilegiados ni de moderación.")
         await interaction.edit("\n".join(lines))
 
 
