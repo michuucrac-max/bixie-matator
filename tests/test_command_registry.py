@@ -26,7 +26,7 @@ class CommandRegistryTests(unittest.TestCase):
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
                 "role-setup", "autorole-add", "autorole-remove", "autorole-list",
-                "counter-setup", "counter-remove", "channel-permissions", "role-schedule", "channel-template", "role-template", "import", "bridge",
+                "counter-setup", "counter-remove", "role-schedule", "channel-template", "role-template", "import", "bridge",
             ],
         )
         self.assertEqual(len(names), len(set(names)))
@@ -70,7 +70,6 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "role-schedule"),
             ("command", "channel-template"),
             ("command", "role-template"),
-            ("command", "channel-permissions"),
             ("command", "autorole-add"),
             ("command", "autorole-remove"),
             ("command", "autorole-list"),
@@ -84,6 +83,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_channel_action"),
             ("menu", "bixie_channel_permission"),
             ("menu", "bixie_channel_mode"),
+            ("command", "dashboard"),
             ("menu", "bixie_counter_setup_kind"),
             ("menu", "bixie_counter_setup_mode"),
             ("menu", "bixie_counter_setup_channel"),
