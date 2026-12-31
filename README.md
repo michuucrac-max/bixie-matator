@@ -30,7 +30,7 @@ These are external references, not Bixie-owned services. They may change indepen
 
 ## Current status
 
-The project registers a modular, test-server-only command catalogue:
+Security settings and reports are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits.\n\nThe project registers a modular, test-server-only command catalogue:
 
 - `/ping` — checks whether Bixie is responding.
 - `/about` — shows information about this Matator instance.
