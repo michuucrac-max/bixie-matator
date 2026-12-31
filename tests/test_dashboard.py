@@ -1,7 +1,7 @@
 import asyncio
 import unittest
 
-from matador import Bot
+from matador import Bot, Permissions
 
 from bixie_matator.commands.dashboard import (
     _SESSIONS,
@@ -10,10 +10,12 @@ from bixie_matator.commands.dashboard import (
 
 
 class FakeInteraction:
-    def __init__(self, *, user_id="member-1", server_id="server-1", values=None, argument=""):
+    def __init__(self, *, user_id="member-1", server_id="server-1", values=None, argument="", permissions=None):
         self.user = {"id": user_id}
         self.server_id = server_id
         self.data = {"server_id": server_id}
+        if permissions is not None:
+            self.data["permissions"] = str(int(permissions))
         self.values = values or []
         self.argument = argument
         self.replies = []
@@ -41,6 +43,14 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(names, ["dashboard"])
         self.assertIn(("command", "dashboard"), self.bot._handlers)
         self.assertIn(("menu", "bixie_dashboard_section"), self.bot._handlers)
+        for menu_name in (
+            "bixie_channel_pick",
+            "bixie_channel_target",
+            "bixie_channel_action",
+            "bixie_channel_permission",
+            "bixie_channel_mode",
+        ):
+            self.assertIn(("menu", menu_name), self.bot._handlers)
 
     def test_dashboard_opens_a_private_home_panel_with_all_sections(self):
         interaction = FakeInteraction()
@@ -56,6 +66,28 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Seguridad", labels)
         self.assertIn("Economía", labels)
         self.assertIn("Funciones personales", labels)
+        self.assertIn("Canales y permisos", labels)
+
+    def test_channel_permissions_open_inside_dashboard_not_an_extra_slash_command(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+
+        select = FakeInteraction(
+            values=["channel_permissions"],
+            argument=token,
+            permissions=Permissions.ADMINISTRATOR,
+        )
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](select))
+
+        self.assertFalse(select.replies)
+        self.assertEqual(len(select.updates), 1)
+        card = select.updates[0][1]["cards"][0]
+        self.assertEqual(card["title"], "Canales y permisos")
+        self.assertIn("Selecciona un canal o una categoría", card["text"])
+        menu_ids = [item["id"].split(":", 1)[0] for item in select.updates[0][1]["menus"]]
+        self.assertIn("bixie_channel_pick", menu_ids)
+        self.assertIn("bixie_dashboard_section", menu_ids)
 
     def test_section_menu_displays_real_security_coverage(self):
         start = FakeInteraction()
