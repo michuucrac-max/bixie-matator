@@ -1144,7 +1144,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                 },
                 {
                     "id": f"bixie_counter_setup_mode:{token}",
-                    "hint": "More counter setup actions",
+                    "hint": "Más opciones de configuración del contador",
                     "choices": [
                         {"value": "create", "label": "Crear un canal nuevo para el contador"},
                         {"value": "cancel", "label": "Cancelar configuración"},
