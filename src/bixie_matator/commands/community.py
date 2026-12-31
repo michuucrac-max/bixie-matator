@@ -789,7 +789,7 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
         async with chat_input_session(
             interaction,
             bot,
-            "Bixie · Community Setup\\nI will ask a few questions in this channel. Only the person who opened this setup can answer it.",
+            "Bixie · Community Setup\nI will ask a few questions in this channel. Only the person who opened this setup can answer it.",
             timeout=240,
         ) as session:
             if kind in {"welcome", "farewell"}:
@@ -1083,7 +1083,8 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 f"**CAPTCHA TEST · {panel.get('name') or 'Verification panel'}**\n"
                 f"Memorise this word: **{challenge['word']}**. It will disappear shortly; rebuild it using the buttons.\n"
                 "Passing this test will not assign a role.",
-                menus=_captcha_menu(nonce, challenge["choices"]),\n                buttons=[],
+                menus=_captcha_menu(nonce, challenge["choices"]),
+                buttons=[],
                 private=True,
             )
             _schedule_button_word_hide(interaction, nonce)
@@ -1113,6 +1114,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
 
         challenge["answer"] = answer
         await interaction.wait(content="Opening a private CAPTCHA test…", private=True)
+        dm_id = ""
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
@@ -1948,7 +1950,8 @@ def register_community_commands(bot: Bot) -> None:
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
             await interaction.reply(
                 f"Memorise this word: **{challenge['word']}**. It will disappear shortly; then rebuild it using the buttons in the correct order.",
-                menus=_captcha_menu(nonce, challenge["choices"]),\n                buttons=[],
+                menus=_captcha_menu(nonce, challenge["choices"]),
+                buttons=[],
                 private=True,
             )
             _schedule_button_word_hide(interaction, nonce)
@@ -2029,7 +2032,8 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.update(
                 f"That sequence was not correct. Attempts remaining: {challenge['attempts_left']}. "
                 f"Memorise the word again: **{challenge['word']}**",
-                menus=_captcha_menu(nonce, choices),\n                buttons=[],
+                menus=_captcha_menu(nonce, choices),
+                buttons=[],
             )
             _schedule_button_word_hide(interaction, nonce)
             return
@@ -2037,7 +2041,8 @@ def register_community_commands(bot: Bot) -> None:
         if challenge["progress"] < len(sequence):
             await interaction.update(
                 f"Correct letters: {challenge['progress']}/{len(sequence)}. Choose the next letter.",
-                menus=_captcha_menu(nonce, choices),\n                buttons=[],
+                menus=_captcha_menu(nonce, choices),
+                buttons=[],
             )
             return
 
@@ -2147,16 +2152,24 @@ def register_community_commands(bot: Bot) -> None:
                 announce=False,
             ) as session:
                 answer = await session.ask(prompt, max_length=1500)
-                return server_id, answer
+                return server_id, answer, dm_id
         except ChatInputCancelled:
-            await bot.messages.send(dm_id, f"{label.title()} cancelled.")
+            if dm_id:
+                await bot.messages.send(dm_id, f"{label.title()} cancelled.")
         except ChatInputBusy as error:
-            await interaction.reply(str(error), private=True)
+            if dm_id:
+                await bot.messages.send(dm_id, str(error))
+            else:
+                await interaction.reply(str(error), private=True)
         except ChatInputTimeout:
-            await bot.messages.send(dm_id, f"{label.title()} setup expired because no answer was received.")
+            if dm_id:
+                await bot.messages.send(dm_id, f"{label.title()} setup expired because no answer was received.")
         except Exception:
             log.exception("Could not collect a private %s submission.", label)
-            await bot.messages.send(dm_id, f"I could not finish your {label} setup. Please try again later.")
+            if dm_id:
+                await bot.messages.send(dm_id, f"I could not finish your {label} setup. Please try again later.")
+            else:
+                await interaction.reply("I could not open a private message. Check your Matator direct-message settings.", private=True)
         return None
 
     @bot.command("suggest", "Submit a community suggestion through a private chat")
@@ -2177,7 +2190,7 @@ def register_community_commands(bot: Bot) -> None:
         )
         if not result:
             return
-        confirmed_server_id, suggestion_text = result
+        confirmed_server_id, suggestion_text, dm_id = result
         if confirmed_server_id != server_id:
             await interaction.reply("The server context changed. Nothing was submitted.", private=True)
             return
@@ -2216,9 +2229,10 @@ def register_community_commands(bot: Bot) -> None:
                 })
                 del records[:-_MAX_SUGGESTIONS_PER_SERVER]
             _change_server(server_id, save_suggestion)
+            await bot.messages.send(dm_id, "Your suggestion has been submitted to the community channel. Thank you!")
         except Exception:
             log.exception("Could not publish or store a community suggestion.")
-            return
+            await bot.messages.send(dm_id, "Your suggestion could not be published. Please try again later.")
 
     @bot.menu("bixie_suggestion_vote")
     async def vote_suggestion(interaction):
@@ -2318,7 +2332,7 @@ def register_community_commands(bot: Bot) -> None:
         )
         if not result:
             return
-        confirmed_server_id, introduction_text = result
+        confirmed_server_id, introduction_text, dm_id = result
         if confirmed_server_id != server_id:
             await interaction.reply("The server context changed. Nothing was published.", private=True)
             return
@@ -2329,6 +2343,8 @@ def register_community_commands(bot: Bot) -> None:
                 destination,
                 cards=[{"title": f"Meet {name[:70]}", "text": introduction_text, "color": _DEFAULT_CARD_COLOUR}],
             )
+            await bot.messages.send(dm_id, "Your introduction has been published. Welcome to the community!")
         except Exception:
             log.exception("Could not publish a member introduction.")
+            await bot.messages.send(dm_id, "Your introduction could not be published. Please try again later.")
 
