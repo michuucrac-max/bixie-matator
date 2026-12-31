@@ -69,7 +69,7 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             "MATADOR_TOKEN": "bot-token",
             "MATADOR_APP_ID": "oauth-client",
             "MATADOR_TEST_SERVER_ID": "server-1",
-            "MATATOR_DASHBOARD_URL": "https://bixie.go.altare.global/matator",
+            "MATATOR_DASHBOARD_URL": "http://127.0.0.1:10000/matator",
         })
         self.oauth = FakeOAuth()
         self.bot = SimpleNamespace(
