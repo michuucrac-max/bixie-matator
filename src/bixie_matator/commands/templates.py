@@ -123,6 +123,104 @@ async def _reply_failure(interaction: Any, message: str) -> None:
     await interaction.reply(message, private=True)
 
 
+
+
+async def apply_channel_template(
+    bot: Any,
+    server_id: str,
+    template: str,
+    prefix: str | None = None,
+) -> dict[str, Any]:
+    """Apply a channel template without needing a command interaction."""
+
+    key = {
+        "básico": "minimal",
+        "basico": "minimal",
+        "comunidad": "community",
+        "videojuegos": "gaming",
+        "soporte público": "support-public",
+        "soporte-publico": "support-public",
+    }.get(str(template or "").strip().casefold(), str(template or "").strip().casefold())
+    items = _CHANNEL_TEMPLATES.get(key)
+    if not items:
+        raise ValueError("Selecciona básico, comunidad, videojuegos o soporte público.")
+    prefix_value = _normalise_prefix(prefix)
+    if prefix_value is None:
+        raise ValueError("El prefijo debe contener entre 1 y 16 letras, números o guiones.")
+
+    existing = _existing_names(bot, server_id, "channels")
+    planned = [
+        (_apply_prefix(prefix_value, name, channel=True), kind)
+        for name, kind in items
+    ]
+    duplicates = [name for name, _ in planned if name.casefold() in existing]
+    pending = [(name, kind) for name, kind in planned if name.casefold() not in existing]
+    created: list[str] = []
+    error: str | None = None
+    for name, kind in pending:
+        try:
+            await bot.channels.create(server_id, name=name, kind=kind)
+        except ApiError as exc:
+            error = f"Matator devolvió HTTP {exc.status} al crear {name}."
+            break
+        except Exception:
+            error = f"Matator no pudo crear {name}; se detuvo el resto de la plantilla."
+            break
+        created.append(name)
+    return {
+        "template": key,
+        "created": created,
+        "duplicates": duplicates,
+        "error": error,
+    }
+
+
+async def apply_role_template(
+    bot: Any,
+    server_id: str,
+    template: str,
+    prefix: str | None = None,
+) -> dict[str, Any]:
+    """Apply a low-privilege role template without a command interaction."""
+
+    key = str(template or "").strip().casefold()
+    items = _ROLE_TEMPLATES.get(key)
+    if not items:
+        raise ValueError("Selecciona básico, comunidad o creador.")
+    prefix_value = str(prefix or "").strip()
+    if prefix_value and (len(prefix_value) > 24 or any(ord(char) < 32 for char in prefix_value)):
+        raise ValueError("El prefijo del rol debe tener entre 1 y 24 caracteres de texto normales.")
+
+    existing = _existing_names(bot, server_id, "roles")
+    planned = [
+        (_apply_prefix(prefix_value, name, channel=False), mask)
+        for name, mask in items
+    ]
+    duplicates = [name for name, _ in planned if name.casefold() in existing]
+    pending = [(name, mask) for name, mask in planned if name.casefold() not in existing]
+    created: list[str] = []
+    error: str | None = None
+    for name, mask in pending:
+        try:
+            safe_mask = validate_role_permission_mask(mask)
+            await bot.roles.create(server_id, name=name, permissions=str(safe_mask))
+        except ApiError as exc:
+            error = f"Matator devolvió HTTP {exc.status} al crear {name}."
+            break
+        except (ValueError, TypeError):
+            error = f"Se rechazó la máscara de permisos para {name}; se detuvo el resto de la plantilla."
+            break
+        except Exception:
+            error = f"Matator no pudo crear {name}; se detuvo el resto de la plantilla."
+            break
+        created.append(name)
+    return {
+        "template": key,
+        "created": created,
+        "duplicates": duplicates,
+        "error": error,
+    }
+
 def register_template_commands(bot: Bot) -> None:
     """Register channel-template and role-template as separate Matator commands."""
 
@@ -293,5 +391,7 @@ def register_template_commands(bot: Bot) -> None:
 
 __all__ = [
     "MANAGE_CHANNELS_PERMISSION",
+    "apply_channel_template",
+    "apply_role_template",
     "register_template_commands",
 ]

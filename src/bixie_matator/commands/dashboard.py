@@ -34,6 +34,11 @@ from .auto_react import (
     _valid_emoji as _valid_autoreact_emoji,
     _valid_text_channel as _autoreact_valid_text_channel,
 )
+from .templates import (
+    MANAGE_CHANNELS_PERMISSION as TEMPLATE_MANAGE_CHANNELS_PERMISSION,
+    apply_channel_template as _apply_channel_template,
+    apply_role_template as _apply_role_template,
+)
 from .security import (
     MANAGE_SERVER as SECURITY_MANAGE_SERVER,
     _authorise as _authorise_security,
@@ -207,6 +212,7 @@ _MENU_CHOICES = [
     {"value": "tickets", "label": "Tickets"},
     {"value": "server", "label": "Servidor"},
     {"value": "channel_permissions", "label": "Canales y permisos"},
+    {"value": "templates", "label": "Plantillas"},
     {"value": "autoreact", "label": "Autorreacciones"},
     {"value": "tools", "label": "Herramientas"},
     {"value": "economy", "label": "Economía"},
@@ -1175,6 +1181,148 @@ async def _security_channel_selected(interaction: Any, bot: Any, token: str) -> 
 
 
 
+
+# ── Safe role and channel templates ──────────────────────────────────────
+
+_TEMPLATE_CHOICES = [
+    {"value": "channels:minimal", "label": "Canales · Básico"},
+    {"value": "channels:community", "label": "Canales · Comunidad"},
+    {"value": "channels:gaming", "label": "Canales · Videojuegos"},
+    {"value": "channels:support-public", "label": "Canales · Soporte público"},
+    {"value": "roles:minimal", "label": "Roles · Básico"},
+    {"value": "roles:community", "label": "Roles · Comunidad"},
+    {"value": "roles:creator", "label": "Roles · Creador"},
+]
+_TEMPLATE_LABELS = {item["value"]: item["label"] for item in _TEMPLATE_CHOICES}
+
+
+async def _show_templates_panel(
+    interaction: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+    deferred: bool = False,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    pending = session.get("pending_template")
+    body = [
+        "Aplica estructuras predefinidas sin duplicar nombres que ya existan.",
+        "Las plantillas de canales crean canales públicos normales; no cambian permisos ni crean canales privados.",
+        "Las plantillas de roles solo incluyen permisos básicos. Nunca otorgan administración, moderación ni gestión de roles.",
+        "",
+        "Elige una plantilla para revisar y confirmar su aplicación.",
+    ]
+    menus: list[dict[str, Any]] = [
+        {
+            "id": f"bixie_dashboard_templates_pick:{token}",
+            "hint": "Selecciona una plantilla",
+            "choices": _TEMPLATE_CHOICES,
+        },
+        _channel_permission_navigation(token),
+    ]
+    if isinstance(pending, Mapping):
+        key = f"{pending.get('kind')}:{pending.get('name')}"
+        body.extend(["", f"**Plantilla seleccionada:** {_TEMPLATE_LABELS.get(key, key)}"])
+        body.append("La aplicación creará solo los elementos que todavía no existan.")
+        menus.insert(0, {
+            "id": f"bixie_dashboard_templates_action:{token}",
+            "hint": "Confirma la creación de los elementos",
+            "choices": [
+                {"value": "apply", "label": "Aplicar plantilla"},
+                {"value": "cancel", "label": "Cancelar"},
+            ],
+        })
+    if notice:
+        body.insert(0, notice)
+    cards = [{"title": "Plantillas", "text": "\n".join(body), "color": "#7653c9"}]
+    if deferred:
+        await interaction.edit(cards=cards, menus=menus, buttons=[])
+    else:
+        await interaction.update(cards=cards, menus=menus, buttons=[])
+
+
+async def _template_pick(interaction: Any, token: str, selected: str) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    kind, separator, name = selected.partition(":")
+    valid = {item["value"] for item in _TEMPLATE_CHOICES}
+    if not separator or selected not in valid or kind not in {"channels", "roles"}:
+        await interaction.reply("Selecciona una plantilla disponible.", private=True)
+        return
+    session["pending_template"] = {"kind": kind, "name": name}
+    await _show_templates_panel(interaction, token)
+
+
+async def _template_action(interaction: Any, bot: Any, token: str, action: str) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    pending = session.get("pending_template")
+    if not isinstance(pending, Mapping):
+        await interaction.reply("Selecciona primero una plantilla.", private=True)
+        return
+    if action == "cancel":
+        session.pop("pending_template", None)
+        await _show_templates_panel(interaction, token, notice="Se canceló la aplicación de la plantilla.")
+        return
+    if action != "apply":
+        await interaction.reply("Selecciona aplicar o cancelar.", private=True)
+        return
+
+    server_id = str(session["server_id"])
+    if _server_id(interaction) != server_id:
+        await interaction.reply("El panel pertenece a otro servidor Matator.", private=True)
+        return
+    data = getattr(interaction, "data", None)
+    permissions = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    kind = str(pending.get("kind") or "")
+    name = str(pending.get("name") or "")
+    if kind == "channels":
+        if permissions is None or not permissions & (ROLE_ADMIN_PERMISSION | TEMPLATE_MANAGE_CHANNELS_PERMISSION):
+            await interaction.reply("Necesitas Administrador o Gestionar canales para aplicar plantillas de canales.", private=True)
+            return
+    elif kind == "roles":
+        if not has_manage_roles(permissions):
+            await interaction.reply("Necesitas Administrador o Administrar roles para aplicar plantillas de roles.", private=True)
+            return
+    else:
+        await interaction.reply("La plantilla seleccionada no es válida.", private=True)
+        return
+
+    await interaction.wait(content="Aplicando la plantilla seleccionada…", update=True)
+    try:
+        if kind == "channels":
+            result = await _apply_channel_template(bot, server_id, name)
+        else:
+            result = await _apply_role_template(bot, server_id, name)
+        created = result.get("created", [])
+        duplicates = result.get("duplicates", [])
+        error = result.get("error")
+        details = [f"Elementos creados: {', '.join(created) if created else 'ninguno' }."]
+        if duplicates:
+            details.append("Ya existían y se omitieron: " + ", ".join(duplicates) + ".")
+        if error:
+            details.append("La operación se detuvo: " + str(error))
+        elif not created:
+            details.append("No fue necesario crear nada nuevo.")
+        details.append("La plantilla no modifica permisos existentes.")
+        notice = " ".join(details)
+    except ValueError as error:
+        notice = "No se aplicó la plantilla: " + str(error)
+    except Exception:
+        notice = "No se pudo aplicar la plantilla. Revisa los permisos y el estado del servidor Matator."
+    session.pop("pending_template", None)
+    await _show_templates_panel(interaction, token, notice=notice, deferred=True)
+
+
+
+
 # ── Automatic reactions inside the main dashboard ────────────────────────
 
 def _autoreact_permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
@@ -1539,6 +1687,10 @@ def register_dashboard_commands(bot: Bot) -> None:
                 parent_dashboard_token=token,
             )
             return
+        if selected == "templates":
+            session.pop("pending_template", None)
+            await _show_templates_panel(interaction, token)
+            return
         if selected == "autoreact":
             session.pop("autoreact_choose_channel", None)
             session.pop("autoreact_remove_mode", None)
@@ -1676,6 +1828,25 @@ def register_dashboard_commands(bot: Bot) -> None:
             return
         token, _session = context
         await _experience_channel_selected(interaction, bot, token)
+
+    @bot.menu("bixie_dashboard_templates_pick")
+    async def dashboard_templates_pick(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        session = _session_for(interaction, token)
+        if not session:
+            await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+            return
+        selected = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _template_pick(interaction, token, selected)
+
+    @bot.menu("bixie_dashboard_templates_action")
+    async def dashboard_templates_action(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        if not _session_for(interaction, token):
+            await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+            return
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _template_action(interaction, bot, token, action)
 
     @bot.menu("bixie_dashboard_autoreact_action")
     async def dashboard_autoreact_action(interaction):

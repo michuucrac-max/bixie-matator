@@ -56,6 +56,10 @@ class DashboardTests(unittest.TestCase):
             app="test-application",
             test_server="test-server",
         )
+        self.bot.channels = type("Channels", (), {"create": self._fake_channel_create})()
+        self.bot.roles = type("Roles", (), {"create": self._fake_role_create})()
+        self.created_channels = []
+        self.created_roles = []
         self.bot.cache = type("Cache", (), {"servers": {
             "server-1": {
                 "id": "server-1",
@@ -71,6 +75,12 @@ class DashboardTests(unittest.TestCase):
             }
         }})()
         register_dashboard_commands(self.bot)
+
+    async def _fake_channel_create(self, server_id, *, name, kind):
+        self.created_channels.append((server_id, name, kind))
+
+    async def _fake_role_create(self, server_id, *, name, permissions):
+        self.created_roles.append((server_id, name, permissions))
 
     def tearDown(self):
         self.environment.stop()
@@ -100,6 +110,8 @@ class DashboardTests(unittest.TestCase):
             "bixie_dashboard_autoreact_action",
             "bixie_dashboard_autoreact_channel",
             "bixie_dashboard_autoreact_remove",
+            "bixie_dashboard_templates_pick",
+            "bixie_dashboard_templates_action",
         ):
             self.assertIn(("menu", menu_name), self.bot._handlers)
 
@@ -220,6 +232,54 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(back.updates[0][1]["cards"][0]["title"], "Bixie · Panel de control")
 
 
+
+    def test_templates_panel_confirms_and_applies_channel_template(self):
+        start = FakeInteraction(permissions=8)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["templates"], argument=token, permissions=8)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        pick = FakeInteraction(values=["channels:minimal"], argument=token, permissions=8)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_templates_pick")](pick))
+        confirm = FakeInteraction(values=["apply"], argument=token, permissions=8)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_templates_action")](confirm))
+
+        self.assertEqual(
+            [item[1] for item in self.created_channels],
+            ["general", "anuncios", "chat-voz"],
+        )
+        self.assertTrue(confirm.waits)
+        self.assertTrue(confirm.edits)
+
+    def test_templates_panel_rejects_channel_template_without_manage_channels(self):
+        start = FakeInteraction(permissions=0)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["templates"], argument=token, permissions=0)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        pick = FakeInteraction(values=["channels:minimal"], argument=token, permissions=0)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_templates_pick")](pick))
+        confirm = FakeInteraction(values=["apply"], argument=token, permissions=0)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_templates_action")](confirm))
+
+        self.assertFalse(self.created_channels)
+        self.assertEqual(len(confirm.replies), 1)
+        self.assertIn("Gestionar canales", confirm.replies[0][0])
+
+    def test_templates_panel_applies_only_safe_role_template(self):
+        start = FakeInteraction(permissions=4)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["templates"], argument=token, permissions=4)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        pick = FakeInteraction(values=["roles:minimal"], argument=token, permissions=4)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_templates_pick")](pick))
+        confirm = FakeInteraction(values=["apply"], argument=token, permissions=4)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_templates_action")](confirm))
+
+        self.assertEqual(len(self.created_roles), 1)
+        self.assertEqual(self.created_roles[0][1], "Miembro")
+        self.assertEqual(self.created_roles[0][2], str( (1 << 10) | (1 << 11) | (1 << 16) | (1 << 19) ))
 
     def test_dashboard_can_activate_experience_from_its_menu(self):
         from bixie_matator.commands.experience import _read_state
