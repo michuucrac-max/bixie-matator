@@ -105,21 +105,21 @@ class UploadCommandTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("ExampleMember", publication[1])
         self.assertEqual(publication[2]["files"], [("image.png", b"file-data")])
         self.assertTrue(interaction.waits[0][1]["private"])
-        self.assertIn("Uploaded 1 file", interaction.edits[-1][0])
+        self.assertIn("Se compartieron 1 archivo", interaction.edits[-1][0])
 
     async def test_upload_requires_attach_files_or_admin(self):
         incoming = {"channel_id": "dm-1", "author": {"id": "member-1"}, "files": []}
         bot = self.make_bot(incoming=incoming)
         interaction = FakeInteraction(permissions=1 << 2)
         await bot._handlers[("command", "upload-file")](interaction, channel={"id": "general"})
-        self.assertIn("Attach files", interaction.replies[0][0])
+        self.assertIn("Adjuntar archivos", interaction.replies[0][0])
         self.assertFalse(bot.messages.sent)
 
     async def test_destination_must_be_a_text_channel_in_same_server(self):
         bot = self.make_bot()
         interaction = FakeInteraction()
         await bot._handlers[("command", "upload-file")](interaction, channel={"id": "voice-1"})
-        self.assertIn("text or announcement", interaction.replies[0][0])
+        self.assertIn("canal de texto o anuncios", interaction.replies[0][0])
         self.assertFalse(interaction.waits)
 
     async def test_executable_files_are_rejected_before_download(self):
@@ -132,7 +132,7 @@ class UploadCommandTests(unittest.IsolatedAsyncioTestCase):
         interaction = FakeInteraction()
         await bot._handlers[("command", "upload-file")](interaction, channel={"id": "general"})
         self.assertFalse(bot.files.downloaded)
-        self.assertIn("executable", interaction.edits[-1][0])
+        self.assertIn("extensión ejecutable", interaction.edits[-1][0])
 
     async def test_file_size_limit_is_enforced(self):
         incoming = {
@@ -143,14 +143,14 @@ class UploadCommandTests(unittest.IsolatedAsyncioTestCase):
         bot = self.make_bot(payload=b"x" * (MAX_FILE_BYTES + 1), incoming=incoming)
         interaction = FakeInteraction()
         await bot._handlers[("command", "upload-file")](interaction, channel={"id": "general"})
-        self.assertIn("larger than 8 MiB", interaction.edits[-1][0])
+        self.assertIn("supera los 8 MiB", interaction.edits[-1][0])
         self.assertFalse(any(item[0] == "general" for item in bot.messages.sent))
 
     async def test_upload_timeout_is_reported(self):
         bot = self.make_bot(incoming=asyncio.TimeoutError())
         interaction = FakeInteraction()
         await bot._handlers[("command", "upload-file")](interaction, channel={"id": "general"})
-        self.assertIn("expired", interaction.edits[-1][0])
+        self.assertIn("venció", interaction.edits[-1][0])
 
     def test_filename_cannot_escape_paths_or_keep_control_characters(self):
         self.assertEqual(_safe_filename("../../safe name.png"), "safe name.png")
