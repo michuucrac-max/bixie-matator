@@ -948,7 +948,7 @@ async def _show_social_panel(interaction: Any, bot: Any, token: str) -> None:
         bot,
         token,
         "Social y perfiles",
-        "Perfil básico disponible: nombre, roles, nivel y XP almacenados por Bixie. La personalización visual, seguidores y novedades sociales todavía no están migradas.",
+        "Estado: Disponible parcialmente. Perfil básico disponible mediante /profile: nombre, roles, nivel y XP almacenados por Bixie. La personalización visual, seguidores y novedades sociales todavía no están migradas.",
         "bixie_dashboard_social_action",
         [
             {"value": "self", "label": "Ver mi perfil"},
