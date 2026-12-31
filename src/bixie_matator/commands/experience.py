@@ -278,7 +278,14 @@ def register_experience_commands(bot: Bot) -> None:
                 private=True,
             )
             return
-        action_value = str(action or "status").strip().casefold()
+        action_raw = str(action or "status").strip().casefold()
+        action_value = {
+            "estado": "status",
+            "activar": "enable",
+            "pausar": "disable",
+            "configurar-canal": "set-channel",
+            "borrar-canal": "clear-channel",
+        }.get(action_raw, action_raw)
         if action_value not in {"status", "enable", "disable", "set-channel", "clear-channel"}:
             await interaction.reply("Selecciona estado, activar, pausar, configurar-canal o borrar-canal.", private=True)
             return
@@ -327,7 +334,8 @@ def register_experience_commands(bot: Bot) -> None:
         ],
     )
     async def rankup(interaction, action="status"):
-        action_value = str(action or "status").strip().casefold()
+        action_raw = str(action or "status").strip().casefold()
+        action_value = {"estado": "status", "activar": "enable", "pausar": "disable"}.get(action_raw, action_raw)
         if action_value == "status":
             server_id = extract_server_id(interaction.data if isinstance(interaction.data, Mapping) else {})
             if not server_id:
