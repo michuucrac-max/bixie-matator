@@ -37,6 +37,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /status
 /server
 /placeholders
+/upload-file channel:#general
 /invite
 /invites
 /help
@@ -106,6 +107,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
 | `/server` | Show a read-only summary of the current Matator server's cached channels, roles and members. | Requires a verified server context; member count is labelled unavailable if the Server members cache is disabled. |
 | `/placeholders` | List the three variables supported in community welcome/farewell templates. | Private reply; does not claim support for Discord-only variables. |
+| `/upload-file` | Privately receive up to three attachments and forward them to a selected Matator text channel. | Requires Admin or Attach files. Files arrive in a DM, are size-limited to 8 MiB each / 16 MiB total, and executable extensions are rejected. The destination must be a text/announcement channel in the same server. |
 | `/invite` | Create an invite using Matador's native invite API. | Requires Admin or Create invites. Displays a URL only when the API returns one; otherwise it displays the returned code without guessing a URL. |
 | `/invites` | List the invite records returned by Matador for this server. | Requires Admin or Create invites. Private reply; URLs and codes are displayed only when present in the API response. |
 | `/profile` | Show a member's Matator server profile, cached roles and Bixie XP level. | Requires the selected member to be present in the Gateway member cache; uses a private response. It does not provide social customization or follower features. |
@@ -434,3 +436,8 @@ Birthday data is separate from Discord and is stored under `$MATADOR_HOME/.state
 `/channel-template action:list` displays the available presets. Apply one with `/channel-template action:apply template:community prefix:server`. Available presets are `minimal`, `community`, `gaming` and `support-public`. These are ordinary channels created with the server's default Matator permissions; they are not private ticket/support areas. Existing channel names are skipped and a failed API call stops the batch while reporting what was already created.
 
 `/role-template action:list` displays role presets. Apply with `/role-template action:apply template:community`. Available presets are `minimal`, `community` and `creator`. Only low-privilege chat permissions are assigned. No Admin, Manage server, Manage roles, channel-management, or moderation permissions are granted. Existing role names are skipped.
+
+
+## Private file uploads
+
+Use `/upload-file channel:#general` from a Matator server. Bixie opens a direct message, waits for one message with up to three attachments, downloads the file bytes through Matador's file API, and republishes them in the verified destination channel. The command accepts files up to 8 MiB each and 16 MiB total. Executable extensions are rejected. The upload times out after three minutes if no message arrives. The destination is checked against the current server cache, and each public post identifies the sender by cached member display name. No Discord file IDs or storage are reused.
