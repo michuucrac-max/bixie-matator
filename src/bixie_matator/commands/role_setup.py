@@ -1065,7 +1065,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                         max_length=80,
                     )
                     server_id = str(draft["server_id"])
-                    await session.say("Creating the counter channel…")
+                    await session.say("Creando el canal del contador…")
                     channel_id = ""
                     try:
                         created = await bot.channels.create(server_id, name=name, kind="text")
@@ -1165,7 +1165,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             None,
         )
         if not selected:
-            await interaction.reply("Choose an existing supported text channel from this server.", private=True)
+            await interaction.reply("Selecciona un canal de texto compatible de este servidor.", private=True)
             return
         await interaction.wait(
             content="Configurando el contador en el canal seleccionado…",
