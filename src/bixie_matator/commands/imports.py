@@ -264,7 +264,7 @@ def register_import_commands(bot: Bot) -> None:
         action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         if action == "cancel":
             _PENDING_IMPORTS.pop(token, None)
-            await interaction.update("Servidor de Discord import cancelled.")
+            await interaction.update("Se canceló la importación del servidor de Discord.")
             return
         if action != "confirm":
             await interaction.reply("Selecciona Importar estructura o Cancelar importación en el menú.", private=True)
