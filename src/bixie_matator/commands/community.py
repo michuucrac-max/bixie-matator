@@ -263,11 +263,14 @@ def _suggestion_card(record: Mapping[str, Any]) -> dict[str, Any]:
         votes = {}
     up = sum(1 for value in votes.values() if value == "up")
     down = sum(1 for value in votes.values() if value == "down")
-    status = str(record.get("status") or "Abierta").title()
+    status_value = str(record.get("status") or "open").casefold()
+    status_label = {"open": "Abierta", "accepted": "Aceptada", "declined": "Rechazada"}.get(
+        status_value, status_value.title()
+    )
     return {
-        "title": f"Sugerencia de la comunidad · {status}",
+        "title": f"Sugerencia de la comunidad · {status_label}",
         "text": str(record.get("text") or ""),
-        "color": _DEFAULT_CARD_COLOUR if status == "Abierta" else "#16a34a" if status == "Aceptada" else "#64748b",
+        "color": _DEFAULT_CARD_COLOUR if status_value == "open" else "#16a34a" if status_value == "accepted" else "#64748b",
         "fields": [
             {"name": "Enviada por", "value": str(record.get("author_name") or "Miembro de la comunidad")},
             {"name": "Votos", "value": f"👍 {up}  ·  👎 {down}"},
