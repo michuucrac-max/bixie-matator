@@ -61,10 +61,10 @@ def register_emoji_commands(bot: Bot) -> None:
 
     @bot.command(
         "emoji",
-        "List, add or delete custom emojis in this Matator server",
+        "Muestra, añade o elimina emojis personalizados de este servidor Matator",
         options=[
-            {"name": "action", "about": "list, add or delete", "kind": "text", "required": True},
-            {"name": "name", "about": "Emoji name for add or delete", "kind": "text"},
+            {"name": "action", "about": "consultar, añadir o eliminar", "kind": "text", "required": True},
+            {"name": "name", "about": "Nombre del emoji que quieres añadir o eliminar", "kind": "text"},
         ],
     )
     async def emoji(interaction, action, name=None):
@@ -72,14 +72,14 @@ def register_emoji_commands(bot: Bot) -> None:
         data = data if isinstance(data, Mapping) else {}
         server_id = extract_server_id(data)
         if not server_id:
-            await interaction.reply("Run /emoji inside a Matator server.", private=True)
+            await interaction.reply("Ejecuta /emoji dentro de un servidor Matator.", private=True)
             return
         action_value = str(action or "").strip().casefold()
         records = _emoji_records(bot, server_id)
 
         if action_value == "list":
             if not records:
-                await interaction.reply("No custom emojis are present in the current Matator server cache.", private=True)
+                await interaction.reply("No hay emojis personalizados en la caché actual de este servidor Matator.", private=True)
                 return
             lines = [
                 f"• {str(item.get('name') or 'unnamed')[:32]}"
@@ -89,7 +89,7 @@ def register_emoji_commands(bot: Bot) -> None:
             if remaining > 0:
                 lines.append(f"…and {remaining} more.")
             await interaction.reply(
-                "**Matator server emojis (cached)**\n" + "\n".join(lines),
+                "**Emojis del servidor Matator (caché)**\n" + "\n".join(lines),
                 private=True,
             )
             return
@@ -97,7 +97,7 @@ def register_emoji_commands(bot: Bot) -> None:
         permissions = extract_permission_mask(data)
         if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_SERVER_PERMISSION):
             await interaction.reply(
-                "You need Matator Admin or Manage server to add or delete server emojis.",
+                "Necesitas el permiso Administrador o Gestionar servidor de Matator para añadir o eliminar emojis.",
                 private=True,
             )
             return
@@ -105,7 +105,7 @@ def register_emoji_commands(bot: Bot) -> None:
         if action_value == "delete":
             emoji_name = _normalise_emoji_name(name)
             if not emoji_name:
-                await interaction.reply("Provide a valid emoji name (2–32 letters, numbers or underscores).", private=True)
+                await interaction.reply("Indica un nombre de emoji válido (de 2 a 32 letras, números o guiones bajos).", private=True)
                 return
             existing = next(
                 (
@@ -117,54 +117,54 @@ def register_emoji_commands(bot: Bot) -> None:
             )
             if not existing:
                 await interaction.reply(
-                    "That emoji name is not present in the current server cache.",
+                    "Ese nombre de emoji no está en la caché actual del servidor.",
                     private=True,
                 )
                 return
-            await interaction.wait(content="Deleting the Matator server emoji…", private=True)
+            await interaction.wait(content="Eliminando el emoji del servidor Matator…", private=True)
             try:
                 await bot.servers.delete_emoji(server_id, existing)
             except ApiError as error:
                 log.warning("Matador rejected emoji deletion (HTTP %s).", error.status)
-                await interaction.edit(f"Matador rejected emoji deletion (HTTP {error.status}).")
+                await interaction.edit(f"Matator rechazó la eliminación del emoji (HTTP {error.status}).")
                 return
             except Exception:
                 log.exception("Could not delete a Matator server emoji.")
-                await interaction.edit("The emoji could not be deleted. Check the Matator server permissions.")
+                await interaction.edit("No se pudo eliminar el emoji. Revisa los permisos del servidor Matator.")
                 return
             await interaction.edit(
-                f"Matador accepted deletion of **{existing}**. The server cache updates through SERVER_UPDATE."
+                f"Matator aceptó la eliminación de **{existing}**. La caché del servidor se actualizará mediante SERVER_UPDATE."
             )
             return
 
         if action_value != "add":
-            await interaction.reply("Choose action list, add or delete.", private=True)
+            await interaction.reply("Choose action consultar, añadir o eliminar.", private=True)
             return
         emoji_name = _normalise_emoji_name(name)
         if not emoji_name:
-            await interaction.reply("Provide a valid emoji name (2–32 letters, numbers or underscores).", private=True)
+            await interaction.reply("Indica un nombre de emoji válido (de 2 a 32 letras, números o guiones bajos).", private=True)
             return
         if any(str(item.get("name") or "").casefold() == emoji_name for item in records):
-            await interaction.reply("That emoji name already exists in the current server cache.", private=True)
+            await interaction.reply("Ese nombre de emoji ya existe en la caché actual del servidor.", private=True)
             return
 
         user = getattr(interaction, "user", None)
         user_id = str(user.get("id") or "") if isinstance(user, Mapping) else ""
         if not user_id:
-            await interaction.reply("I could not verify your Matator member context.", private=True)
+            await interaction.reply("No pude verificar tu perfil de miembro de Matator.", private=True)
             return
 
-        await interaction.wait(content="Opening a private message for your emoji image…", private=True)
+        await interaction.wait(content="Abriendo un mensaje privado para recibir la imagen del emoji…", private=True)
         dm_id = ""
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
             if not dm_id:
                 raise RuntimeError("Matador did not return a direct-message channel.")
-            await interaction.edit("I sent you a private message. Attach one PNG, JPEG, WebP or GIF image there.")
+            await interaction.edit("Te envié un mensaje privado. Adjunta allí una imagen PNG, JPEG, WebP o GIF.")
             await bot.messages.send(
                 dm_id,
-                "Attach exactly one PNG, JPEG, WebP or GIF image for the emoji. "
+                "Adjunta exactamente una imagen PNG, JPEG, WebP o GIF para el emoji. "
                 "The image limit is 5 MiB. Type cancel to stop.",
             )
             message = await bot.wait_for(
@@ -179,13 +179,13 @@ def register_emoji_commands(bot: Bot) -> None:
                 timeout=180,
             )
             if str(message.get("content") or "").strip().casefold() in {"cancel", "cancelar", "stop"}:
-                await bot.messages.send(dm_id, "Emoji creation cancelled.")
-                await interaction.edit("Emoji creation cancelled.")
+                await bot.messages.send(dm_id, "Se canceló la creación del emoji.")
+                await interaction.edit("Se canceló la creación del emoji.")
                 return
             files = message.get("files")
             if not isinstance(files, list) or len(files) != 1 or not isinstance(files[0], Mapping):
-                await bot.messages.send(dm_id, "Please send exactly one supported image attachment.")
-                await interaction.edit("No single image attachment was received.")
+                await bot.messages.send(dm_id, "Envía exactamente una imagen adjunta en un formato compatible.")
+                await interaction.edit("No se recibió una única imagen adjunta.")
                 return
             file_info = files[0]
             file_id = str(file_info.get("id") or "").strip()
@@ -213,30 +213,30 @@ def register_emoji_commands(bot: Bot) -> None:
             await bot.servers.add_emoji(server_id, name=emoji_name, picture=picture)
             await bot.messages.send(
                 dm_id,
-                f"Matador accepted the new emoji **:{emoji_name}:**. "
+                f"Matator aceptó el nuevo emoji **:{emoji_name}:**. "
                 "The server emoji cache will refresh through SERVER_UPDATE.",
             )
             await interaction.edit(
-                f"Matador accepted **:{emoji_name}:**. The server cache will refresh through SERVER_UPDATE."
+                f"Matator aceptó **:{emoji_name}:**. La caché del servidor se actualizará mediante SERVER_UPDATE."
             )
         except (asyncio.TimeoutError, TimeoutError):
             if dm_id:
-                await bot.messages.send(dm_id, "Emoji setup expired because no image was received.")
-            await interaction.edit("Emoji setup expired. Run /emoji again when the image is ready.")
+                await bot.messages.send(dm_id, "La configuración del emoji venció porque no se recibió ninguna imagen.")
+            await interaction.edit("La configuración del emoji venció. Ejecuta /emoji otra vez cuando la imagen esté lista.")
         except ApiError as error:
             log.warning("Matador rejected emoji operation (HTTP %s).", error.status)
             if dm_id:
-                await bot.messages.send(dm_id, f"Matador rejected the emoji operation (HTTP {error.status}).")
-            await interaction.edit(f"Matador rejected the emoji operation (HTTP {error.status}).")
+                await bot.messages.send(dm_id, f"Matator rechazó la operación del emoji (HTTP {error.status}).")
+            await interaction.edit(f"Matator rechazó la operación del emoji (HTTP {error.status}).")
         except (ValueError, TypeError) as error:
             if dm_id:
                 await bot.messages.send(dm_id, str(error))
             await interaction.edit(str(error))
         except Exception:
-            log.exception("Could not add a Matator server emoji.")
+            log.exception("No se pudo añadir un emoji al servidor Matator.")
             if dm_id:
-                await bot.messages.send(dm_id, "The emoji could not be added. Check the image and try again.")
-            await interaction.edit("The emoji could not be added. Check Matator permissions and image support.")
+                await bot.messages.send(dm_id, "No se pudo añadir el emoji. Comprueba la imagen e inténtalo de nuevo.")
+            await interaction.edit("No se pudo añadir el emoji. Revisa los permisos de Matator y los formatos de imagen admitidos.")
 
 
 __all__ = [
