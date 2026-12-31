@@ -117,9 +117,9 @@ def register_profile_commands(bot: Bot) -> None:
         roles = _cached_role_names(bot, server_id, member)
         roles_text = ", ".join(roles) if roles else "No additional cached roles"
         await interaction.reply(
-            f"**{name} · Member profile**\\n"
-            f"Level: **{level}** · Experience: **{xp} XP**\\n"
-            f"Messages counted by Bixie: **{messages}**\\n"
+            f"**{name} · Member profile**\n"
+            f"Level: **{level}** · Experience: **{xp} XP**\n"
+            f"Messages counted by Bixie: **{messages}**\n"
             f"Roles: {roles_text}",
             private=True,
         )
