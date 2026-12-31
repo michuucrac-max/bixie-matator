@@ -98,9 +98,9 @@ def register_utility_commands(bot: Bot) -> None:
         )
         name = str(server_data.get("name") or "Matator server")[:100]
         await interaction.reply(
-            f"**{name} · Server overview**\\n"
-            f"Channels: {len(channels) if isinstance(channels, list) else 0} ({channel_summary})\\n"
-            f"Roles: {len(roles) if isinstance(roles, list) else 0}\\n"
+            f"**{name} · Server overview**\n"
+            f"Channels: {len(channels) if isinstance(channels, list) else 0} ({channel_summary})\n"
+            f"Roles: {len(roles) if isinstance(roles, list) else 0}\n"
             f"Members in cache: {member_summary}",
             private=True,
         )
@@ -108,10 +108,10 @@ def register_utility_commands(bot: Bot) -> None:
     @bot.command("placeholders", "List placeholders supported by community message templates")
     async def placeholders(interaction):
         await interaction.reply(
-            "**Community message placeholders**\\n"
-            "{user} — the member's displayed name.\\n"
-            "{user_id} — the member's Matator user ID.\\n"
-            "{server} — the Matator server name.\\n\\n"
+            "**Community message placeholders**\n"
+            "{user} — the member's displayed name.\n"
+            "{user_id} — the member's Matator user ID.\n"
+            "{server} — the Matator server name.\n\n"
             "These are supported in the native welcome and farewell templates "
             "configured with /community-setup. They are not Discord variables.",
             private=True,
