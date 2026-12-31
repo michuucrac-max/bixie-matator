@@ -972,13 +972,17 @@ def register_role_setup_commands(bot: Bot) -> None:
             if not selected:
                 await interaction.reply("Choose an existing text, announcement or forum channel from this Matator server.", private=True)
                 return
+            await interaction.wait(
+                content="Configurando el contador en el canal seleccionado…",
+                private=True,
+            )
             try:
                 ok, message = await _apply_counter(bot, server_id, channel_id, kind, selected)
             except Exception:
                 log.exception("Could not configure an existing counter.")
-                await interaction.reply("I could not configure that counter. The saved settings were left unchanged.", private=True)
+                await interaction.edit("I could not configure that counter. The saved settings were left unchanged.")
                 return
-            await interaction.reply(message, private=True)
+            await interaction.edit(message)
             return
 
         _prune_counter_drafts()
@@ -1163,16 +1167,24 @@ def register_role_setup_commands(bot: Bot) -> None:
         if not selected:
             await interaction.reply("Choose an existing supported text channel from this server.", private=True)
             return
+        await interaction.wait(
+            content="Configurando el contador en el canal seleccionado…",
+            update=True,
+        )
         try:
             ok, message = await _apply_counter(
                 bot, str(draft["server_id"]), channel_id, str(draft["kind"]), selected
             )
         except Exception:
             log.exception("Could not configure a selected counter channel.")
-            await interaction.reply("I could not configure that counter. The saved settings were left unchanged.", private=True)
+            await interaction.edit(
+                "I could not configure that counter. The saved settings were left unchanged.",
+                buttons=[],
+                menus=[],
+            )
             return
         _COUNTER_DRAFTS.pop(token, None)
-        await interaction.update(message, buttons=[], menus=[])
+        await interaction.edit(message, buttons=[], menus=[])
     @bot.command(
         "counter-remove",
         "Stop updating a channel counter and restore its previous name",
@@ -1206,6 +1218,10 @@ def register_role_setup_commands(bot: Bot) -> None:
             f"{_COUNTERS[counter_kind][0]} {_COUNTERS[counter_kind][1]}: {value}"[:100]
             if counter_kind in _COUNTERS and value is not None else None
         )
+        await interaction.wait(
+            content="Restaurando el nombre anterior y retirando el contador…",
+            private=True,
+        )
         try:
             await bot.channels.edit(channel_id, name=original_name)
             def remove_counter(current):
@@ -1219,7 +1235,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             _change_state(remove_counter)
         except ApiError as error:
             log.warning("Matador rejected counter restoration (HTTP %s) for %s.", error.status, channel_id)
-            await interaction.reply(f"Matador rejected the channel rename (HTTP {error.status}). The counter remains configured so it can be retried.", private=True)
+            await interaction.edit(f"Matator rejected the channel rename (HTTP {error.status}). The counter remains configured so it can be retried.")
             return
         except Exception:
             log.exception("Could not remove a counter cleanly.")
@@ -1228,9 +1244,9 @@ def register_role_setup_commands(bot: Bot) -> None:
                     await bot.channels.edit(channel_id, name=old_label)
                 except Exception:
                     log.exception("Could not restore the active counter name after removal failed.")
-            await interaction.reply("The counter could not be removed cleanly. Its previous configuration was retained where possible.", private=True)
+            await interaction.edit("The counter could not be removed cleanly. Its previous configuration was retained where possible.")
             return
-        await interaction.reply("Counter removed and the channel's previous name restored.", private=True)
+        await interaction.edit("Counter removed and the channel's previous name restored.")
 
     async def refresh_counter_event(event, *, server_key="server_id"):
         if isinstance(event, Mapping):
