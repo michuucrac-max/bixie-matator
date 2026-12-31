@@ -100,6 +100,33 @@ def create_bot(settings: Settings) -> Bot:
 
     register_all_commands(bot)
     install_bridge_runtime(bot)
+
+    # Matador sends command and component actions through INTERACTION. The
+    # SDK routes these to @bot.command/@bot.menu/@bot.button/@bot.form handlers.
+    # Log only the route metadata, never answers, tokens or form values.
+    @bot.on("INTERACTION")
+    async def log_interaction_route(event):
+        if not isinstance(event, Mapping):
+            return
+        raw_kind = str(event.get("kind") or "command").strip().casefold()
+        route_kind = raw_kind if raw_kind in {"button", "menu", "form", "suggest"} else "command"
+        name = str(event.get("name") or "")
+        route_name = name.partition(":")[0]
+        finder = getattr(bot, "_find_handler", None)
+        registered = bool(finder(route_kind, name)) if callable(finder) else None
+        log.info(
+            "Matator interaction received: kind=%s route=%s registered=%s",
+            route_kind,
+            route_name[:80] or "(empty)",
+            registered if registered is not None else "unknown",
+        )
+        if registered is False:
+            log.warning(
+                "Matator interaction has no registered Bixie handler: kind=%s route=%s",
+                route_kind,
+                route_name[:80] or "(empty)",
+            )
+
     status_rotation_task: asyncio.Task | None = None
 
     @bot.on("READY")
