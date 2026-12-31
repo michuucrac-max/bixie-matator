@@ -948,7 +948,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         options=[
             {"name": "channel", "about": "Canal de texto existente (déjalo vacío para abrir el asistente)", "kind": "channel", "required": False},
             {"name": "kind", "about": "Tipo de contador", "kind": "text", "required": False,
-             "choices": ["members", "channels", "roles"]},
+             "choices": ["miembros", "canales", "roles"]},
         ],
     )
     async def counter_setup(interaction, channel=None, kind=None):
