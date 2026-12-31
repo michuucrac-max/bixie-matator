@@ -116,7 +116,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 | `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Setup verifies the Discord invite and bot membership; both platform sides must match before messages relay. Includes status and disconnect actions and a five-second per-user cooldown. |
 
-The catalogue is assembled only by `commands/registry.py`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
+The catalogue is assembled only by `commands/registry.py`. The experience module registers `/experience`, `/rankup`, `/rank` and `/leaderboard`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
 
 **Important:** the slash command name is the exact identifier Matador registers. Spanish translations in the examples guide help people understand the action; they do not create alternate command names such as `/crear-rol`.
 
@@ -141,6 +141,23 @@ The title is required and may contain 1–256 characters. The description is opt
 Each form is private and contains only one short input (the field editor separates its name and value too). The preview is private and bound to the person and channel that started the draft. Drafts expire after 15 minutes and are discarded when the process restarts. Nothing is published until **Publish card** is selected.
 
 The publisher uses Matador's documented `cards` payload with `title`, `text`, `color` and `fields`. It does not use Discord embed builders or Discord message payloads.
+
+## Experience and levels
+
+The level system is opt-in per Matator server. It stores its own state in `$MATATOR_HOME/.state/experience.json`; it does not read Discord XP or member records.
+
+~~~text
+/rankup action:enable
+/experience action:status
+/experience action:set-channel announcement_channel:#level-ups
+/rank
+/rank user:@ExampleMember
+/leaderboard limit:10
+/experience action:clear-channel
+/rankup action:disable
+~~~
+
+Members earn 15–25 XP from eligible messages, with a 60-second per-member cooldown. Bot messages, direct messages and very short messages are ignored. Levels use a quadratic threshold (100 × level² XP). Level-up announcements are optional and are sent only to the selected channel. The system must be enabled with `/rankup action:enable`; a newly installed module does not start awarding XP automatically. Enable Matador's **Message content** bot setting and restart the Matator process so the Gateway delivers message text. Rewards and automatic role grants are not included yet.
 
 ## Community system
 
