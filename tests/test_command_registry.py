@@ -20,7 +20,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(
             names,
             [
-                "ping", "about", "help",
+                "ping", "about", "help", "dashboard",
                 "community-setup", "community-test", "suggest", "introduce",
                 "status", "embed",
                 "role-create", "role-rename", "role-delete",
@@ -36,6 +36,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "ping"),
             ("command", "about"),
             ("command", "help"),
+            ("command", "dashboard"),
             ("command", "community-setup"),
             ("command", "community-test"),
             ("command", "suggest"),
@@ -55,6 +56,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "counter-remove"),
             ("command", "import"),
             ("command", "bridge"),
+            ("menu", "bixie_dashboard_section"),
             ("menu", "bixie_counter_setup_kind"),
             ("menu", "bixie_counter_setup_mode"),
             ("menu", "bixie_counter_setup_channel"),
