@@ -35,17 +35,17 @@ def format_uptime(seconds: float) -> str:
 def register_utility_commands(bot: Bot) -> None:
     """Register utility commands supported by the Matador SDK."""
 
-    @bot.command("status", "Show Bixie's current Matador runtime status")
+    @bot.command("status", "Muestra el estado actual de Bixie en Matator")
     async def status(interaction):
         uptime = format_uptime(monotonic() - _PROCESS_STARTED_AT)
         await interaction.reply(
-            "Bixie is online on Matador.\n"
-            f"Process uptime: {uptime}.",
+            "Bixie está en línea en Matator.\n"
+            f"Tiempo activo del proceso: {uptime}.",
             private=True,
         )
 
 
-    @bot.command("server", "Show a read-only summary of this Matator server")
+    @bot.command("server", "Muestra un resumen de solo lectura de este servidor Matator")
     async def server(interaction):
         data = getattr(interaction, "data", None)
         data = data if isinstance(data, dict) else {}
@@ -53,7 +53,7 @@ def register_utility_commands(bot: Bot) -> None:
         if not server_id and isinstance(data.get("server"), dict):
             server_id = data["server"].get("id")
         if not server_id:
-            await interaction.reply("I could not verify the current Matator server context.", private=True)
+            await interaction.reply("No pude verificar el servidor actual de Matator.", private=True)
             return
         cache = getattr(bot, "cache", None)
         server_data = None
@@ -65,8 +65,8 @@ def register_utility_commands(bot: Bot) -> None:
             server_data = servers.get(str(server_id)) if isinstance(servers, dict) else None
         if not isinstance(server_data, dict):
             await interaction.reply(
-                "This server is not available in Bixie's current Gateway cache. "
-                "Wait for the server snapshot to load and try again.",
+                "Este servidor no está disponible en la caché actual de Bixie. "
+                "Espera a que se cargue la información del servidor e inténtalo de nuevo.",
                 private=True,
             )
             return
@@ -77,14 +77,14 @@ def register_utility_commands(bot: Bot) -> None:
         for channel in channels if isinstance(channels, list) else []:
             if not isinstance(channel, dict):
                 continue
-            kind = str(channel.get("kind") or "text").casefold()
+            kind = str(channel.get("kind") or "texto").casefold()
             channel_counts[kind] = channel_counts.get(kind, 0) + 1
         channel_summary = ", ".join(
             f"{label}: {channel_counts.get(kind, 0)}"
             for kind, label in (
-                ("text", "text"),
-                ("voice", "voice"),
-                ("category", "categories"),
+                ("texto", "texto"),
+                ("voz", "voz"),
+                ("category", "categorías"),
                 ("forum", "forums"),
                 ("announcement", "announcements"),
                 ("stage", "stage"),
@@ -98,20 +98,20 @@ def register_utility_commands(bot: Bot) -> None:
         )
         name = str(server_data.get("name") or "Matator server")[:100]
         await interaction.reply(
-            f"**{name} · Server overview**\n"
-            f"Channels: {len(channels) if isinstance(channels, list) else 0} ({channel_summary})\n"
+            f"**{name} · Resumen del servidor**\n"
+            f"Canales: {len(channels) if isinstance(channels, list) else 0} ({channel_summary})\n"
             f"Roles: {len(roles) if isinstance(roles, list) else 0}\n"
             f"Members in cache: {member_summary}",
             private=True,
         )
 
-    @bot.command("placeholders", "List placeholders supported by community message templates")
+    @bot.command("placeholders", "Muestra las variables disponibles en las plantillas de mensajes comunitarios")
     async def placeholders(interaction):
         await interaction.reply(
-            "**Community message placeholders**\n"
-            "{user} — the member's displayed name.\n"
+            "**Variables de mensajes comunitarios**\n"
+            "{user} — nombre visible del miembro.\n"
             "{user_id} — the member's Matator user ID.\n"
-            "{server} — the Matator server name.\n\n"
+            "{server} — nombre del servidor Matator.\n\n"
             "These are supported in the native welcome and farewell templates "
             "configured with /community-setup. They are not Discord variables.",
             private=True,
