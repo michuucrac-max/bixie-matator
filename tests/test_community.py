@@ -444,7 +444,7 @@ class CommunityTests(unittest.TestCase):
             "content": challenge["answer"],
         }))
         self.assertEqual(self.bot.members.added, [])
-        self.assertIn("disabled", self.bot.messages.sent[-1]["content"].lower())
+        self.assertIn("desactivó", self.bot.messages.sent[-1]["content"].lower())
 
     def test_privileged_roles_are_not_available_for_verification(self):
         session_token, _ = self.begin_section("verification")
