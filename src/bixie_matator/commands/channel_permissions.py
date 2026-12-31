@@ -277,6 +277,23 @@ def _backup_item(
         "deny": deny,
     }
 
+def _private_backup_item(
+    target: str,
+    *,
+    member: bool,
+    existed: bool,
+    allow: int = 0,
+    deny: int = 0,
+) -> dict[str, Any]:
+    """Keep only the pre-private View channel state, preserving later edits to other bits."""
+    return {
+        "target": target,
+        "member": member,
+        "existed": existed,
+        "allow": allow & VIEW_CHANNEL_BIT,
+        "deny": deny & VIEW_CHANNEL_BIT,
+    }
+
 
 def _display_table(
     overwrites: list[Mapping[str, Any]],
@@ -409,7 +426,7 @@ async def _apply_private_channel(
     def preserve_and_queue(target: str, member: bool, allow: int, deny: int, existed: bool) -> None:
         key = _key(target, member)
         if key not in backups_by_key:
-            snapshot = _backup_item(
+            snapshot = _private_backup_item(
                 target,
                 member=member,
                 existed=existed,
@@ -520,7 +537,7 @@ async def _allow_private_role(
     current = _overwrite_for(overwrites, role_id, member=False)
     if _key(role_id, False) not in backup_map:
         allow, deny = _parse_masks(current)
-        backup_map[_key(role_id, False)] = _backup_item(
+        backup_map[_key(role_id, False)] = _private_backup_item(
             role_id,
             member=False,
             existed=current is not None,
@@ -616,25 +633,47 @@ async def _restore_public_channel(bot: Any, server_id: str, channel_id: str) -> 
         raise ValueError("This channel is not managed as private by Bixie.")
 
     backup = [dict(item) for item in private.get("backup", []) if isinstance(item, Mapping)]
-    restored: list[dict[str, Any]] = []
+    channel = _channel_record(bot, server_id, channel_id)
+    if not channel:
+        raise ValueError("The channel is no longer available in the Matator cache.")
+    current = _channel_overwrites(channel)
+    backup_map = {
+        _key(str(item["target"]), bool(item["member"])): item
+        for item in backup
+        if item.get("target") is not None
+    }
+    current_map = {
+        _key(item["target"], item["member"]): item
+        for item in current
+    }
+    all_keys = set(backup_map) | set(current_map)
     try:
-        for item in backup:
-            target = str(item.get("target") or "")
-            if not target:
+        for key in all_keys:
+            item = backup_map.get(key)
+            current_item = current_map.get(key)
+            source = item or current_item
+            if not source:
                 continue
+            target = str(source.get("target") or "")
+            member = bool(source.get("member", False))
+            current_allow, current_deny = _parse_masks(current_item)
+            original_allow = int(item.get("allow") or 0) if item else 0
+            original_deny = int(item.get("deny") or 0) if item else 0
+            allow = (current_allow & ~VIEW_CHANNEL_BIT) | original_allow
+            deny = (current_deny & ~VIEW_CHANNEL_BIT) | original_deny
+            existed = bool(item.get("existed")) if item else current_item is not None
             await _write_overwrite(
                 bot,
                 channel_id,
                 target,
-                member=bool(item.get("member", False)),
-                allow=int(item.get("allow") or 0),
-                deny=int(item.get("deny") or 0),
-                existed=bool(item.get("existed")),
-                remove_if_empty=False,
+                member=member,
+                allow=allow,
+                deny=deny,
+                existed=existed or current_item is not None,
+                remove_if_empty=True,
             )
-            restored.append(item)
     except Exception:
-        log.exception("Could not restore all previous channel permissions.")
+        log.exception("Could not restore all previous channel visibility rules.")
         raise
 
     def clear(state_to_update):
@@ -671,6 +710,7 @@ async def _set_channel_permission(
         raise ValueError("Choose mode allow, deny or inherit.")
 
     private = _read_state()["private_channels"].get(channel_id)
+    private_update = None
     if permission == "view_channel" and isinstance(private, Mapping):
         if role_id == server_id:
             raise ValueError("Use action:public or action:private to change @everyone visibility on a managed private channel.")
@@ -679,7 +719,25 @@ async def _set_channel_permission(
             allowed.append(role_id)
         elif mode != "allow" and role_id in allowed:
             allowed.remove(role_id)
-        _change_state(lambda state: state["private_channels"][channel_id].update({"allowed_roles": allowed}))
+        backup = [dict(item) for item in private.get("backup", []) if isinstance(item, Mapping)]
+        backup_map = {
+            _key(str(item["target"]), bool(item["member"])): item
+            for item in backup
+            if item.get("target") is not None
+        }
+        target_key = _key(role_id, False)
+        if target_key not in backup_map:
+            backup_map[target_key] = _private_backup_item(
+                role_id,
+                member=False,
+                existed=existing is not None,
+                allow=_parse_masks(existing)[0],
+                deny=_parse_masks(existing)[1],
+            )
+        private_update = {
+            "allowed_roles": allowed,
+            "backup": list(backup_map.values()),
+        }
 
     await _write_overwrite(
         bot,
@@ -691,7 +749,13 @@ async def _set_channel_permission(
         existed=existing is not None,
         remove_if_empty=True,
     )
-    _change_state(lambda state: state["synced_channels"].pop(channel_id, None))
+    def persist(state):
+        state["synced_channels"].pop(channel_id, None)
+        if private_update is not None:
+            current_private = state["private_channels"].get(channel_id)
+            if isinstance(current_private, dict):
+                current_private.update(private_update)
+    _change_state(persist)
 
 
 def register_channel_permission_commands(bot: Bot) -> None:
