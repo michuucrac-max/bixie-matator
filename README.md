@@ -25,13 +25,24 @@ These are external references, not Bixie-owned services. They may change indepen
 ## Documentation
 
 - [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
+- [Matator interaction guide](docs/MATATOR_INTERACTIONS.md) — current SDK interaction payloads, five-second acknowledgements, deferred updates, forms, menus, Gateway diagnostics and required bot settings.
 - [Command examples and Spanish meanings](docs/EXAMPLES.md) — practical slash-command examples, form walkthroughs, import checklist, troubleshooting and a small Spanish glossary. Command identifiers remain in English.
-- [Bixie Bridge toolkit](docs/BIXIE_BRIDGE.md) — installation, JavaScript/Python examples, migration preflight, multi-server behaviour, limitations and project links.\n- [Discord → Matator migration map](docs/DISCORD_MATATOR_MIGRATION.md) — complete source catalog, current Matator coverage, native migration rules and pending modules.
+- [Bixie Bridge toolkit](docs/BIXIE_BRIDGE.md) — installation, JavaScript/Python examples, migration preflight, multi-server behaviour, limitations and project links.
+- [Discord → Matator migration map](docs/DISCORD_MATATOR_MIGRATION.md) — complete source catalog, current Matator coverage, native migration rules and pending modules.
+
+## Interaction reliability
+
+Bixie defers slow commands and component callbacks before calling remote Matator APIs. Component updates use `wait(update=True)` followed by `edit`; ordinary command responses use a private deferred reply when needed. The `INTERACTION` Gateway diagnostic logs the component/command route and whether a handler is registered, without logging submitted values or interaction tokens. See [MATATOR_INTERACTIONS.md](docs/MATATOR_INTERACTIONS.md) for the current SDK contract and live troubleshooting.
 
 ## Current status
 
-Security settings and reports are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic reaction rules use `$MATATOR_HOME/.state/auto-reactions.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits.\n\nThe project registers a modular, test-server-only command catalogue:
+Security settings and reports are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic reaction rules use `$MATATOR_HOME/.state/auto-reactions.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits.
 
+The project registers a modular, test-server-only command catalogue:
+
+- `/dashboard` — opens the private native Matator control panel.
+- `/security`, `/security-config`, `/mod` and `/report` — native security, filters, moderation and private member reports.
+- `/autoreact` — server-scoped automatic reactions by channel and optional keyword.
 - `/ping` — checks whether Bixie is responding.
 - `/about` — shows information about this Matator instance.
 - `/help` — lists the available commands.
