@@ -195,7 +195,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         bot = Bot("test-token", app="test-application", test_server="test-server")
         register_channel_permission_commands(bot)
         self.assertNotIn(("command", "channel-permissions"), bot._handlers)
-        self.assertIn(("channel", "CHANNEL_CREATE"), bot._handlers)
+        self.assertEqual(len(bot._events["CHANNEL_CREATE"]), 1)
 
     async def test_permission_table_matches_matador_channel_settings_not_server_role_table(self):
         expected = {
