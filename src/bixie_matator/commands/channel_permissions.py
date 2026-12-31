@@ -520,8 +520,14 @@ async def _apply_private_channel(
     changed: list[dict[str, Any]] = []
     try:
         for key, item in updates.items():
-            original = backups_by_key[key]
-            changed.append(dict(original))
+            current = current_by_key.get(key)
+            changed.append(_backup_item(
+                item["target"],
+                member=item["member"],
+                existed=current is not None,
+                allow=int(current.get("allow") or 0) if current else 0,
+                deny=int(current.get("deny") or 0) if current else 0,
+            ))
             await _write_overwrite(
                 bot,
                 channel_id,
