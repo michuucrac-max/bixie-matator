@@ -122,7 +122,7 @@ def create_bot(settings: Settings) -> Bot:
         )
         if registered is False:
             log.warning(
-                "Matator interaction has no registered Bixie handler: kind=%s route=%s",
+                "Matator interaction has no registered Bixie handler: kind=%s route=%s registered=False",
                 route_kind,
                 route_name[:80] or "(empty)",
             )
