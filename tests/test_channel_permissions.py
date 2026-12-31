@@ -100,6 +100,8 @@ class FakeChannels:
         self.cache = cache
         self.set_calls = []
         self.delete_calls = []
+        self.fail_on_set_target = None
+        self.failed_once = False
 
     def _channel(self, channel_id):
         for server in self.cache.servers.values():
@@ -110,6 +112,9 @@ class FakeChannels:
 
     async def set_overwrite(self, channel_id, target, *, member, allow, deny):
         self.set_calls.append((channel_id, target, member, int(allow), int(deny)))
+        if str(target) == str(self.fail_on_set_target) and not self.failed_once:
+            self.failed_once = True
+            raise RuntimeError("simulated Matator rejection")
         channel = self._channel(channel_id)
         overwrites = channel.setdefault("overwrites", [])
         current = next(
@@ -308,6 +313,27 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(int(member["allow"]) & int(Permissions.VIEW_CHANNELS))
         self.assertIsNone(everyone)
         self.assertNotIn("channel-public", _read_state()["private_channels"])
+
+    async def test_failed_private_update_rolls_back_all_previous_masks(self):
+        self.bot.channels.fail_on_set_target = "role-other"
+        interaction = FakeInteraction()
+        await self.bot._handlers[("command", "channel-permissions")](
+            interaction,
+            action="private",
+            channel={"id": "channel-public"},
+            role={"id": "role-other"},
+        )
+
+        restored_role = self.get_overwrite("channel-public", "role-allowed")
+        restored_member = self.get_overwrite("channel-public", "member-1", member=True)
+        everyone = self.get_overwrite("channel-public", "server-1")
+        self.assertTrue(int(restored_role["allow"]) & int(Permissions.VIEW_CHANNELS))
+        self.assertTrue(int(restored_role["allow"]) & int(Permissions.SEND_MESSAGES))
+        self.assertEqual(int(restored_role["deny"]), 0)
+        self.assertTrue(int(restored_member["allow"]) & int(Permissions.VIEW_CHANNELS))
+        self.assertIsNone(everyone)
+        self.assertNotIn("channel-public", _read_state()["private_channels"])
+        self.assertIn("could not be updated", interaction.edits[-1][0].lower())
 
     async def test_allow_and_remove_role_update_private_access_list(self):
         start = FakeInteraction()
