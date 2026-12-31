@@ -22,7 +22,7 @@ class CommandRegistryTests(unittest.TestCase):
             [
                 "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "dashboard", "security", "security-config", "mod", "report", "autoreact",
                 "community-setup", "community-test", "suggest", "introduce",
-                "status", "embed",
+                "status", "server", "placeholders", "embed",
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove",
                 "role-setup", "autorole-add", "autorole-remove", "autorole-list",
@@ -51,6 +51,8 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "suggest"),
             ("command", "introduce"),
             ("command", "status"),
+            ("command", "server"),
+            ("command", "placeholders"),
             ("command", "embed"),
             ("command", "role-create"),
             ("command", "role-rename"),
