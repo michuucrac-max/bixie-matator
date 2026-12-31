@@ -164,7 +164,7 @@ def register_template_commands(bot: Bot) -> None:
         template_name = {"básico": "minimal", "basico": "minimal", "comunidad": "community", "videojuegos": "gaming", "soporte público": "support-public", "soporte-publico": "support-public", "creador": "creator"}.get(template_raw, template_raw)
         items = _CHANNEL_TEMPLATES.get(template_name)
         if not items:
-            await _reply_failure(interaction, "Choose básico, comunidad, videojuegos o soporte público.")
+            await _reply_failure(interaction, "Selecciona básico, comunidad, videojuegos o soporte público.")
             return
         prefix_value = _normalise_prefix(prefix)
         if prefix_value is None:
@@ -204,7 +204,7 @@ def register_template_commands(bot: Bot) -> None:
             lines.append(f"Ya existían y se omitieron: {', '.join(duplicates)}.")
         if failed:
             lines.append(f"Detenido: {failed}")
-        lines.append("These are ordinary channels with Matador's default permissions.")
+        lines.append("Son canales normales con los permisos predeterminados de Matator.")
         await interaction.edit("\n".join(lines))
 
     @bot.command(
@@ -243,7 +243,7 @@ def register_template_commands(bot: Bot) -> None:
         template_name = str(template or "").strip().casefold()
         items = _ROLE_TEMPLATES.get(template_name)
         if not items:
-            await _reply_failure(interaction, "Choose básico, comunidad o creador.")
+            await _reply_failure(interaction, "Selecciona básico, comunidad o creador.")
             return
         prefix_value = str(prefix or "").strip()
         if prefix_value and (len(prefix_value) > 24 or any(ord(char) < 32 for char in prefix_value)):
