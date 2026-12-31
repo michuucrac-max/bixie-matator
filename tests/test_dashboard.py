@@ -58,6 +58,14 @@ class DashboardTests(unittest.TestCase):
         )
         self.bot.channels = type("Channels", (), {"create": self._fake_channel_create})()
         self.bot.roles = type("Roles", (), {"create": self._fake_role_create})()
+        self.bot.invites = type("Invites", (), {
+            "create": self._fake_invite_create,
+            "list": self._fake_invite_list,
+        })()
+        self.created_invites = []
+        self.invite_records = [
+            {"code": "test-code", "url": "https://matador.chat/invite/test-code", "uses": 1},
+        ]
         self.created_channels = []
         self.created_roles = []
         self.bot.cache = type("Cache", (), {"servers": {
@@ -81,6 +89,13 @@ class DashboardTests(unittest.TestCase):
 
     async def _fake_role_create(self, server_id, *, name, permissions):
         self.created_roles.append((server_id, name, permissions))
+
+    async def _fake_invite_create(self, server_id):
+        self.created_invites.append(server_id)
+        return {"code": "new-code", "url": "https://matador.chat/invite/new-code"}
+
+    async def _fake_invite_list(self, server_id):
+        return {"invites": list(self.invite_records)}
 
     def tearDown(self):
         self.environment.stop()
@@ -112,6 +127,7 @@ class DashboardTests(unittest.TestCase):
             "bixie_dashboard_autoreact_remove",
             "bixie_dashboard_templates_pick",
             "bixie_dashboard_templates_action",
+            "bixie_dashboard_invites_action",
         ):
             self.assertIn(("menu", menu_name), self.bot._handlers)
 
@@ -284,6 +300,32 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(len(self.created_roles), 1)
         self.assertEqual(self.created_roles[0][1], "Miembro")
         self.assertEqual(self.created_roles[0][2], str( (1 << 10) | (1 << 11) | (1 << 16) | (1 << 19) ))
+
+    def test_invites_panel_lists_real_matator_invites_and_creates_on_request(self):
+        from bixie_matator.commands.invites import CREATE_INVITES_PERMISSION
+
+        permissions = CREATE_INVITES_PERMISSION
+        start = FakeInteraction(permissions=permissions)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["invites"], argument=token, permissions=permissions)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        self.assertIn("https://matador.chat/invite/test-code", open_panel.edits[0][1]["cards"][0]["text"])
+
+        create = FakeInteraction(values=["create"], argument=token, permissions=permissions)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_invites_action")](create))
+        self.assertEqual(self.created_invites, ["server-1"])
+        self.assertIn("https://matador.chat/invite/new-code", create.edits[0][1]["cards"][0]["text"])
+
+    def test_invites_panel_rejects_members_without_invite_permission(self):
+        start = FakeInteraction(permissions=0)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        denied = FakeInteraction(values=["invites"], argument=token, permissions=0)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](denied))
+
+        self.assertEqual(len(denied.replies), 1)
+        self.assertFalse(self.created_invites)
 
     def test_dashboard_can_activate_experience_from_its_menu(self):
         from bixie_matator.commands.experience import _read_state

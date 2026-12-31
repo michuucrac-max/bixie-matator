@@ -92,6 +92,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_dashboard_autoreact_remove"),
             ("menu", "bixie_dashboard_templates_pick"),
             ("menu", "bixie_dashboard_templates_action"),
+            ("menu", "bixie_dashboard_invites_action"),
             ("form", "bixie_dashboard_autoreact_add"),
             ("menu", "bixie_channel_pick"),
             ("menu", "bixie_channel_target"),

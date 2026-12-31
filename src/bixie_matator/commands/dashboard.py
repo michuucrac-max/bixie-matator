@@ -34,6 +34,11 @@ from .auto_react import (
     _valid_emoji as _valid_autoreact_emoji,
     _valid_text_channel as _autoreact_valid_text_channel,
 )
+from .invites import (
+    CREATE_INVITES_PERMISSION as INVITE_CREATE_PERMISSION,
+    _api_url as _invite_api_url,
+    _can_manage_invites,
+)
 from .templates import (
     MANAGE_CHANNELS_PERMISSION as TEMPLATE_MANAGE_CHANNELS_PERMISSION,
     apply_channel_template as _apply_channel_template,
@@ -213,6 +218,7 @@ _MENU_CHOICES = [
     {"value": "server", "label": "Servidor"},
     {"value": "channel_permissions", "label": "Canales y permisos"},
     {"value": "templates", "label": "Plantillas"},
+    {"value": "invites", "label": "Invitaciones"},
     {"value": "autoreact", "label": "Autorreacciones"},
     {"value": "tools", "label": "Herramientas"},
     {"value": "economy", "label": "Economía"},
@@ -1323,6 +1329,168 @@ async def _template_action(interaction: Any, bot: Any, token: str, action: str) 
 
 
 
+
+# ── Native Matator invites ───────────────────────────────────────────────
+
+def _invite_permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        return None
+    data = getattr(interaction, "data", None)
+    mask = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    if _server_id(interaction) != str(session.get("server_id") or ""):
+        return None
+    if not _can_manage_invites(mask):
+        return None
+    return token, session
+
+
+def _invite_response_records(response: Any) -> list[Mapping[str, Any]] | None:
+    records = response.get("invites", []) if isinstance(response, Mapping) else response
+    if not isinstance(records, list):
+        return None
+    return [item for item in records if isinstance(item, Mapping)]
+
+
+def _invite_records_text(records: list[Mapping[str, Any]] | None) -> str:
+    if records is None:
+        return "Matator devolvió una respuesta inesperada al consultar las invitaciones."
+    if not records:
+        return "No se encontraron invitaciones en la respuesta de Matator."
+    lines: list[str] = []
+    for record in records[:10]:
+        url = _invite_api_url(record)
+        code = str(record.get("code") or "").strip()
+        destination = url or (f"Código: {code}" if code else "Invitación sin enlace legible")
+        details = []
+        if record.get("uses") is not None:
+            details.append(f"Usos: {str(record.get('uses'))[:20]}")
+        expiry = record.get("expires_at") or record.get("expires")
+        if expiry:
+            details.append(f"Caduca: {str(expiry)[:40]}")
+        lines.append(destination + (f" · {' · '.join(details)}" if details else ""))
+    if len(records) > len(lines):
+        lines.append(f"…y {len(records) - len(lines)} invitaciones más.")
+    return "\n".join(lines)
+
+
+async def _show_invites_panel(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    server_id = str(session["server_id"])
+    data = getattr(interaction, "data", None)
+    mask = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    if _server_id(interaction) != server_id or not _can_manage_invites(mask):
+        await interaction.reply(
+            "Necesitas Administrador o Crear invitaciones para consultar y administrar invitaciones de Matator.",
+            private=True,
+        )
+        return
+    await interaction.wait(content="Consultando las invitaciones del servidor…", update=True)
+    try:
+        response = await bot.invites.list(server_id)
+        invite_text = _invite_records_text(_invite_response_records(response))
+    except ApiError as error:
+        invite_text = f"Matator rechazó la consulta de invitaciones (HTTP {error.status})."
+    except Exception:
+        invite_text = "No se pudo consultar la lista de invitaciones de Matator."
+    body = [
+        invite_text,
+        "",
+        "Los enlaces y códigos se muestran únicamente cuando Matator los devuelve.",
+    ]
+    if notice:
+        body.insert(0, notice)
+    cards = [{"title": "Invitaciones", "text": "\n".join(body), "color": "#7653c9"}]
+    menus = [
+        {
+            "id": f"bixie_dashboard_invites_action:{token}",
+            "hint": "Administra las invitaciones de este servidor",
+            "choices": [
+                {"value": "create", "label": "Crear invitación"},
+                {"value": "refresh", "label": "Actualizar lista"},
+            ],
+        },
+        _channel_permission_navigation(token),
+    ]
+    await interaction.edit(cards=cards, menus=menus, buttons=[])
+
+
+async def _invite_action(interaction: Any, bot: Any, token: str, action: str) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    server_id = str(session["server_id"])
+    data = getattr(interaction, "data", None)
+    mask = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    if _server_id(interaction) != server_id or not _can_manage_invites(mask):
+        await interaction.reply(
+            "Necesitas Administrador o Crear invitaciones para administrar invitaciones de Matator.",
+            private=True,
+        )
+        return
+    if action == "refresh":
+        await _show_invites_panel(interaction, bot, token)
+        return
+    if action != "create":
+        await interaction.reply("Selecciona crear invitación o actualizar lista.", private=True)
+        return
+    await interaction.wait(content="Creando una invitación de Matator…", update=True)
+    created_text = "Matator aceptó la solicitud de invitación."
+    try:
+        response = await bot.invites.create(server_id)
+        if isinstance(response, Mapping):
+            url = _invite_api_url(response)
+            code = str(response.get("code") or "").strip()
+            if url:
+                created_text = "Invitación creada: " + url
+            elif code:
+                created_text = "Matator creó el código de invitación: " + code
+            else:
+                created_text = "Matator aceptó la solicitud, pero no devolvió un enlace o código legible."
+        else:
+            created_text = "Matator devolvió una respuesta de invitación inesperada."
+    except ApiError as error:
+        created_text = f"Matator rechazó la creación de la invitación (HTTP {error.status})."
+    except Exception:
+        created_text = "No se pudo crear la invitación. No se inventó ningún enlace."
+
+    try:
+        listing = await bot.invites.list(server_id)
+        invite_text = _invite_records_text(_invite_response_records(listing))
+    except Exception:
+        invite_text = "No se pudo actualizar la lista de invitaciones."
+    cards = [{
+        "title": "Invitaciones",
+        "text": created_text + "\n\n" + invite_text,
+        "color": "#7653c9",
+    }]
+    menus = [
+        {
+            "id": f"bixie_dashboard_invites_action:{token}",
+            "hint": "Administra las invitaciones de este servidor",
+            "choices": [
+                {"value": "create", "label": "Crear invitación"},
+                {"value": "refresh", "label": "Actualizar lista"},
+            ],
+        },
+        _channel_permission_navigation(token),
+    ]
+    await interaction.edit(cards=cards, menus=menus, buttons=[])
+
+
+
+
 # ── Automatic reactions inside the main dashboard ────────────────────────
 
 def _autoreact_permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
@@ -1691,6 +1859,9 @@ def register_dashboard_commands(bot: Bot) -> None:
             session.pop("pending_template", None)
             await _show_templates_panel(interaction, token)
             return
+        if selected == "invites":
+            await _show_invites_panel(interaction, bot, token)
+            return
         if selected == "autoreact":
             session.pop("autoreact_choose_channel", None)
             session.pop("autoreact_remove_mode", None)
@@ -1828,6 +1999,16 @@ def register_dashboard_commands(bot: Bot) -> None:
             return
         token, _session = context
         await _experience_channel_selected(interaction, bot, token)
+
+    @bot.menu("bixie_dashboard_invites_action")
+    async def dashboard_invites_action(interaction):
+        context = _invite_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrador o Crear invitaciones.", private=True)
+            return
+        token, _session = context
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _invite_action(interaction, bot, token, action)
 
     @bot.menu("bixie_dashboard_templates_pick")
     async def dashboard_templates_pick(interaction):
