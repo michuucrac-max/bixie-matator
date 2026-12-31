@@ -53,8 +53,11 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Crear: /role-create\nRenombrar: /role-rename\n"
             "Asignar: /role-assign\nRetirar: /role-remove\n"
             "Eliminar: /role-delete\nPanel por reacción: /role-setup\n"
-            "Autoroles: /autorole-add, /autorole-remove, /autorole-list\n\n"
-            "Las reglas por etiqueta y los roles programados aún no están migrados."
+            "Autoroles: /autorole-add, /autorole-remove, /autorole-list\n"
+            "Roles programados: /role-schedule action:add/remove/list/cancel.\n\n"
+            "Las tareas se guardan por servidor, aceptan hasta siete días y revalidan "
+            "miembro y rol antes de ejecutarse. No se pueden programar roles privilegiados. "
+            "Las reglas por etiqueta aún no están migradas."
         ),
     },
     "experience": {
