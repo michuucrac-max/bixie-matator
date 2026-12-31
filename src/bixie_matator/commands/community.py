@@ -1327,12 +1327,12 @@ def register_community_commands(bot: Bot) -> None:
         session["section"] = selected
         await _show_section(interaction, token, session)
 
-    @bot.button("bixie_community_navigation")
+    @bot.menu("bixie_community_navigation")
     async def community_navigation(interaction):
-        raw = str(getattr(interaction, "argument", "") or "")
-        token, separator, action = raw.partition(":")
+        token = str(getattr(interaction, "argument", "") or "")
+        action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         session = _setup_session(interaction, token)
-        if not separator or not session:
+        if not token or not session:
             await interaction.reply("This Community Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
             return
         section = str(session.get("section") or "")
@@ -1356,8 +1356,8 @@ def register_community_commands(bot: Bot) -> None:
                 _change_server(server_id, lambda config: config.pop(key, None))
             await interaction.update(
                 cards=_community_card("Community Setup", f"{section.title()} has been disabled for this server."),
-                buttons=[{"id": f"bixie_community_navigation:{token}:back", "label": "Back"}],
-                menus=[],
+                menus=_community_navigation_menu(token, [("back", "Back to community setup")]),
+                buttons=[],
             )
             return
         if action == "verification_new":
@@ -1377,16 +1377,7 @@ def register_community_commands(bot: Bot) -> None:
         if action == "activity_event":
             draft_token = _new_draft(interaction, "event")
             draft = _DRAFTS[draft_token]
-            await interaction.show_form(
-                f"bixie_community_setup_form:{draft_token}",
-                "Community Setup · Server event",
-                [
-                    {"id": "name", "label": "Event name"},
-                    {"id": "starts", "label": "Start time · ISO 8601 with UTC offset"},
-                    {"id": "ends", "label": "End time · ISO 8601 with UTC offset"},
-                    {"id": "place", "label": "Location or channel"},
-                ],
-            )
+            await _run_setup_chat(interaction, bot, draft_token, draft)
             return
         if action == "activity_poll":
             await _start_channel_picker(interaction, bot, "poll")
@@ -1413,7 +1404,7 @@ def register_community_commands(bot: Bot) -> None:
         if kind == "verification":
             await _start_role_picker(interaction, bot, token, draft)
         elif kind in {"welcome", "farewell", "poll", "announce"}:
-            await _start_setup_form(interaction, token, draft)
+            await _run_setup_chat(interaction, bot, token, draft)
         elif kind == "suggestions":
             _change_server(str(draft["server_id"]), lambda config: config.update({"suggestion_channel_id": channel_id}))
             _DRAFTS.pop(token, None)
@@ -1481,19 +1472,21 @@ def register_community_commands(bot: Bot) -> None:
                 f"Channel: {panel.get('channel_id')}\nVerified role: {panel.get('role_name')}\nMethod: {panel.get('method')}\n"
                 f"Expiry: {panel.get('expires_seconds')} seconds\nAttempts: {panel.get('max_attempts')}",
             ),
-            buttons=[
-                {"id": f"bixie_community_panel_disable:{token}:{panel_id}", "label": "Disable this panel"},
-                {"id": f"bixie_community_navigation:{token}:back", "label": "Back to setup"},
-            ],
-            menus=[],
+            menus=[{
+                "id": f"bixie_community_panel_action:{token}:{panel_id}",
+                "hint": "Choose an action for this panel",
+                "choices": [{"value": "disable", "label": "Disable this panel"}],
+            }, *_community_navigation_menu(token, [("back", "Back to setup")])],
+            buttons=[],
         )
 
-    @bot.button("bixie_community_panel_disable")
+    @bot.menu("bixie_community_panel_action")
     async def disable_verification_panel(interaction):
         raw = str(getattr(interaction, "argument", "") or "")
         token, separator, panel_id = raw.partition(":")
+        action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         session = _setup_session(interaction, token)
-        if not separator or not session or session.get("section") != "verification":
+        if action != "disable" or not separator or not session or session.get("section") != "verification":
             await interaction.reply("This Community Setup panel expired. Run /community-setup again.", private=True)
             return
         server_id = str(session["server_id"])
