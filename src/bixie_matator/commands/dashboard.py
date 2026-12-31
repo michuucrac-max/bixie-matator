@@ -14,6 +14,25 @@ from typing import Any
 from matador import Bot
 
 from .roles import extract_server_id
+from .channel_permissions import (
+    CHANNEL_PERMISSION_TABLE,
+    MANAGE_CHANNELS_PERMISSION,
+    _allow_private_role,
+    _apply_private_channel,
+    _authorise as _authorise_channel_permissions,
+    _change_state as _change_permission_state,
+    _channel_overwrites,
+    _channel_record,
+    _copy_category_overwrites,
+    _display_table,
+    _read_state as _read_permission_state,
+    _remove_private_role,
+    _restore_public_channel,
+    _role_record,
+    _server_cache as _permission_server_cache,
+    _set_channel_permission,
+)
+from matador import ApiError
 
 _SESSION_TTL_SECONDS = 15 * 60
 _SESSIONS: dict[str, dict[str, Any]] = {}
@@ -92,7 +111,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Resumen de caché del servidor: /server\n"
             "Importar estructura desde Discord: /import\n"
             "Conectar canales entre plataformas: /bridge\n"
-            "Permisos por canal y categoría: /channel-permissions action:list/status/set\n"
+            "Gestiona los permisos por canal y categoría desde «Canales y permisos» en este panel.\n"
             "Invitaciones nativas: /invite y /invites\n\n"
             "El directorio público, los bumps globales y la identidad avanzada "
             "del perfil todavía no tienen equivalencia local confirmada."
@@ -159,6 +178,7 @@ _MENU_CHOICES = [
     {"value": "experience", "label": "Experiencia y niveles"},
     {"value": "tickets", "label": "Tickets"},
     {"value": "server", "label": "Servidor"},
+    {"value": "channel_permissions", "label": "Canales y permisos"},
     {"value": "tools", "label": "Herramientas"},
     {"value": "economy", "label": "Economía"},
     {"value": "social", "label": "Social"},
@@ -257,6 +277,259 @@ async def _show_home(interaction: Any, bot: Any, token: str, *, update: bool) ->
         await interaction.reply(cards=cards, menus=menu, buttons=[], private=True)
 
 
+
+
+_CHANNEL_PERMISSION_ACTIONS = [
+    {"value": "configure", "label": "Cambiar un permiso"},
+    {"value": "private", "label": "Hacer privado (rol seleccionado)"},
+    {"value": "allow_role", "label": "Dar acceso al rol seleccionado"},
+    {"value": "remove_role", "label": "Quitar acceso al rol seleccionado"},
+    {"value": "public", "label": "Restaurar visibilidad anterior"},
+    {"value": "sync", "label": "Sincronizar con la categoría"},
+    {"value": "unsync", "label": "Dejar de sincronizar"},
+]
+_CHANNEL_PERMISSION_MODES = [
+    {"value": "allow", "label": "Permitir"},
+    {"value": "deny", "label": "Denegar"},
+    {"value": "inherit", "label": "Heredar"},
+]
+
+
+def _channel_permission_navigation(token: str) -> dict[str, Any]:
+    return {
+        "id": f"bixie_dashboard_section:{token}",
+        "hint": "Volver a otra sección del panel",
+        "choices": [{"value": "back", "label": "Volver al panel"} , *_MENU_CHOICES],
+    }
+
+
+def _permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        return None
+    if _authorise_channel_permissions(interaction) != str(session.get("server_id") or ""):
+        return None
+    return token, session
+
+
+async def _show_channel_permission_panel(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply(
+            "Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard para abrir uno nuevo.",
+            private=True,
+        )
+        return
+    server_id = str(session["server_id"])
+    if _authorise_channel_permissions(interaction) != server_id:
+        await interaction.reply(
+            "Necesitas el permiso Administrador o Gestionar canales en este servidor para administrar los permisos.",
+            private=True,
+        )
+        return
+
+    server = _permission_server_cache(bot, server_id)
+    channels = server.get("channels", []) if isinstance(server, Mapping) else []
+    channel_records = [
+        item for item in channels
+        if isinstance(item, Mapping) and item.get("id")
+    ] if isinstance(channels, list) else []
+    channel_choices = [
+        {"value": str(item["id"]), "label": _channel_label(item)}
+        for item in channel_records[:25]
+    ]
+    selected_channel_id = str(session.get("selected_channel") or "")
+    channel_record = _channel_record(bot, server_id, selected_channel_id) if selected_channel_id else None
+
+    menus: list[dict[str, Any]] = [{
+        "id": f"bixie_channel_pick:{token}",
+        "hint": "Selecciona un canal o una categoría",
+        "choices": channel_choices or [{"value": "none", "label": "No hay canales en caché"}],
+    }, _channel_permission_navigation(token)]
+    title = "Canales y permisos"
+    if not channel_record:
+        session.pop("selected_channel", None)
+        session.pop("selected_target", None)
+        text = (
+            "Selecciona un canal o una categoría para consultar y editar sus permisos.\n"
+            "Los cambios se aplican únicamente al servidor Matator actual."
+        )
+        if not channel_choices:
+            text += "\nNo hay canales disponibles en la caché de Matator."
+        elif len(channel_records) > 25:
+            text += "\nSe muestran los primeros 25 canales disponibles en el selector."
+        if notice:
+            text = f"{notice}\n\n{text}"
+        await interaction.update(
+            cards=[{"title": title, "text": text, "color": "#7653c9"}],
+            menus=menus,
+            buttons=[],
+        )
+        return
+
+    role_records = server.get("roles", []) if isinstance(server, Mapping) else []
+    role_choices = [{"value": server_id, "label": "@everyone"}]
+    if isinstance(role_records, list):
+        role_choices.extend(
+            {"value": str(role["id"]), "label": str(role.get("name") or "Rol")[:80]}
+            for role in role_records
+            if isinstance(role, Mapping) and role.get("id") and str(role.get("id")) != server_id
+        )
+    target_id = str(session.get("selected_target") or server_id)
+    if not _role_record(bot, server_id, target_id):
+        target_id = server_id
+        session["selected_target"] = server_id
+    target = _role_record(bot, server_id, target_id) or {"name": "@everyone"}
+    target_name = str(target.get("name") or "@everyone")[:80]
+    rows = _display_table(_channel_overwrites(channel_record), target_id)
+    state = _read_permission_state()
+    private = state["private_channels"].get(selected_channel_id)
+    sync = state["synced_channels"].get(selected_channel_id)
+    notes: list[str] = []
+    if isinstance(private, Mapping) and str(private.get("server_id") or "") == server_id:
+        names = []
+        for role_id in private.get("allowed_roles", []):
+            record = _role_record(bot, server_id, str(role_id))
+            names.append(str(record.get("name") if record else role_id))
+        notes.append("Canal privado · roles con acceso: " + (", ".join(names) or "ninguno"))
+    if isinstance(sync, Mapping):
+        category = _channel_record(bot, server_id, str(sync.get("category_id") or ""))
+        notes.append("Sincronizado con la categoría " + (_channel_label(category) if category else "guardada"))
+    if channel_record.get("parent_id"):
+        parent = _channel_record(bot, server_id, str(channel_record.get("parent_id")))
+        if parent and str(parent.get("kind") or "").casefold() == "category":
+            notes.append("Categoría superior: " + _channel_label(parent))
+    text = (
+        f"Canal: **{_channel_label(channel_record)}**\n"
+        f"Rol seleccionado: **{target_name}**\n\n"
+        + "\n".join(rows)
+        + (("\n\n" + "\n".join(notes)) if notes else "")
+        + "\n\nSelecciona otro rol o aplica una acción en los menús."
+    )
+    if notice:
+        text = f"{notice}\n\n{text}"
+    menus.extend([
+        {
+            "id": f"bixie_channel_target:{token}",
+            "hint": "Selecciona el rol al que se aplicarán los permisos",
+            "choices": role_choices[:25],
+        },
+        {
+            "id": f"bixie_channel_action:{token}",
+            "hint": "Elige qué quieres hacer con este canal",
+            "choices": _CHANNEL_PERMISSION_ACTIONS,
+        },
+    ])
+    if session.get("show_permission_menu"):
+        menus.append({
+            "id": f"bixie_channel_permission:{token}",
+            "hint": "Selecciona el permiso que quieres modificar",
+            "choices": [
+                {"value": key, "label": label}
+                for key, (label, _bit) in CHANNEL_PERMISSION_TABLE.items()
+            ],
+        })
+    if session.get("selected_permission"):
+        label = CHANNEL_PERMISSION_TABLE[str(session["selected_permission"])][0]
+        text += f"\n\nPermiso elegido: **{label}**. Selecciona el resultado:"
+        menus.append({
+            "id": f"bixie_channel_mode:{token}",
+            "hint": "Permitir, denegar o heredar este permiso",
+            "choices": _CHANNEL_PERMISSION_MODES,
+        })
+    if len(role_choices) > 25:
+        text += "\nEl selector muestra los primeros 25 roles."
+    await interaction.update(
+        cards=[{"title": title, "text": text, "color": "#7653c9"}],
+        menus=menus,
+        buttons=[],
+    )
+
+
+async def _channel_permission_operation(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    action: str,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply(
+            "Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard para abrir uno nuevo.",
+            private=True,
+        )
+        return
+    server_id = str(session["server_id"])
+    if _authorise_channel_permissions(interaction) != server_id:
+        await interaction.reply(
+            "Necesitas el permiso Administrador o Gestionar canales para cambiar permisos.",
+            private=True,
+        )
+        return
+    channel_id = str(session.get("selected_channel") or "")
+    channel = _channel_record(bot, server_id, channel_id)
+    if not channel:
+        await interaction.reply("Selecciona un canal válido de este servidor.", private=True)
+        return
+    role_id = str(session.get("selected_target") or server_id)
+    result = "No se realizó ningún cambio."
+    try:
+        if action == "configure":
+            session["show_permission_menu"] = True
+            session.pop("selected_permission", None)
+        elif action in {"private", "allow_role", "remove_role"}:
+            if role_id == server_id or not _role_record(bot, server_id, role_id):
+                raise ValueError("Selecciona un rol distinto de @everyone para esta acción.")
+            if action == "private":
+                await _apply_private_channel(bot, server_id, channel_id, channel, role_id)
+                result = "El canal ahora es privado. Solo los roles autorizados podrán verlo; los administradores pueden conservar el acceso."
+            elif action == "allow_role":
+                await _allow_private_role(bot, server_id, channel_id, channel, role_id)
+                result = "Se concedió acceso al rol seleccionado."
+            else:
+                await _remove_private_role(bot, server_id, channel_id, channel, role_id)
+                result = "Se retiró el acceso del rol seleccionado."
+        elif action == "public":
+            await _restore_public_channel(bot, server_id, channel_id)
+            result = "Se restauraron las reglas de visibilidad anteriores."
+        elif action == "sync":
+            parent_id = str(channel.get("parent_id") or "")
+            category = _channel_record(bot, server_id, parent_id) if parent_id else None
+            if not category or str(category.get("kind") or "").casefold() != "category":
+                raise ValueError("Este canal no está dentro de una categoría disponible.")
+            if channel_id in _read_permission_state()["private_channels"]:
+                raise ValueError("Restaura primero la visibilidad del canal privado.")
+            await _copy_category_overwrites(bot, server_id, parent_id, channel_id)
+            _change_permission_state(lambda state: state["synced_channels"].update({
+                channel_id: {"server_id": server_id, "category_id": parent_id},
+            }))
+            result = "El canal ahora hereda los permisos de su categoría. Los cambios posteriores de la categoría se copiarán automáticamente."
+        elif action == "unsync":
+            existed = channel_id in _read_permission_state()["synced_channels"]
+            _change_permission_state(lambda state: state["synced_channels"].pop(channel_id, None))
+            result = (
+                "Se desactivó la sincronización. Los permisos actuales no cambiaron."
+                if existed else "Este canal no tenía sincronización de categoría activa."
+            )
+        else:
+            raise ValueError("Selecciona una acción válida del panel.")
+    except ApiError as error:
+        result = f"Matator rechazó el cambio (HTTP {error.status}). Revisa los permisos del bot."
+    except Exception as error:
+        result = str(error) or "No se pudo completar el cambio."
+    if action != "configure":
+        session.pop("show_permission_menu", None)
+        session.pop("selected_permission", None)
+    await _show_channel_permission_panel(interaction, bot, token, notice=result)
+
+
 def register_dashboard_commands(bot: Bot) -> None:
     """Register the private, server-scoped Matator dashboard."""
 
@@ -290,6 +563,13 @@ def register_dashboard_commands(bot: Bot) -> None:
             )
             return
         selected = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        if selected == "channel_permissions":
+            session.pop("selected_channel", None)
+            session.pop("selected_target", None)
+            session.pop("show_permission_menu", None)
+            session.pop("selected_permission", None)
+            await _show_channel_permission_panel(interaction, bot, token)
+            return
         if selected in {"home", "back"}:
             await _show_home(interaction, bot, token, update=True)
             return
@@ -313,3 +593,93 @@ def register_dashboard_commands(bot: Bot) -> None:
             }],
             buttons=[],
         )
+
+    @bot.menu("bixie_channel_pick")
+    async def dashboard_channel_pick(interaction):
+        context = _permission_session(interaction)
+        if not context:
+            await interaction.reply(
+                "Este panel venció o no tienes permiso para administrar los canales de este servidor.",
+                private=True,
+            )
+            return
+        token, session = context
+        selected = str((getattr(interaction, "values", []) or [""])[0]).strip()
+        channel = _channel_record(bot, str(session["server_id"]), selected)
+        if not channel:
+            await interaction.reply("Selecciona un canal válido de este servidor.", private=True)
+            return
+        session["selected_channel"] = selected
+        session["selected_target"] = str(session["server_id"])
+        session.pop("show_permission_menu", None)
+        session.pop("selected_permission", None)
+        await _show_channel_permission_panel(interaction, bot, token)
+
+    @bot.menu("bixie_channel_target")
+    async def dashboard_channel_target(interaction):
+        context = _permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o no tienes permiso para administrar estos permisos.", private=True)
+            return
+        token, session = context
+        selected = str((getattr(interaction, "values", []) or [""])[0]).strip()
+        server_id = str(session["server_id"])
+        if not _role_record(bot, server_id, selected):
+            await interaction.reply("Selecciona un rol válido de este servidor.", private=True)
+            return
+        session["selected_target"] = selected
+        await _show_channel_permission_panel(interaction, bot, token)
+
+    @bot.menu("bixie_channel_action")
+    async def dashboard_channel_action(interaction):
+        context = _permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o no tienes permiso para administrar estos permisos.", private=True)
+            return
+        token, _session = context
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _channel_permission_operation(interaction, bot, token, action)
+
+    @bot.menu("bixie_channel_permission")
+    async def dashboard_channel_permission(interaction):
+        context = _permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o no tienes permiso para administrar estos permisos.", private=True)
+            return
+        token, session = context
+        permission = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        if permission not in CHANNEL_PERMISSION_TABLE:
+            await interaction.reply("Selecciona un permiso válido.", private=True)
+            return
+        session["selected_permission"] = permission
+        session["show_permission_menu"] = False
+        await _show_channel_permission_panel(interaction, bot, token)
+
+    @bot.menu("bixie_channel_mode")
+    async def dashboard_channel_mode(interaction):
+        context = _permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o no tienes permiso para administrar estos permisos.", private=True)
+            return
+        token, session = context
+        mode = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        permission = str(session.get("selected_permission") or "")
+        server_id = str(session["server_id"])
+        channel_id = str(session.get("selected_channel") or "")
+        role_id = str(session.get("selected_target") or server_id)
+        channel = _channel_record(bot, server_id, channel_id)
+        if mode not in {"allow", "deny", "inherit"} or permission not in CHANNEL_PERMISSION_TABLE or not channel:
+            await interaction.reply("La selección no es válida. Vuelve a elegir el canal, permiso y resultado.", private=True)
+            return
+        try:
+            await _set_channel_permission(bot, server_id, channel_id, channel, role_id, permission, mode)
+            label = CHANNEL_PERMISSION_TABLE[permission][0]
+            mode_label = {"allow": "PERMITIR", "deny": "DENEGAR", "inherit": "HEREDAR"}[mode]
+            notice = f"{label} para el rol seleccionado: **{mode_label}**."
+        except ApiError as error:
+            notice = f"Matator rechazó el cambio (HTTP {error.status}). Revisa los permisos del bot."
+        except Exception as error:
+            notice = str(error) or "No se pudo actualizar el permiso."
+        session.pop("selected_permission", None)
+        await _show_channel_permission_panel(interaction, bot, token, notice=notice)
+
