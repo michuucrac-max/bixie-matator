@@ -239,7 +239,7 @@ class CommunityTests(unittest.TestCase):
         handler = self.bot._handlers[("command", "community-setup")]
         denied = self.interaction(permissions="4")
         asyncio.run(handler(denied))
-        self.assertIn("Admin or Manage server", denied.replies[0][0])
+        self.assertIn("Gestionar servidor", denied.replies[0][0])
         self.assertEqual(_read_state()["servers"], {})
 
     def begin_section(self, section):
@@ -378,7 +378,7 @@ class CommunityTests(unittest.TestCase):
         second = self.start_captcha(second_panel, user_id="same-member")
 
         self.assertEqual(self.bot.dms.opened, [["same-member"]])
-        self.assertIn("private CAPTCHA open", second.replies[-1][0])
+        self.assertIn("CAPTCHA privado abierto", second.replies[-1][0])
         self.assertEqual(len(community._ACTIVE_CAPTCHAS), 1)
 
     def test_math_captcha_uses_a_private_dm_challenge(self):
@@ -493,14 +493,14 @@ class CommunityTests(unittest.TestCase):
         test = self.interaction()
         asyncio.run(self.bot._handlers[("command", "community-test")](test))
         card = test.edits[-1][1]["cards"][0]
-        self.assertEqual(card["title"], "Bixie · Community Test")
-        self.assertIn("read-only", card["text"])
-        self.assertIn("Failed:", card["text"])
+        self.assertEqual(card["title"], "Bixie · Prueba comunitaria")
+        self.assertIn("solo lectura", card["text"])
+        self.assertIn("Errores:", card["text"])
         diagnostic_text = "\n".join(item["value"] for item in card["fields"])
-        self.assertIn("Reaction-role engine", diagnostic_text)
-        self.assertIn("Counter engine", diagnostic_text)
-        self.assertIn("Embed-card builder", diagnostic_text)
-        self.assertIn("published message", diagnostic_text)
+        self.assertIn("Sistema de roles por reacción", diagnostic_text)
+        self.assertIn("Sistema de contadores", diagnostic_text)
+        self.assertIn("Creador de tarjetas enriquecidas", diagnostic_text)
+        self.assertIn("Mensaje publicado", diagnostic_text)
         self.assertEqual(self.bot.messages.sent, before_messages)
         self.assertEqual(self.bot.members.added, before_roles)
 
@@ -523,7 +523,7 @@ class CommunityTests(unittest.TestCase):
             "Welcome Nachi to Bixie's Community! Your ID is member-1.",
         )
         self.assertEqual(self.bot.messages.sent[:-1], before)
-        self.assertIn("No public test message", test.edits[-1][0])
+        self.assertIn("No se publicó ningún mensaje de prueba", test.edits[-1][0])
 
     def test_community_test_farewell_uses_the_same_user_id_placeholder_as_member_leave(self):
         _change_server("server-1", lambda config: config.update({
@@ -550,7 +550,7 @@ class CommunityTests(unittest.TestCase):
         self.assertTrue(challenge["test_only"])
         self.assertEqual(challenge["panel"]["id"], community._verification_panels(_read_state()["servers"]["server-1"])[0]["id"])
         self.assertEqual(self.bot.messages.sent[-1]["channel_id"], challenge["dm_channel_id"])
-        self.assertIn("will not assign a role", self.bot.messages.sent[-1]["content"])
+        self.assertIn("no asignará ningún rol", self.bot.messages.sent[-1]["content"])
 
         asyncio.run(self.bot._events["MESSAGE_CREATE"][0]({
             "author": {"id": "member-1"},
@@ -559,7 +559,7 @@ class CommunityTests(unittest.TestCase):
         }))
         self.assertEqual(self.bot.members.added, [])
         self.assertFalse(community._ACTIVE_CAPTCHAS)
-        self.assertIn("no member role was assigned", self.bot.messages.sent[-1]["content"].lower())
+        self.assertIn("no se asignó ni modificó ningún rol", self.bot.messages.sent[-1]["content"].lower())
 
     def test_community_test_verification_word_sequence_never_assigns_a_role(self):
         self.configure_verification_panel(method="buttons", name="Word gate")
@@ -576,7 +576,7 @@ class CommunityTests(unittest.TestCase):
             )
             asyncio.run(self.bot._handlers[("menu", "bixie_community_captcha_choice")](choose))
         self.assertEqual(self.bot.members.added, [])
-        self.assertIn("no member role was assigned", choose.updates[-1][0].lower())
+        self.assertIn("no se asignó ni modificó ningún rol", choose.updates[-1][0].lower())
 
     def test_community_test_suggestion_card_is_published_then_removed(self):
         _change_server("server-1", lambda config: config.update({"suggestion_channel_id": "suggestions"}))
@@ -585,7 +585,7 @@ class CommunityTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "community-test")](test, feature="suggestions"))
 
         self.assertEqual(self.bot.messages.sent, before)
-        self.assertIn("removed it successfully", test.edits[-1][0])
+        self.assertIn("la eliminó correctamente", test.edits[-1][0])
         self.assertFalse(_read_state()["servers"]["server-1"].get("suggestions"))
 
     def test_community_test_reaction_roles_checks_live_reaction_api_without_assigning_roles(self):
@@ -606,7 +606,7 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(self.bot.messages.unreacted, [("rules", panel["id"], "🎮")])
         self.assertEqual(self.bot.members.added, [])
         self.assertEqual(self.bot.members.removed if hasattr(self.bot.members, "removed") else [], [])
-        self.assertIn("does not grant or remove", test.edits[-1][0])
+        self.assertIn("no asigna ni retira roles de miembros", test.edits[-1][0])
 
     def test_community_test_counters_runs_the_live_counter_refresh(self):
         from bixie_matator.commands.role_setup import (
@@ -634,7 +634,7 @@ class CommunityTests(unittest.TestCase):
             self.bot.channels.edited,
             [("counter-channel", expected), ("counter-channel", "old-counter")],
         )
-        self.assertIn("channel name(s) refreshed", test.edits[-1][0])
+        self.assertIn("nombres de **1** canales", test.edits[-1][0])
         self.assertIn("Original names restored: **1**", test.edits[-1][0])
 
     def test_community_test_embed_sends_a_private_matator_card(self):
@@ -646,7 +646,7 @@ class CommunityTests(unittest.TestCase):
 
         message = self.bot.messages.sent[-1]
         self.assertEqual(message["channel_id"], "dm-member-1")
-        self.assertEqual(message["cards"][0]["title"], "Bixie · Embed test")
+        self.assertEqual(message["cards"][0]["title"], "Bixie · Prueba de tarjetas")
         self.assertIn("Nothing was published", test.edits[-1][0])
 
     def test_suggestion_and_introduction_use_private_chat_then_dropdown_actions(self):
@@ -662,7 +662,7 @@ class CommunityTests(unittest.TestCase):
             if item["channel_id"] == "suggestions" and item.get("cards")
         )
         self.assertEqual(suggestion["channel_id"], "suggestions")
-        self.assertIn("Cast or remove your vote", suggestion["menus"][0]["hint"])
+        self.assertIn("Emite o retira tu voto", suggestion["menus"][0]["hint"])
         dm_messages = [item for item in self.bot.messages.sent if item["channel_id"] == "dm-member-1"]
         self.assertTrue(any("monthly community game night" not in item.get("content", "") for item in dm_messages))
         self.assertTrue(any("submitted" in item.get("content", "").lower() for item in dm_messages))
@@ -685,7 +685,7 @@ class CommunityTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("menu", "bixie_suggestion_review")](review))
         self.assertTrue(review.waits[-1].get("update"))
         self.assertEqual(review.edits[-1][1]["menus"], [])
-        self.assertIn("Accepted", review.edits[-1][1]["cards"][0]["title"])
+        self.assertIn("Aceptada", review.edits[-1][1]["cards"][0]["title"])
 
         intro_start = self.interaction(user_name="Kai")
         with self.chat_input(["I enjoy community games and drawing."]):
@@ -694,10 +694,10 @@ class CommunityTests(unittest.TestCase):
             item for item in reversed(self.bot.messages.sent)
             if item["channel_id"] == "introductions" and item.get("cards")
         )
-        self.assertEqual(intro_message["cards"][0]["title"], "Meet Kai")
+        self.assertEqual(intro_message["cards"][0]["title"], "Conoce a Kai")
         self.assertEqual(intro_message["cards"][0]["text"], "I enjoy community games and drawing.")
         intro_dm = [item for item in self.bot.messages.sent if item["channel_id"] == "dm-member-1"]
-        self.assertTrue(any("published" in item.get("content", "").lower() for item in intro_dm))
+        self.assertTrue(any("publicó" in item.get("content", "").lower() for item in intro_dm))
 
     def test_activities_setup_publishes_a_native_poll_from_chat(self):
         session_token, _ = self.begin_section("activities")
@@ -750,7 +750,7 @@ class CommunityTests(unittest.TestCase):
             _parse_aware_datetime("2030-01-03T18:00:00Z"),
             _parse_aware_datetime("2030-01-03T13:00:00-05:00"),
         )
-        with self.assertRaisesRegex(ValueError, "UTC offset"):
+        with self.assertRaisesRegex(ValueError, "diferencia respecto a UTC"):
             _parse_aware_datetime("2030-01-03T18:00:00")
 
 
