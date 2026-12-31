@@ -767,49 +767,63 @@ async def _start_method_picker(interaction: Any, token: str) -> None:
     )
 
 
-async def _start_setup_form(interaction: Any, bot: Any, token: str, draft: dict[str, Any]) -> None:
-    """Collect community setup values as public, sequential chat replies."""
+async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[str, Any]) -> None:
+    """Collect setup data in the Matator channel, one ordinary message at a time."""
     kind = str(draft.get("kind") or "")
-    channel_id = str(getattr(interaction, "channel_id", "") or "")
+    server_id = str(draft.get("server_id") or "")
+    channel_id = str(draft.get("channel_id") or "")
     try:
         async with chat_input_session(
             interaction,
             bot,
-            "Bixie · Community Setup\nI will ask for the settings one at a time. You can type 'cancel' whenever you want to stop.",
+            "Bixie · Community Setup\\nI will ask a few questions in this channel. Only the person who opened this setup can answer it.",
             timeout=240,
-        ) as chat:
+        ) as session:
             if kind in {"welcome", "farewell"}:
-                prompt = "Write the message template. Supported placeholders: {user}, {user_id}, {server}."
-                template = await chat.ask(prompt, max_length=1500)
-                _change_server(str(draft["server_id"]), lambda config: config.update({
-                    kind: {"channel_id": str(draft["channel_id"]), "message": template}
+                prompt = (
+                    "Write the message template for new members. Placeholders: {user}, {user_id}, {server}."
+                    if kind == "welcome"
+                    else "Write the message template for departing members. Placeholders: {user_id}, {server}."
+                )
+                template = await session.ask(prompt, max_length=1500)
+                _change_server(server_id, lambda config: config.update({
+                    kind: {"channel_id": channel_id, "message": template}
                 }))
                 _DRAFTS.pop(token, None)
-                await chat.say(f"{kind.title()} messages are enabled in the selected channel.")
+                await session.say(f"{kind.title()} messages are now enabled in the selected channel.")
                 return
 
             if kind == "verification":
-                if len(_verification_panels(_server_config(str(draft["server_id"])))) >= _MAX_VERIFICATION_PANELS:
-                    raise ChatInputError("This server already has 20 active CAPTCHA panels. Disable one before creating another.")
-                name = await chat.ask("1/5 · What should this CAPTCHA panel be called?", max_length=64)
-                title = await chat.ask("2/5 · Enter the title shown above the rules.", max_length=100)
-                rules = await chat.ask("3/5 · Write the rules members must read.", max_length=3500)
-                expires_raw = await chat.ask("4/5 · Challenge expiry in seconds (60–1,800).", max_length=4)
-                attempts_raw = await chat.ask("5/5 · Maximum attempts (1–10).", max_length=2)
+                name = await session.ask("1/5 · Give this verification panel a short name.", max_length=64)
+                title = await session.ask("2/5 · What title should appear on the rules card?", max_length=100)
+                rules = await session.ask("3/5 · Write the rules members must read before verifying.", max_length=3500)
+                expires_raw = await session.ask(
+                    "4/5 · How many seconds should each challenge last? Enter a number from 60 to 1800.",
+                    max_length=5,
+                )
+                attempts_raw = await session.ask(
+                    "5/5 · How many attempts should a member receive? Enter a number from 1 to 10.",
+                    max_length=2,
+                )
                 try:
                     expires = int(expires_raw)
                     attempts = int(attempts_raw)
                 except ValueError as error:
-                    raise ChatInputError("Expiry and attempts must be whole numbers. Run setup again.") from error
+                    raise ChatInputError("Challenge expiry and attempt count must be whole numbers.") from error
                 if not 60 <= expires <= 1800 or not 1 <= attempts <= 10:
-                    raise ChatInputError("Expiry must be 60–1,800 seconds and attempts must be 1–10. Run setup again.")
+                    raise ChatInputError("Expiry must be 60–1,800 seconds and attempts must be 1–10.")
                 method = _normalise_captcha_method(draft.get("method"))
                 if not method:
-                    raise ChatInputError("The selected CAPTCHA method is not valid. Start setup again.")
+                    raise ChatInputError("The selected CAPTCHA method is not available. Start setup again.")
+                panels = _verification_panels(_server_config(server_id))
+                if len(panels) >= _MAX_VERIFICATION_PANELS:
+                    raise ChatInputError(
+                        f"This server has reached the limit of {_MAX_VERIFICATION_PANELS} active CAPTCHA panels. Disable one before creating another."
+                    )
                 panel = {
                     "id": secrets.token_hex(8),
                     "name": name,
-                    "channel_id": str(draft["channel_id"]),
+                    "channel_id": channel_id,
                     "role_id": str(draft["role_id"]),
                     "role_name": str(draft["role_name"]),
                     "title": title,
@@ -821,145 +835,118 @@ async def _start_setup_form(interaction: Any, bot: Any, token: str, draft: dict[
                     "enabled": True,
                     "created_at": int(time.time()),
                 }
-                await chat.say("Publishing your rules and CAPTCHA panel…")
+                await session.say("Publishing the rules card and verification menu…")
                 message = await bot.messages.send(
-                    panel["channel_id"],
+                    channel_id,
                     cards=[{
                         "title": title,
                         "text": rules,
                         "color": _DEFAULT_CARD_COLOUR,
                         "fields": [{
                             "name": "Verification",
-                            "value": f"Complete the {method} CAPTCHA to receive **{panel['role_name']}**.",
+                            "value": f"Complete the {panel['method']} CAPTCHA to receive **{panel['role_name']}**.",
                         }],
                     }],
                     menus=[{
                         "id": "bixie_community_verify",
-                        "hint": "Start verification",
-                        "choices": [{"value": "verify", "label": "Verify"}],
+                        "hint": "Start the verification challenge",
+                        "choices": [{"value": "start", "label": "Verify"}],
                     }],
+                    buttons=[],
                 )
                 message_id = _message_id(message)
                 if not message_id:
-                    raise RuntimeError("Matador did not return a verification panel message ID.")
+                    raise RuntimeError("Matator did not return a message ID.")
                 panel["message_id"] = message_id
 
                 def save_panel(config):
-                    panels = _verification_panels(config)
-                    if len(panels) >= _MAX_VERIFICATION_PANELS:
+                    current_panels = _verification_panels(config)
+                    if len(current_panels) >= _MAX_VERIFICATION_PANELS:
                         raise ValueError("This server already has the maximum number of active CAPTCHA panels.")
-                    config["verification_panels"] = panels + [panel]
+                    config["verification_panels"] = current_panels + [panel]
                     config.pop("verification", None)
 
-                _change_server(str(draft["server_id"]), save_panel)
+                _change_server(server_id, save_panel)
                 _DRAFTS.pop(token, None)
-                await chat.say(
+                await session.say(
                     f"CAPTCHA panel **{name}** published. Members must pass the challenge before receiving **{panel['role_name']}**."
                 )
                 return
 
             if kind == "poll":
-                question = await chat.ask("1/3 · What is the poll question?", max_length=250)
-                raw_choices = await chat.ask("2/3 · Enter 2–10 choices separated by | (a vertical bar).", max_length=1500)
+                question = await session.ask("What question should the poll ask?", max_length=250)
+                raw_choices = await session.ask(
+                    "Enter 2–10 answer choices separated by | (for example: Cats | Dogs | Both).",
+                    max_length=1000,
+                )
                 choices = [item.strip() for item in raw_choices.split("|") if item.strip()]
                 if not 2 <= len(choices) <= 10 or len({value.casefold() for value in choices}) != len(choices):
-                    raise ChatInputError("A poll needs 2–10 unique choices separated by |. Start the setup again.")
-                hours_raw = await chat.ask("3/3 · How many hours should the poll remain open? Enter 1–168.", max_length=3)
+                    raise ChatInputError("A poll needs 2–10 unique choices. Separate each choice with |.")
+                hours_raw = await session.ask("How long should the poll last in hours? Enter a number from 1 to 168.", max_length=3)
                 try:
                     hours = int(hours_raw)
                 except ValueError as error:
-                    raise ChatInputError("The poll duration must be a whole number of hours.") from error
+                    raise ChatInputError("Poll duration must be a whole number of hours.") from error
                 if not 1 <= hours <= 168:
-                    raise ChatInputError("The poll duration must be between 1 and 168 hours.")
-                await chat.say("Publishing your Matator poll…")
+                    raise ChatInputError("Poll duration must be between 1 and 168 hours.")
                 await bot.messages.send(
-                    str(draft["channel_id"]),
+                    channel_id,
                     poll={"question": question, "choices": choices, "hours": hours},
                 )
                 _DRAFTS.pop(token, None)
-                await chat.say("Your native Matator poll has been published.")
+                await session.say("Your native Matator poll has been published.")
                 return
 
             if kind == "announce":
-                title = await chat.ask("1/2 · Enter the announcement title.", max_length=100)
-                message = await chat.ask("2/2 · Write the announcement.", max_length=3500)
-                await chat.say("Publishing your announcement…")
+                title = await session.ask("What title should the announcement have?", max_length=100)
+                message_text = await session.ask("Write the announcement text.", max_length=3500)
                 await bot.messages.send(
-                    str(draft["channel_id"]),
-                    cards=[{"title": title, "text": message, "color": _DEFAULT_CARD_COLOUR}],
+                    channel_id,
+                    cards=[{"title": title, "text": message_text, "color": _DEFAULT_CARD_COLOUR}],
                 )
                 _DRAFTS.pop(token, None)
-                await chat.say("Your community announcement has been published.")
+                await session.say("Your community announcement has been published.")
                 return
 
-            raise ChatInputError("That Community Setup option is not available.")
+            if kind == "event":
+                name = await session.ask("What should the Matator server event be called?", max_length=100)
+                starts_raw = await session.ask(
+                    "When does it start? Use ISO 8601 and include your UTC offset, for example 2026-12-30T18:00:00-05:00.",
+                    max_length=40,
+                )
+                ends_raw = await session.ask(
+                    "When does it end? Use ISO 8601 and include your UTC offset.",
+                    max_length=40,
+                )
+                place = await session.ask("Where will it happen? Enter a location or channel name.", max_length=200)
+                starts = _parse_aware_datetime(starts_raw)
+                ends = _parse_aware_datetime(ends_raw)
+                if ends <= starts:
+                    raise ChatInputError("The end time must be later than the start time.")
+                if starts <= int(time.time()):
+                    raise ChatInputError("The event must start in the future.")
+                await session.say("Creating your Matator server event…")
+                await bot.events.create(server_id, name=name, starts=starts, ends=ends, place=place)
+                _DRAFTS.pop(token, None)
+                await session.say(f"Server event **{name}** has been created.")
+                return
+
+            raise ChatInputError("That Community Setup action is not recognised.")
     except ChatInputCancelled:
         _DRAFTS.pop(token, None)
-        if channel_id:
-            await bot.messages.send(channel_id, "Community setup cancelled.")
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup cancelled.")
     except ChatInputBusy as error:
         await interaction.reply(str(error), private=True)
     except ChatInputTimeout:
         _DRAFTS.pop(token, None)
-        if channel_id:
-            await bot.messages.send(channel_id, "Community setup expired because no answer was received.")
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup expired because no answer was received.")
     except (ChatInputError, ValueError) as error:
         _DRAFTS.pop(token, None)
-        if channel_id:
-            await bot.messages.send(channel_id, "Community setup stopped: " + str(error)[:450])
-        log.info("Community setup stopped for %s: %s", kind, error)
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup stopped: " + str(error)[:500])
     except Exception:
         _DRAFTS.pop(token, None)
-        log.exception("Chat-based community setup failed for %s.", kind)
-        if channel_id:
-            await bot.messages.send(channel_id, "Community setup could not be completed. Check the Matator process log.")
-
-
-async def _start_activity_event_setup(interaction: Any, bot: Any) -> None:
-    """Create a scheduled Matator event using ordinary chat replies."""
-    server_id = _interaction_server_id(interaction)
-    channel_id = str(getattr(interaction, "channel_id", "") or "")
-    if not server_id or not channel_id:
-        await interaction.reply("Run Community Setup inside a Matator server channel.", private=True)
-        return
-    try:
-        async with chat_input_session(
-            interaction,
-            bot,
-            "Bixie · Create server event\nI will ask for the name, start time, end time and location.",
-            timeout=240,
-        ) as chat:
-            name = await chat.ask("1/4 · What is the event name?", max_length=100)
-            starts_raw = await chat.ask(
-                "2/4 · When does it start? Use ISO 8601 and include your UTC offset, for example 2027-01-02T18:00:00-05:00.",
-                max_length=50,
-            )
-            ends_raw = await chat.ask(
-                "3/4 · When does it end? Use ISO 8601 and include your UTC offset.",
-                max_length=50,
-            )
-            place = await chat.ask("4/4 · Enter the location or channel name.", max_length=200)
-            starts = _parse_aware_datetime(starts_raw)
-            ends = _parse_aware_datetime(ends_raw)
-            if ends <= starts:
-                raise ChatInputError("The end time must be later than the start time.")
-            if starts <= int(time.time()):
-                raise ChatInputError("The event must start in the future.")
-            await chat.say("Creating your Matator server event…")
-            await bot.events.create(server_id, name=name, starts=starts, ends=ends, place=place)
-            await chat.say(f"Server event **{name}** has been created.")
-    except ChatInputCancelled:
-        await bot.messages.send(channel_id, "Server event setup cancelled.")
-    except ChatInputBusy as error:
-        await interaction.reply(str(error), private=True)
-    except ChatInputTimeout:
-        await bot.messages.send(channel_id, "Server event setup expired because no answer was received.")
-    except (ChatInputError, ValueError) as error:
-        await bot.messages.send(channel_id, "Server event setup stopped: " + str(error)[:450])
-    except Exception:
-        log.exception("Could not create a chat-configured Matator event.")
-        await bot.messages.send(channel_id, "The server event could not be created. Check the Matator process log.")
-
+        log.exception("Community chat setup failed for kind %s.", kind)
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup could not be completed. Check the Matator process log.")
 
 
 async def _send_test_dm(bot: Any, user_id: str, *, content: str | None = None, cards=None) -> str:
