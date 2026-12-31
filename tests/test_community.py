@@ -456,7 +456,7 @@ class CommunityTests(unittest.TestCase):
         role_token = channel_pick.updates[-1][1]["menus"][0]["id"].partition(":")[2]
         role_pick = self.interaction(argument=role_token, values=["admin-role"])
         asyncio.run(self.bot._handlers[("menu", "bixie_community_role")](role_pick))
-        self.assertIn("non-privileged", role_pick.replies[-1][0])
+        self.assertIn("sin permisos privilegiados", role_pick.replies[-1][0])
         self.assertFalse(self.bot.messages.sent)
 
     def test_community_test_inspects_live_panels_and_module_registrations_without_writing(self):
@@ -635,7 +635,7 @@ class CommunityTests(unittest.TestCase):
             [("counter-channel", expected), ("counter-channel", "old-counter")],
         )
         self.assertIn("nombres de **1** canales", test.edits[-1][0])
-        self.assertIn("Original names restored: **1**", test.edits[-1][0])
+        self.assertIn("Nombres originales restaurados: **1**", test.edits[-1][0])
 
     def test_community_test_embed_sends_a_private_matator_card(self):
         from bixie_matator.commands.embeds import register_embed_commands
@@ -647,7 +647,7 @@ class CommunityTests(unittest.TestCase):
         message = self.bot.messages.sent[-1]
         self.assertEqual(message["channel_id"], "dm-member-1")
         self.assertEqual(message["cards"][0]["title"], "Bixie · Prueba de tarjetas")
-        self.assertIn("Nothing was published", test.edits[-1][0])
+        self.assertIn("No se publicó nada", test.edits[-1][0])
 
     def test_suggestion_and_introduction_use_private_chat_then_dropdown_actions(self):
         _change_server("server-1", lambda config: config.update({
@@ -665,7 +665,7 @@ class CommunityTests(unittest.TestCase):
         self.assertIn("Emite o retira tu voto", suggestion["menus"][0]["hint"])
         dm_messages = [item for item in self.bot.messages.sent if item["channel_id"] == "dm-member-1"]
         self.assertTrue(any("monthly community game night" not in item.get("content", "") for item in dm_messages))
-        self.assertTrue(any("submitted" in item.get("content", "").lower() for item in dm_messages))
+        self.assertTrue(any("se envió" in item.get("content", "").lower() for item in dm_messages))
 
         vote = self.interaction(
             channel_id="suggestions",
