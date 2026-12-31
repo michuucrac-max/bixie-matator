@@ -94,7 +94,7 @@ class DashboardTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](other_server))
 
         self.assertEqual(len(other_server.replies), 1)
-        self.assertIn("otro servidor", other_server.replies[0][0])
+        self.assertIn("otra persona o servidor", other_server.replies[0][0])
         self.assertFalse(other_server.updates)
 
 
