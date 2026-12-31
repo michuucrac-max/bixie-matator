@@ -176,7 +176,7 @@ def _valid_automation_role(bot: Any, server_id: str, value: Any) -> tuple[str, s
             return None
         if permissions & _PRIVILEGED_ROLE_BITS:
             return None
-        return role_id, str(role.get("name") or "Verified")
+        return role_id, str(role.get("name") or "Verificado")
     return None
 
 
@@ -417,7 +417,7 @@ def _verification_panels(config: Mapping[str, Any]) -> list[dict[str, Any]]:
     if isinstance(legacy, Mapping) and legacy.get("message_id") and legacy.get("channel_id"):
         return [{
             "id": "legacy",
-            "name": "Previous verification panel",
+            "name": "Panel de verificación anterior",
             "channel_id": str(legacy.get("channel_id")),
             "message_id": str(legacy.get("message_id")),
             "role_id": str(legacy.get("role_id") or ""),
@@ -1536,14 +1536,26 @@ def register_community_commands(bot: Bot) -> None:
             "about": "Función que quieres probar; déjalo vacío para ejecutar el diagnóstico completo",
             "kind": "text",
             "required": False,
-            "choices": ["welcome", "farewell", "verification", "suggestions", "introductions", "reaction-roles", "counters", "embed"],
+            "choices": ["bienvenida", "despedida", "verificación", "sugerencias", "presentaciones", "roles-por-reacción", "contadores", "tarjetas"],
         }],
     )
     async def community_test(interaction, feature=None):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
             return
-        feature = str(feature or "").strip().casefold()
+        feature_raw = str(feature or "").strip().casefold()
+        feature = {
+            "bienvenida": "welcome",
+            "despedida": "farewell",
+            "verificación": "verification",
+            "verificacion": "verification",
+            "sugerencias": "suggestions",
+            "presentaciones": "introductions",
+            "roles-por-reacción": "reaction-roles",
+            "roles-por-reaccion": "reaction-roles",
+            "contadores": "counters",
+            "tarjetas": "embed",
+        }.get(feature_raw, feature_raw)
         if feature:
             await _test_community_feature(interaction, bot, server_id, feature)
             return
