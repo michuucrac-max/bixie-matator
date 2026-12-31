@@ -264,7 +264,10 @@ class DashboardTests(unittest.TestCase):
             [item[1] for item in self.created_channels],
             ["chat-voz"],
         )
-        self.assertIn("Ya existían y se omitieron", confirm.edits[0][0])
+        self.assertIn(
+            "Ya existían y se omitieron",
+            confirm.edits[0][1]["cards"][0]["text"],
+        )
         self.assertTrue(confirm.waits)
         self.assertTrue(confirm.edits)
 
