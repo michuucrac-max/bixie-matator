@@ -42,7 +42,7 @@ _CHANNEL_TEMPLATES: dict[str, list[tuple[str, str]]] = {
         ("busqueda-de-grupo", "text"),
         ("clips", "text"),
         ("chat-voz", "voice"),
-        ("voice-2", "voice"),
+        ("voz-2", "voice"),
     ],
     "support-public": [
         ("ayuda", "text"),
