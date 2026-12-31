@@ -54,7 +54,7 @@ class RoleCommandTests(unittest.TestCase):
         names = [item["name"] for item in bot._definitions]
         self.assertEqual(
             names,
-            ["role-create", "role-rename", "role-delete", "role-assign", "role-remove"],
+            ["role-create", "role-rename", "role-delete", "role-assign", "role-remove", "roles"],
         )
         self.assertEqual(len(names), len(set(names)))
         self.assertTrue(all(("command", name) in bot._handlers for name in names))
