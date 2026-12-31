@@ -86,7 +86,7 @@ La implementación Matator actual registra un catálogo propio desde `src/bixie_
 | Social y perfiles | `/profile` muestra el perfil básico local, roles en caché y nivel/XP | Parcial; personalización, seguidores, novedades y conexiones sociales siguen pendientes |
 | TTS e interacciones personales | Sin equivalencia Matator validada | Pendiente de viabilidad; voz no debe simularse con mensajes de texto |
 | Directorio y bump global | No existe una equivalencia local demostrada para el servicio de directorio Bixie | Requiere servicio compartido explícito |
-| Herramientas adicionales | `/placeholders`, `/server`, `/channel-template`, `/role-template`, `/upload-file`, `/emoji`; transferencias de archivos por DM, plantillas nativas y emojis estáticos/animados | Parcial; la lista de emojis depende del último SERVER_UPDATE recibido por la caché |
+| Herramientas adicionales | `/placeholders`, `/server`, `/channel-template`, `/role-template`, `/channel-permissions`, `/upload-file`, `/emoji`; tabla independiente de permisos por canal y sincronización con categorías | Parcial; la lista de emojis depende del último SERVER_UPDATE recibido por la caché |
 
 ## Regla de migración: lógica de aplicación, no API de Discord
 
