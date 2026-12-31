@@ -54,11 +54,12 @@ def _interaction_identity(interaction: Any) -> tuple[str, str, str]:
 
 
 class ChatInputSession:
-    def __init__(self, interaction: Any, bot: Any, identity: tuple[str, str, str], timeout: int):
+    def __init__(self, interaction: Any, bot: Any, identity: tuple[str, str, str], timeout: int, *, private: bool = False):
         self.interaction = interaction
         self.bot = bot
         self.server_id, self.channel_id, self.user_id = identity
         self.timeout = max(15, min(int(timeout), 600))
+        self.private = bool(private)
 
     async def say(self, content: str) -> None:
         await self.bot.messages.send(self.channel_id, str(content)[:1900])
@@ -115,8 +116,12 @@ async def chat_input_session(
     intro: str,
     *,
     timeout: int = 180,
+    channel_id: str | None = None,
+    announce: bool = True,
 ) -> AsyncIterator[ChatInputSession]:
     identity = _interaction_identity(interaction)
+    if channel_id:
+        identity = (identity[0], str(channel_id), identity[2])
     if identity in _ACTIVE_SESSIONS:
         raise ChatInputBusy("You already have a Bixie setup waiting for an answer in this channel.")
     _ACTIVE_SESSIONS.add(identity)
