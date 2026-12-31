@@ -68,7 +68,8 @@ class DashboardTests(unittest.TestCase):
         ]
         self.created_channels = []
         self.created_roles = []
-        self.bot.cache = type("Cache", (), {"servers": {
+        self.bot.cache = type("Cache", (), {
+            "servers": {
             "server-1": {
                 "id": "server-1",
                 "name": "Dashboard test",
@@ -81,7 +82,12 @@ class DashboardTests(unittest.TestCase):
                     {"id": "channel-2", "name": "anuncios", "kind": "announcement"},
                 ],
             }
-        }})()
+            },
+            "member": lambda _cache, server_id, user_id: (
+                {"user": {"id": user_id, "username": "Test member"}}
+                if server_id == "server-1" and user_id == "member-1" else None
+            ),
+        })()
         register_dashboard_commands(self.bot)
 
     async def _fake_channel_create(self, server_id, *, name, kind):
@@ -109,6 +115,15 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(("form", "bixie_dashboard_role_create"), self.bot._handlers)
         self.assertIn(("form", "bixie_dashboard_role_rename"), self.bot._handlers)
         self.assertIn(("form", "bixie_dashboard_autoreact_add"), self.bot._handlers)
+        for form_name in (
+            "bixie_dashboard_birthday_date",
+            "bixie_dashboard_birthday_timezone",
+            "bixie_dashboard_schedule_member",
+            "bixie_dashboard_bridge_config",
+            "bixie_dashboard_tools_emoji_add",
+            "bixie_dashboard_social_member",
+        ):
+            self.assertIn(("form", form_name), self.bot._handlers)
         for menu_name in (
             "bixie_channel_pick",
             "bixie_channel_target",
@@ -128,6 +143,19 @@ class DashboardTests(unittest.TestCase):
             "bixie_dashboard_templates_pick",
             "bixie_dashboard_templates_action",
             "bixie_dashboard_invites_action",
+            "bixie_dashboard_birthday_action",
+            "bixie_dashboard_birthday_channel",
+            "bixie_dashboard_schedule_action",
+            "bixie_dashboard_schedule_role",
+            "bixie_dashboard_schedule_cancel",
+            "bixie_dashboard_bridge_action",
+            "bixie_dashboard_bridge_confirm",
+            "bixie_dashboard_tools_action",
+            "bixie_dashboard_tools_emoji_pick",
+            "bixie_dashboard_tools_emoji_confirm",
+            "bixie_dashboard_tools_upload_channel",
+            "bixie_dashboard_social_action",
+            "bixie_dashboard_server_action",
         ):
             self.assertIn(("menu", menu_name), self.bot._handlers)
 
@@ -460,6 +488,93 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(len(denied.replies), 1)
         self.assertIn("Administrar roles", denied.replies[0][0])
         self.assertFalse(denied.updates)
+
+
+    def test_server_panel_exposes_summary_and_confirmed_import_command(self):
+        start = FakeInteraction(permissions=1)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        panel = FakeInteraction(values=["server"], argument=token, permissions=1)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](panel))
+
+        self.assertEqual(panel.updates[0][1]["cards"][0]["title"], "Servidor")
+        server_menu = panel.updates[0][1]["menus"][0]
+        self.assertEqual(server_menu["id"].split(":", 1)[0], "bixie_dashboard_server_action")
+        self.assertIn("import", [choice["value"] for choice in server_menu["choices"]])
+
+    def test_personal_panel_allows_an_opt_in_birthday_and_keeps_only_month_day(self):
+        from bixie_matator.commands import birthday
+
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["personal"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        action = FakeInteraction(values=["set_date"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_birthday_action")](action))
+        self.assertEqual(action.forms[0][0], f"bixie_dashboard_birthday_date:{token}")
+
+        submit = FakeInteraction(argument=token, options={"date": "05-21"})
+        asyncio.run(self.bot._handlers[("form", "bixie_dashboard_birthday_date")](submit))
+        saved = birthday._read_state()["servers"]["server-1"]["members"]["member-1"]
+        self.assertEqual(saved, {"date": "05-21", "last_announced": None})
+
+    def test_role_schedule_panel_creates_a_safe_scheduled_role_change(self):
+        from bixie_matator.commands import role_schedule
+
+        start = FakeInteraction(permissions=4)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["role_schedule"], argument=token, permissions=4)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        add = FakeInteraction(values=["add"], argument=token, permissions=4)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_schedule_action")](add))
+        submit = FakeInteraction(
+            argument=token,
+            permissions=4,
+            options={"member_id": "member-1", "minutes": "30"},
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_dashboard_schedule_member")](submit))
+        select_role = FakeInteraction(values=["role-1"], argument=token, permissions=4)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_schedule_role")](select_role))
+
+        schedules = role_schedule._read_state()["schedules"]
+        self.assertEqual(len(schedules), 1)
+        self.assertEqual(schedules[0]["server_id"], "server-1")
+        self.assertEqual(schedules[0]["user_id"], "member-1")
+        self.assertEqual(schedules[0]["role_id"], "role-1")
+        self.assertEqual(schedules[0]["action"], "add")
+        self.assertEqual(schedules[0]["status"], "pending")
+
+    def test_bridge_panel_opens_setup_form_without_connecting_until_submitted(self):
+        start = FakeInteraction(permissions=2)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["bridge"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        choose = FakeInteraction(values=["configure"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_bridge_action")](choose))
+
+        self.assertEqual(choose.forms[0][0], f"bixie_dashboard_bridge_config:{token}")
+        self.assertFalse(choose.waits)
+
+    def test_tools_panel_is_a_real_menu_and_social_profile_panel_is_available(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        tools = FakeInteraction(values=["tools"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](tools))
+        tools_menu = tools.updates[0][1]["menus"][0]
+        self.assertEqual(tools_menu["id"].split(":", 1)[0], "bixie_dashboard_tools_action")
+        tool_actions = [choice["value"] for choice in tools_menu["choices"]]
+        self.assertIn("upload", tool_actions)
+        self.assertIn("emoji_add", tool_actions)
+
+        social = FakeInteraction(values=["social"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](social))
+        social_menu = social.updates[0][1]["menus"][0]
+        self.assertEqual(social_menu["id"].split(":", 1)[0], "bixie_dashboard_social_action")
+
 
     def test_dashboard_session_cannot_be_used_by_another_user(self):
         start = FakeInteraction()

@@ -93,6 +93,25 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_dashboard_templates_pick"),
             ("menu", "bixie_dashboard_templates_action"),
             ("menu", "bixie_dashboard_invites_action"),
+            ("menu", "bixie_dashboard_birthday_action"),
+            ("menu", "bixie_dashboard_birthday_channel"),
+            ("form", "bixie_dashboard_birthday_date"),
+            ("form", "bixie_dashboard_birthday_timezone"),
+            ("menu", "bixie_dashboard_schedule_action"),
+            ("menu", "bixie_dashboard_schedule_role"),
+            ("menu", "bixie_dashboard_schedule_cancel"),
+            ("form", "bixie_dashboard_schedule_member"),
+            ("menu", "bixie_dashboard_bridge_action"),
+            ("menu", "bixie_dashboard_bridge_confirm"),
+            ("form", "bixie_dashboard_bridge_config"),
+            ("menu", "bixie_dashboard_tools_action"),
+            ("form", "bixie_dashboard_tools_emoji_add"),
+            ("menu", "bixie_dashboard_tools_emoji_pick"),
+            ("menu", "bixie_dashboard_tools_emoji_confirm"),
+            ("menu", "bixie_dashboard_tools_upload_channel"),
+            ("menu", "bixie_dashboard_social_action"),
+            ("menu", "bixie_dashboard_server_action"),
+            ("form", "bixie_dashboard_social_member"),
             ("form", "bixie_dashboard_autoreact_add"),
             ("menu", "bixie_channel_pick"),
             ("menu", "bixie_channel_target"),
@@ -126,7 +145,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertFalse(any(kind == "button" for kind, _ in self.bot._handlers))
         self.assertEqual(
             sum(kind == "form" for kind, _ in self.bot._handlers),
-            3,
+            9,
         )
 
     def test_status_is_a_matator_native_command(self):

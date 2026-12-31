@@ -51,6 +51,7 @@ from .security import (
     _server_config as _security_server_config,
     _valid_text_channel as _security_valid_text_channel,
 )
+from .dashboard_extras import open_dashboard_extra, register_dashboard_extra_handlers
 from .channel_permissions import (
     CHANNEL_PERMISSION_TABLE,
     MANAGE_CHANNELS_PERMISSION,
@@ -159,13 +160,11 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Herramientas",
         "status": "Disponible parcialmente",
         "text": (
-            "Tarjetas nativas: /embed\n"
-            "Plantillas públicas de canales: /channel-template action:consultar/aplicar\n"
-            "Emojis del servidor: /emoji action:consultar/añadir/eliminar\n"
-            "Contadores: /counter-setup y /counter-remove\n"
-            "Diagnóstico de contadores: /community-test feature:contadores\n\n"
-            "Autorreacciones nativas: /autoreact. Variables de plantillas comunitarias: /placeholders. "
-            "Las plantillas básicas de canales y roles, /upload-file y la gestión nativa de emojis ya están disponibles. Los emojis aceptan PNG, JPEG, WebP y GIF por DM."
+            "Tarjetas enriquecidas, emojis nativos, transferencia de archivos y contadores "
+            "se pueden abrir desde el panel de Herramientas. Los comandos existentes se "
+            "reutilizan y mantienen sus validaciones de permisos y tamaño.\n\n"
+            "Las herramientas avanzadas y otras utilidades todavía pendientes se mostrarán "
+            "como no disponibles hasta que tengan una implementación nativa."
         ),
     },
     "economy": {
@@ -181,29 +180,27 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Social y perfiles",
         "status": "Disponible parcialmente",
         "text": (
-            "Perfil básico del servidor: /profile [user].\n\n"
-            "Muestra el nombre y los roles presentes en la caché de Matator, "
-            "junto con el nivel y XP guardados por Bixie. La personalización "
-            "visual, seguidores, novedades sociales y otras conexiones aún "
-            "no están migradas."
+            "Consulta tu perfil o el de otro miembro desde este panel. "
+            "Muestra nombre, roles, nivel y XP disponibles en la caché.\n\n"
+            "La personalización visual, seguidores y novedades sociales aún no están migradas."
         ),
     },
     "personal": {
         "title": "Funciones personales",
-        "status": "Pendiente de verificación",
+        "status": "Disponible parcialmente",
         "text": (
-            "Las interacciones basadas en mensajes requieren adaptación. "
-            "TTS y cualquier función de voz solo se habilitarán después de "
-            "validar una ruta nativa compatible; no se simulará audio."
+            "Cumpleaños opcionales: guarda o elimina tu fecha MM-DD desde este panel. "
+            "Los avisos del servidor permiten configurar canal y zona horaria. "
+            "No se guarda el año de nacimiento.\n\n"
+            "TTS y otras funciones de voz siguen pendientes de una ruta nativa compatible."
         ),
     },
     "bridge": {
         "title": "Bixie Bridge y Relay",
         "status": "Disponible",
         "text": (
-            "Bixie Relay: /bridge\n"
-            "Acciones: configurar, estado y desconectar.\n\n"
-            "Relay conecta canales seleccionados de Discord y Matator. "
+            "Configura, consulta y desconecta Bixie Relay desde este panel. "
+            "Relay conecta un canal de Matator con un servidor y canal de Discord.\n\n"
             "No es el toolkit de portabilidad Bixie Bridge."
         ),
     },
@@ -213,6 +210,7 @@ _MENU_CHOICES = [
     {"value": "community", "label": "Comunidad"},
     {"value": "security", "label": "Seguridad"},
     {"value": "roles", "label": "Roles"},
+    {"value": "role_schedule", "label": "Programaciones de roles"},
     {"value": "experience", "label": "Experiencia y niveles"},
     {"value": "tickets", "label": "Tickets"},
     {"value": "server", "label": "Servidor"},
@@ -1868,6 +1866,9 @@ def register_dashboard_commands(bot: Bot) -> None:
             session.pop("autoreact_remove_options", None)
             await _show_autoreact_panel(interaction, bot, token)
             return
+        if selected in {"personal", "role_schedule", "bridge", "tools", "social", "server"}:
+            await open_dashboard_extra(interaction, bot, token, selected)
+            return
         if selected in {"home", "back"}:
             await _show_home(interaction, bot, token, update=True)
             return
@@ -2171,3 +2172,4 @@ def register_dashboard_commands(bot: Bot) -> None:
         session.pop("selected_permission", None)
         await _show_channel_permission_panel(interaction, bot, token, notice=notice, deferred=True)
 
+    register_dashboard_extra_handlers(bot)
