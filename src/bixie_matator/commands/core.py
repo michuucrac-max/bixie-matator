@@ -27,6 +27,10 @@ def register_core_commands(bot: Bot) -> None:
     async def help_command(interaction):
         await interaction.reply(
             "Bixie · Comandos de Matator\n"
+            "/experience — Configura experiencia y anuncios de subida de nivel.\n"
+            "/rankup — Activa, pausa o consulta el sistema de niveles.\n"
+            "/rank — Consulta el rango de un miembro.\n"
+            "/leaderboard — Muestra el top de experiencia del servidor.\n"
             "/dashboard — Abre el panel central de administración.\n"
             "/security — Consulta el estado de seguridad del servidor.\n"
             "/security-config — Configura filtros y canales de seguridad.\n"
