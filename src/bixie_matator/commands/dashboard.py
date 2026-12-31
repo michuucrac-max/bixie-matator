@@ -36,10 +36,14 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Seguridad",
         "status": "Disponible parcialmente",
         "text": (
-            "La verificación CAPTCHA se configura desde /community-setup. "
-            "Puedes comprobarla con /community-test feature:verification.\n\n"
-            "AutoMod, Honeypot, protección contra raids, reportes y el conjunto "
-            "de moderación todavía no están migrados. Este panel no los activa."
+            "Verificación CAPTCHA: /community-setup y /community-test feature:verification.\n"
+            "Filtros nativos: /security y /security-config.\n"
+            "Moderación: /mod. Reportes de miembros: /report.\n\n"
+            "El motor nativo incluye anti-spam, filtros configurables de enlaces, "
+            "invitaciones, mayúsculas, menciones, palabras bloqueadas y canal Honeypot. "
+            "Las acciones automáticas eliminan el mensaje y generan un registro; "
+            "no expulsan ni bloquean miembros automáticamente. La protección avanzada "
+            "contra raids y las olas de sanciones siguen pendientes."
         ),
     },
     "roles": {
