@@ -180,7 +180,7 @@ def register_embed_commands(bot: Bot) -> None:
                         "hint": "Elige qué hacer con esta tarjeta",
                         "choices": [
                             {"value": "publish", "label": "Publicar tarjeta"},
-                            {"value": "cancel", "label": "Cancel draft"},
+                            {"value": "cancel", "label": "Cancelar borrador"},
                         ],
                     }],
                 )
