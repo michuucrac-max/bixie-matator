@@ -80,7 +80,7 @@ La implementación Matator actual registra un catálogo propio desde `src/bixie_
 | Roles | `/role-create`, `/role-rename`, `/role-delete`, `/role-assign`, `/role-remove`, `/role-setup`, `/autorole-add`, `/autorole-remove`, `/autorole-list` | Parcial; faltan reglas basadas en etiquetas y roles programados |
 | Contadores | `/counter-setup`, `/counter-remove`; miembros, canales y roles | Adaptado con límites de caché documentados |
 | Importación y relay | `/import`, `/bridge` | Adaptado a la arquitectura de dos procesos |
-| Experiencia y niveles | Sin comandos nativos equivalentes | Pendiente |
+| Experiencia y niveles | `/experience`, `/rankup`, `/rank`, `/leaderboard`; XP desde `MESSAGE_CREATE` con cooldown, niveles por servidor y anuncios opcionales | Parcial; faltan recompensas y roles automáticos por nivel |
 | Tickets | Sin comandos nativos equivalentes | Pendiente |
 | Economía | Sin comandos nativos equivalentes | Pendiente |
 | Social y perfiles | Sin comandos nativos equivalentes | Pendiente |
@@ -116,7 +116,7 @@ No debe enrutar las operaciones normales de Bixie Matator a través de la facade
 1. Dashboard Matator central, con accesos a las funciones que realmente existen y estado honesto de las que aún faltan.
 2. Seguridad: ampliar diagnóstico, filtros anti-spam/Honeypot y moderación nativa; después añadir detección de raids y controles coordinados, siempre con medidas conservadoras.
 3. Herramientas y comunidad: autorreacciones, automatizaciones, cumpleaños, invitaciones y sorteos.
-4. Experiencia: XP, niveles, recompensas y clasificación.
+4. Experiencia: comandos básicos de XP, niveles y clasificación ya añadidos; siguen pendientes recompensas y roles automáticos.
 5. Tickets y solicitudes.
 6. Economía segura, tienda, banco, trabajos, misiones, objetos y colecciones.
 7. Social, perfiles e interacciones no dependientes de funciones no disponibles.
