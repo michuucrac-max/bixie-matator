@@ -78,6 +78,15 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "import"),
             ("command", "bridge"),
             ("menu", "bixie_dashboard_section"),
+            ("menu", "bixie_dashboard_roles_pick"),
+            ("menu", "bixie_dashboard_roles_action"),
+            ("menu", "bixie_dashboard_roles_confirm"),
+            ("form", "bixie_dashboard_role_create"),
+            ("form", "bixie_dashboard_role_rename"),
+            ("menu", "bixie_dashboard_experience_action"),
+            ("menu", "bixie_dashboard_experience_channel"),
+            ("menu", "bixie_dashboard_security_action"),
+            ("menu", "bixie_dashboard_security_channel"),
             ("menu", "bixie_channel_pick"),
             ("menu", "bixie_channel_target"),
             ("menu", "bixie_channel_action"),
@@ -107,7 +116,11 @@ class CommandRegistryTests(unittest.TestCase):
         }
         self.assertEqual(set(self.bot._handlers), expected)
         self.assertEqual(len(self.bot._handlers), len(expected))
-        self.assertFalse(any(kind in {"button", "form"} for kind, _ in self.bot._handlers))
+        self.assertFalse(any(kind == "button" for kind, _ in self.bot._handlers))
+        self.assertEqual(
+            sum(kind == "form" for kind, _ in self.bot._handlers),
+            2,
+        )
 
     def test_status_is_a_matator_native_command(self):
         status = next(

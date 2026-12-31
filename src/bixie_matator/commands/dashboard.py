@@ -681,6 +681,11 @@ async def _show_roles_panel(
         f"Roles disponibles en la caché de Matator: **{len(records)}**.",
         "La administración de roles se limita a este servidor y requiere Administrar roles o Administrador.",
     ]
+    if records:
+        body.append("Roles: " + " · ".join(
+            str(item.get("name") or "Rol sin nombre")[:64]
+            for item in records[:8]
+        ))
     if selected:
         raw_permissions = selected.get("permissions")
         permission_text = (
