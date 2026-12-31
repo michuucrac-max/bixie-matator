@@ -1073,7 +1073,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                         created = await bot.channels.create(server_id, name=name, kind="text")
                         channel_id = str(created.get("id") or "") if isinstance(created, Mapping) else ""
                         if not channel_id:
-                            raise RuntimeError("Matador did not return the new channel ID.")
+                            raise RuntimeError("Matator no devolvió el ID del nuevo canal.")
                         selected = {"id": channel_id, "name": name, "kind": "text"}
                         ok, message = await _apply_counter(
                             bot, server_id, channel_id, str(draft["kind"]), selected, created_by_bixie=True
@@ -1086,7 +1086,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                         log.warning("Matador rejected new counter channel creation (HTTP %s).", error.status)
                         await bot.messages.send(
                             session.channel_id,
-                            f"Matador rejected channel creation (HTTP {error.status}). Check the bot's server permissions.",
+                            f"Matator rechazó la creación del canal (HTTP {error.status}). Revisa los permisos del bot en el servidor.",
                         )
                         return
                     except Exception:
@@ -1098,7 +1098,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                                 log.exception("Could not clean up a failed new counter channel.")
                         await bot.messages.send(
                             session.channel_id,
-                            "I could not create the counter channel. No saved counter configuration was added.",
+                            "No se pudo crear el canal del contador. No se guardó ninguna configuración.",
                         )
                         return
                     _COUNTER_DRAFTS.pop(token, None)
@@ -1107,7 +1107,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                 _COUNTER_DRAFTS.pop(token, None)
                 await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Se canceló la configuración del contador.")
             except ChatInputBusy as error:
-                await interaction.reply(str(error), private=True)
+                await interaction.reply("Ya hay otra entrada de texto en curso. Termina la anterior e inténtalo de nuevo.", private=True)
             except ChatInputTimeout:
                 _COUNTER_DRAFTS.pop(token, None)
                 await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador venció porque no se recibió una respuesta.")
