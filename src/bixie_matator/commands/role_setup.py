@@ -14,6 +14,8 @@ from typing import Any, Mapping
 
 from matador import ApiError, Bot
 
+from ..chat_input import ChatInputBusy, ChatInputCancelled, ChatInputError, ChatInputTimeout, chat_input_session
+
 from .roles import (
     ADMIN_PERMISSION,
     _authorise,
@@ -248,7 +250,7 @@ def _valid_unicode_emoji(value: str) -> bool:
     return has_symbol
 
 
-def _picker_components(token: str, roles: list[dict[str, str]], page: int) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+def _picker_components(token: str, roles: list[dict[str, str]], page: int) -> list[dict[str, Any]]:
     start = page * _MENU_PAGE_SIZE
     subset = roles[start:start + _MENU_PAGE_SIZE]
     menus = [{
@@ -256,12 +258,19 @@ def _picker_components(token: str, roles: list[dict[str, str]], page: int) -> tu
         "hint": "Choose a role",
         "choices": [{"value": role["id"], "label": role["name"]} for role in subset],
     }]
-    buttons = [{"id": f"bixie_role_setup_cancel:{token}", "label": "Cancel"}]
+    actions = []
     if page > 0:
-        buttons.insert(0, {"id": f"bixie_role_setup_page:{token}:previous", "label": "Previous"})
+        actions.append({"value": "previous", "label": "Previous roles"})
     if start + _MENU_PAGE_SIZE < len(roles):
-        buttons.insert(0, {"id": f"bixie_role_setup_page:{token}:next", "label": "Next roles"})
-    return menus, buttons
+        actions.append({"value": "next", "label": "Next roles"})
+    actions.append({"value": "cancel", "label": "Cancel setup"})
+    if actions:
+        menus.append({
+            "id": f"bixie_role_setup_page:{token}",
+            "hint": "More role setup actions",
+            "choices": actions,
+        })
+    return menus
 
 
 async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: bool = False) -> None:
@@ -301,13 +310,22 @@ def _role_preview(draft: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _role_preview_menu(token: str) -> list[dict[str, Any]]:
+    return [{
+        "id": f"bixie_role_setup_action:{token}",
+        "hint": "Choose what to do with this reaction-role panel",
+        "choices": [
+            {"value": "add", "label": "Add another role"},
+            {"value": "publish", "label": "Publish panel"},
+            {"value": "cancel", "label": "Cancel setup"},
+        ],
+    }]
+
+
 async def _show_role_preview(interaction: Any, token: str, draft: Mapping[str, Any], *, update: bool = False) -> None:
     fields = {
-        "buttons": [
-            {"id": f"bixie_role_setup_action:{token}:add", "label": "Add another role"},
-            {"id": f"bixie_role_setup_action:{token}:publish", "label": "Publish panel", "main": True},
-            {"id": f"bixie_role_setup_cancel:{token}", "label": "Cancel"},
-        ],
+        "menus": _role_preview_menu(token),
+        "buttons": [],
         "private": True,
     }
     if update:
@@ -661,7 +679,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
     @bot.menu("bixie_role_setup_pick")
     async def pick_reaction_role(interaction):
-        token = interaction.argument
+        token = str(getattr(interaction, "argument", "") or "")
         draft = _get_draft(interaction, token)
         if not draft:
             await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
@@ -680,64 +698,88 @@ def register_role_setup_commands(bot: Bot) -> None:
             return
         draft["pending_role"] = {"role_id": role_id, "role_name": role_name}
         draft["created_at"] = time.monotonic()
-        await interaction.show_form(
-            f"bixie_role_setup_emoji:{token}",
-            "Role setup · Choose emoji",
-            [{"id": "emoji", "label": f"Emoji for {role_name}"}],
-        )
+        try:
+            async with chat_input_session(
+                interaction,
+                bot,
+                f"Role setup · Emoji for {role_name}\nSend one Unicode emoji, such as 🎮 or 🌸. Custom emoji are not supported.",
+                timeout=90,
+            ) as session:
+                emoji = ""
+                for _ in range(3):
+                    candidate = _emoji_key(await session.ask(
+                        f"Which emoji should represent **{role_name}**?",
+                        max_length=16,
+                    ))
+                    if not _valid_unicode_emoji(candidate):
+                        await session.say("That is not one supported Unicode emoji. Try a single emoji such as 🎮 or 🌸.")
+                        continue
+                    if any(entry["emoji"] == candidate for entry in draft["roles"]):
+                        await session.say("That emoji is already used in this panel. Choose a different one.")
+                        continue
+                    emoji = candidate
+                    break
+                if not emoji:
+                    raise ChatInputError("I could not accept a unique emoji after three attempts.")
+                draft["roles"].append({
+                    "emoji": emoji,
+                    "role_id": str(draft["pending_role"]["role_id"]),
+                    "role_name": str(draft["pending_role"]["role_name"]),
+                })
+                draft["pending_role"] = None
+                draft["created_at"] = time.monotonic()
+                await bot.messages.send(
+                    session.channel_id,
+                    _role_preview(draft),
+                    menus=_role_preview_menu(token),
+                )
+        except ChatInputCancelled:
+            draft["pending_role"] = None
+            await bot.messages.send(draft["channel_id"], "Reaction-role setup cancelled.")
+            _DRAFTS.pop(token, None)
+        except (ChatInputBusy, ChatInputTimeout, ChatInputError) as error:
+            draft["pending_role"] = None
+            await bot.messages.send(draft["channel_id"], "Reaction-role setup stopped: " + str(error)[:350])
+            _DRAFTS.pop(token, None)
 
-    @bot.button("bixie_role_setup_page")
+    @bot.menu("bixie_role_setup_page")
     async def page_reaction_roles(interaction):
-        token, separator, direction = interaction.argument.partition(":")
-        draft = _get_draft(interaction, token)
-        if not separator or not draft:
-            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
-            return
-        roles = _available_roles(bot, draft["server_id"])
-        maximum = max(0, (len(roles) - 1) // _MENU_PAGE_SIZE)
-        current = int(draft.get("role_page", 0))
-        draft["role_page"] = min(maximum, current + (1 if direction == "next" else -1))
-        await _show_role_picker(interaction, bot, token, update=True)
-
-    @bot.button("bixie_role_setup_cancel")
-    async def cancel_reaction_roles(interaction):
-        token = interaction.argument
-        _DRAFTS.pop(token, None)
-        await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
-
-    @bot.form("bixie_role_setup_emoji")
-    async def set_reaction_emoji(interaction):
-        token = interaction.argument
+        token = str(getattr(interaction, "argument", "") or "")
         draft = _get_draft(interaction, token)
         if not draft:
             await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
             return
-        emoji = _emoji_key(interaction.options.get("emoji"))
-        if not _valid_unicode_emoji(emoji):
-            await interaction.reply("Enter one Unicode emoji, such as 🎮 or 🌸. Custom emoji names are not supported here.", private=True)
+        action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
+        if action == "cancel":
+            _DRAFTS.pop(token, None)
+            await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
             return
-        if any(entry["emoji"] == emoji for entry in draft["roles"]):
-            await interaction.reply("That emoji is already used in this panel. Choose a different emoji.", private=True)
+        if action not in {"next", "previous"}:
+            await interaction.reply("Choose Next roles, Previous roles or Cancel setup.", private=True)
             return
-        pending = draft.get("pending_role")
-        if not isinstance(pending, Mapping):
-            await interaction.reply("Choose a role first, then enter its emoji.", private=True)
-            return
-        draft["roles"].append({
-            "emoji": emoji,
-            "role_id": str(pending["role_id"]),
-            "role_name": str(pending["role_name"]),
-        })
-        draft["pending_role"] = None
-        draft["created_at"] = time.monotonic()
-        await _show_role_preview(interaction, token, draft)
+        roles = _available_roles(bot, draft["server_id"])
+        maximum = max(0, (len(roles) - 1) // _MENU_PAGE_SIZE)
+        current = int(draft.get("role_page", 0))
+        draft["role_page"] = min(maximum, max(0, current + (1 if action == "next" else -1)))
+        await _show_role_picker(interaction, bot, token, update=True)
 
-    @bot.button("bixie_role_setup_action")
+    @bot.menu("bixie_role_setup_cancel")
+    async def cancel_reaction_roles(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        _DRAFTS.pop(token, None)
+        await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
+
+    @bot.menu("bixie_role_setup_action")
     async def reaction_role_action(interaction):
-        token, separator, action = interaction.argument.partition(":")
+        token = str(getattr(interaction, "argument", "") or "")
+        action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         draft = _get_draft(interaction, token)
-        if not separator or not draft:
+        if not draft:
             await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            return
+        if action == "cancel":
+            _DRAFTS.pop(token, None)
+            await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
             return
         if action == "add":
             if len(draft["roles"]) >= _MAX_PANEL_ROLES:
@@ -752,7 +794,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
         await interaction.wait(content="Publishing the reaction-role panel…", private=True)
         lines = [
-            "React with the emoji beside a role to receive it. Remove your reaction to remove the role.",
+            "React with the emoji beside a role to receive it. Remove the reaction to remove the role.",
             "",
         ]
         lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in draft["roles"])
