@@ -28,79 +28,79 @@ def _api_url(record: Mapping[str, Any]) -> str | None:
 async def _invite_error(interaction: Any, error: ApiError, *, creating: bool) -> None:
     action = "create" if creating else "list"
     await interaction.edit(
-        f"Matador rejected the invite {action} request (HTTP {error.status}). "
-        "Check the bot's invite permissions and server access."
+        f"Matator rechazó la solicitud de {action} de invitación (HTTP {error.status}). "
+        "Revisa los permisos de invitación del bot y su acceso al servidor."
     )
 
 
 def register_invite_commands(bot: Bot) -> None:
     """Register native invite creation and read-only invite listing."""
 
-    @bot.command("invite", "Create a server invite using Matador's native invite API")
+    @bot.command("invite", "Crea una invitación al servidor mediante la API nativa de Matator")
     async def invite(interaction):
         data = getattr(interaction, "data", None)
         server_id = extract_server_id(data if isinstance(data, Mapping) else {})
         mask = extract_permission_mask(data if isinstance(data, Mapping) else {})
         if not server_id:
-            await interaction.reply("I could not verify the current Matator server context.", private=True)
+            await interaction.reply("No pude verificar el servidor actual de Matator.", private=True)
             return
         if not _can_manage_invites(mask):
             await interaction.reply(
-                "You need Matator Admin or Create invites permission to create an invite.",
+                "Necesitas el permiso Administrador o Crear invitaciones de Matator para crear una invitación.",
                 private=True,
             )
             return
 
-        await interaction.wait(content="Creating a Matator server invite…", private=True)
+        await interaction.wait(content="Creando una invitación al servidor Matator…", private=True)
         try:
             response = await bot.invites.create(server_id)
         except ApiError as error:
             await _invite_error(interaction, error, creating=True)
             return
         except Exception:
-            await interaction.edit("Matator could not create the invite. No link was invented.")
+            await interaction.edit("Matator no pudo crear la invitación. No se inventó ningún enlace.")
             return
 
         if not isinstance(response, Mapping):
-            await interaction.edit("Matador returned an unexpected invite response.")
+            await interaction.edit("Matator devolvió una respuesta de invitación inesperada.")
             return
         url = _api_url(response)
         code = str(response.get("code") or "").strip()
         if url:
-            await interaction.edit(f"**Matator invite created**\n{url}")
+            await interaction.edit(f"**Invitación de Matator creada**\n{url}")
         elif code:
             await interaction.edit(
-                f"Matator created the invite code: **{code}**. "
-                "The API did not return a complete URL, so Bixie has not guessed one."
+                f"Matator creó el código de invitación: **{code}**. "
+                "La API no devolvió una dirección completa, así que Bixie no ha supuesto ninguna."
             )
         else:
             await interaction.edit(
-                "Matador accepted the invite request but returned no readable code or URL. "
-                "Check /invites before retrying to avoid creating duplicates."
+                "Matator aceptó la solicitud de invitación, pero no devolvió un código o enlace legible. "
+                "Revisa /invites antes de volver a intentarlo para evitar invitaciones duplicadas."
             )
 
-    @bot.command("invites", "List invite codes available for this Matator server")
+    @bot.command("invites", "Muestra los códigos de invitación disponibles para este servidor Matator")
     async def invites(interaction):
         data = getattr(interaction, "data", None)
         server_id = extract_server_id(data if isinstance(data, Mapping) else {})
         mask = extract_permission_mask(data if isinstance(data, Mapping) else {})
         if not server_id:
-            await interaction.reply("I could not verify the current Matator server context.", private=True)
+            await interaction.reply("No pude verificar el servidor actual de Matator.", private=True)
             return
         if not _can_manage_invites(mask):
             await interaction.reply(
-                "You need Matator Admin or Create invites permission to list server invites.",
+                "Necesitas el permiso Administrador o Crear invitaciones de Matator para consultar las invitaciones.",
                 private=True,
             )
             return
-        await interaction.wait(content="Reading Matator server invites…", private=True)
+        await interaction.wait(content="Consultando las invitaciones del servidor Matator…", private=True)
         try:
             response = await bot.invites.list(server_id)
         except ApiError as error:
             await _invite_error(interaction, error, creating=False)
             return
         except Exception:
-            await interaction.edit("Matator could not return the server invite list.")
+            await interaction.edit("Matator no pudo devolver la lista de invitaciones del servidor.")
             return
 
         records = response.get("invites", []) if isinstance(response, Mapping) else response
@@ -108,7 +108,7 @@ def register_invite_commands(bot: Bot) -> None:
             await interaction.edit("Matator returned an unexpected invite-list response.")
             return
         if not records:
-            await interaction.edit("There are no invites in the Matator response for this server.")
+            await interaction.edit("La respuesta de Matator no contiene invitaciones para este servidor.")
             return
 
         lines = []
@@ -126,12 +126,12 @@ def register_invite_commands(bot: Bot) -> None:
                 details.append(f"expires: {str(expiry)[:40]}")
             lines.append(f"{url or code}" + (f" · {', '.join(details)}" if details else ""))
         if not lines:
-            await interaction.edit("The Matator invite response contained no usable entries.")
+            await interaction.edit("La respuesta de invitaciones de Matator no contenía entradas utilizables.")
             return
         remaining = len(records) - len(lines)
         if remaining > 0:
             lines.append(f"…and {remaining} more.")
-        await interaction.edit("**Matator server invites**\n" + "\n".join(lines))
+        await interaction.edit("**Invitaciones del servidor Matator**\n" + "\n".join(lines))
 
 
 __all__ = [
