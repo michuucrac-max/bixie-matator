@@ -19,17 +19,17 @@ def format_uptime(seconds: float) -> str:
     minutes, seconds = divmod(remaining, 60)
 
     units = (
-        (days, "day"),
-        (hours, "hour"),
-        (minutes, "minute"),
-        (seconds, "second"),
+        (days, "día"),
+        (hours, "hora"),
+        (minutes, "minuto"),
+        (seconds, "segundo"),
     )
     parts = [
         f"{value} {name}{'' if value == 1 else 's'}"
         for value, name in units
         if value
     ]
-    return ", ".join(parts) if parts else "less than a second"
+    return ", ".join(parts) if parts else "menos de un segundo"
 
 
 def register_utility_commands(bot: Bot) -> None:
@@ -77,31 +77,31 @@ def register_utility_commands(bot: Bot) -> None:
         for channel in channels if isinstance(channels, list) else []:
             if not isinstance(channel, dict):
                 continue
-            kind = str(channel.get("kind") or "texto").casefold()
+            kind = str(channel.get("kind") or "text").casefold()
             channel_counts[kind] = channel_counts.get(kind, 0) + 1
         channel_summary = ", ".join(
             f"{label}: {channel_counts.get(kind, 0)}"
             for kind, label in (
-                ("texto", "texto"),
-                ("voz", "voz"),
+                ("text", "texto"),
+                ("voice", "voz"),
                 ("category", "categorías"),
-                ("forum", "forums"),
-                ("announcement", "announcements"),
-                ("stage", "stage"),
+                ("forum", "foros"),
+                ("announcement", "anuncios"),
+                ("stage", "escenarios"),
             )
             if channel_counts.get(kind, 0)
-        ) or "No channels in cache"
+        ) or "No hay canales en la caché"
         member_summary = (
             str(len(members))
             if isinstance(members, list)
-            else "unavailable (enable Server members in the developer portal)"
+            else "no disponible (activa la opción de miembros del servidor en el portal de desarrolladores)"
         )
-        name = str(server_data.get("name") or "Matator server")[:100]
+        name = str(server_data.get("name") or "Servidor Matator")[:100]
         await interaction.reply(
             f"**{name} · Resumen del servidor**\n"
             f"Canales: {len(channels) if isinstance(channels, list) else 0} ({channel_summary})\n"
             f"Roles: {len(roles) if isinstance(roles, list) else 0}\n"
-            f"Members in cache: {member_summary}",
+            f"Miembros en caché: {member_summary}",
             private=True,
         )
 
@@ -110,9 +110,9 @@ def register_utility_commands(bot: Bot) -> None:
         await interaction.reply(
             "**Variables de mensajes comunitarios**\n"
             "{user} — nombre visible del miembro.\n"
-            "{user_id} — the member's Matator user ID.\n"
+            "{user_id} — ID del miembro en Matator.\n"
             "{server} — nombre del servidor Matator.\n\n"
-            "These are supported in the native welcome and farewell templates "
-            "configured with /community-setup. They are not Discord variables.",
+            "Se admiten en las plantillas nativas de bienvenida y despedida "
+            "configuradas con /community-setup. No son variables de Discord.",
             private=True,
         )
