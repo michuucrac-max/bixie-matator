@@ -246,8 +246,9 @@ class DashboardTests(unittest.TestCase):
 
         self.assertEqual(
             [item[1] for item in self.created_channels],
-            ["general", "anuncios", "chat-voz"],
+            ["chat-voz"],
         )
+        self.assertIn("Ya existían y se omitieron", confirm.edits[0][0])
         self.assertTrue(confirm.waits)
         self.assertTrue(confirm.edits)
 
@@ -267,6 +268,9 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("Gestionar canales", confirm.replies[0][0])
 
     def test_templates_panel_applies_only_safe_role_template(self):
+        self.bot.cache.servers["server-1"]["roles"] = [
+            {"id": "server-1", "name": "@everyone", "permissions": "0"},
+        ]
         start = FakeInteraction(permissions=4)
         asyncio.run(self.bot._handlers[("command", "dashboard")](start))
         token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
