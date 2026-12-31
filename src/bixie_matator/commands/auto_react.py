@@ -260,7 +260,7 @@ def register_auto_react_commands(bot: Bot) -> None:
             return
 
         if selected_action not in {"add", "remove"}:
-            await interaction.reply("Selecciona add, remove o list.", private=True)
+            await interaction.reply("Selecciona añadir, retirar o consultar.", private=True)
             return
         if not channel_id or not _valid_text_channel(bot, server_id, channel_id):
             await interaction.reply("Selecciona un canal de texto válido de este servidor.", private=True)
