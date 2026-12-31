@@ -253,7 +253,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
             role_before,
         )
         self.assertTrue(interaction.waits)
-        self.assertIn("DENY", interaction.edits[-1][0])
+        self.assertIn("DENEGAR", interaction.edits[-1][0])
 
     async def test_set_without_role_applies_to_everyone_only(self):
         interaction = FakeInteraction()
@@ -301,8 +301,8 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(member)
         saved = _read_state()["private_channels"]["channel-public"]
         self.assertEqual(saved["allowed_roles"], ["role-allowed"])
-        self.assertIn("private", interaction.edits[-1][0].lower())
-        self.assertIn("only the allowed role list", interaction.edits[-1][0].lower())
+        self.assertIn("privado", interaction.edits[-1][0].lower())
+        self.assertIn("solo los roles autorizados", interaction.edits[-1][0].lower())
 
     async def test_private_channel_converts_old_role_allow_and_restores_previous_visibility(self):
         interaction = FakeInteraction()
@@ -351,7 +351,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(int(restored_member["allow"]) & int(Permissions.VIEW_CHANNELS))
         self.assertIsNone(everyone)
         self.assertNotIn("channel-public", _read_state()["private_channels"])
-        self.assertIn("could not finish", interaction.edits[-1][0].lower())
+        self.assertIn("no pudo completar", interaction.edits[-1][0].lower())
 
     async def test_allow_and_remove_role_update_private_access_list(self):
         start = FakeInteraction()
