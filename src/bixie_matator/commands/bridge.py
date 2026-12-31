@@ -416,11 +416,11 @@ def register_bridge_commands(bot: Bot) -> None:
 
     @bot.command(
         "bridge",
-        "Connect this Matator channel to one Discord channel through Bixie Relay",
+        "Conecta este canal de Matator con un canal de Discord mediante Bixie Relay",
         options=[
             {
                 "name": "action",
-                "about": "Choose setup, status or disconnect",
+                "about": "Selecciona configurar, estado o desconectar",
                 "kind": "text",
                 "required": True,
                 # matador-chat 0.5.x defines choices as plain strings, not Discord-style maps.
@@ -428,13 +428,13 @@ def register_bridge_commands(bot: Bot) -> None:
             },
             {
                 "name": "discord_invite",
-                "about": "Discord server invite link (required for setup)",
+                "about": "Enlace de invitación al servidor de Discord (obligatorio al configurar)",
                 "kind": "text",
                 "required": False,
             },
             {
                 "name": "discord_server_id",
-                "about": "Discord server ID (required for setup)",
+                "about": "ID del servidor de Discord (obligatorio al configurar)",
                 "kind": "text",
                 "required": False,
             },
@@ -463,17 +463,17 @@ def register_bridge_commands(bot: Bot) -> None:
                 "discord_server_id": remote_server_id,
                 "discord_invite_url": remote_invite,
             }
-            await interaction.wait(content="Checking the Discord invite and Bixie's membership…", private=True)
+            await interaction.wait(content="Comprobando la invitación de Discord y la presencia de Bixie…", private=True)
             try:
                 result = await _register_server_config(config)
                 _change_server(server_id, config)
                 await _ensure_poller(bot, server_id)
             except Exception as error:
-                await interaction.edit("Bixie Relay setup failed: " + str(error)[:250])
+                await interaction.edit("No se pudo configurar Bixie Relay: " + str(error)[:250])
                 return
             active = bool(result.get("active"))
             await interaction.edit(
-                "Bixie Relay is connected. Messages in the selected Matator channel will be shared with Discord."
+                "Bixie Relay está conectado. Los mensajes del canal de Matator seleccionado se compartirán con Discord."
                 if active
                 else "Matator channel saved. Now run /bridge setup in Discord, select the destination Discord channel, and use this Matator invite and server ID. Relay activates when both sides match."
             )
@@ -483,7 +483,7 @@ def register_bridge_commands(bot: Bot) -> None:
             config = _config_for_server(server_id)
             if not config:
                 await interaction.reply(
-                    "Bixie Relay is not configured in this Matador server. Run /bridge with action setup in the channel you want to connect.",
+                    "Bixie Relay no está configurado en este servidor Matator. Ejecuta /bridge con la acción setup en el canal que quieras conectar.",
                     private=True,
                 )
                 return
@@ -500,8 +500,8 @@ def register_bridge_commands(bot: Bot) -> None:
             except Exception as error:
                 status_text = "Local relay unavailable: " + str(error)[:180]
             await interaction.reply(
-                "Bixie Relay status\n"
-                "Matator channel: " + str(config["matator_channel_id"]) + "\n"
+                "Estado de Bixie Relay\n"
+                "Canal de Matator: " + str(config["matator_channel_id"]) + "\n"
                 "Discord server ID: " + str(config["discord_server_id"]) + "\n"
                 "Connection: " + status_text + "\n"
                 "Cooldown: 5 seconds per user",
@@ -512,7 +512,7 @@ def register_bridge_commands(bot: Bot) -> None:
         if selected_action == "disconnect":
             config = _config_for_server(server_id)
             if not config:
-                await interaction.reply("This Matador server has no Relay connection to disconnect.", private=True)
+                await interaction.reply("Este servidor Matator no tiene ninguna conexión Relay que desconectar.", private=True)
                 return
             _change_server(server_id, None)
             await _stop_poller(server_id)
@@ -524,7 +524,7 @@ def register_bridge_commands(bot: Bot) -> None:
                 )
             except Exception as error:
                 log.warning("Could not notify Discord about Matator Relay disconnect: %s", error)
-            await interaction.reply("Bixie Relay has been disconnected for this Matador server.", private=True)
+            await interaction.reply("Se desconectó Bixie Relay de este servidor Matator.", private=True)
             return
 
-        await interaction.reply("Choose setup, status or disconnect.", private=True)
+        await interaction.reply("Selecciona configurar, estado o desconectar.", private=True)
