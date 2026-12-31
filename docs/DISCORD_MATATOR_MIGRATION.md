@@ -86,7 +86,7 @@ La implementación Matator actual registra un catálogo propio desde `src/bixie_
 | Social y perfiles | Sin comandos nativos equivalentes | Pendiente |
 | TTS e interacciones personales | Sin equivalencia Matator validada | Pendiente de viabilidad; voz no debe simularse con mensajes de texto |
 | Directorio y bump global | No existe una equivalencia local demostrada para el servicio de directorio Bixie | Requiere servicio compartido explícito |
-| Adjuntos, emojis y plantillas de recursos | No se debe asumir que el driver de Bridge o el SDK ya admiten todas las operaciones | Requiere verificación de API y límites |
+| Herramientas adicionales | `/placeholders` lista las variables reales de bienvenida/despedida; `/server` muestra estadísticas de la caché local | Parcial; adjuntos, emojis y plantillas de recursos siguen pendientes de verificación API |
 
 ## Regla de migración: lógica de aplicación, no API de Discord
 
