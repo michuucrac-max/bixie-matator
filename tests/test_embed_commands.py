@@ -64,13 +64,13 @@ class EmbedCommandTests(unittest.TestCase):
 
     def test_builds_a_basic_card(self):
         self.assertEqual(
-            build_embed_card({"title": "Welcome", "description": "Hello there", "colour": "8b5cf6"}),
-            {"title": "Welcome", "text": "Hello there", "color": "#8b5cf6"},
+            build_embed_card({"título": "Welcome", "description": "Hello there", "colour": "8b5cf6"}),
+            {"título": "Welcome", "text": "Hello there", "color": "#8b5cf6"},
         )
 
     def test_builds_a_card_with_a_field(self):
         card = build_embed_card({
-            "title": "Rules",
+            "título": "Rules",
             "field_name": "Be kind",
             "field_value": "Treat other members respectfully.",
         })
@@ -81,16 +81,16 @@ class EmbedCommandTests(unittest.TestCase):
         self.assertEqual(card["color"], "#8b5cf6")
 
     def test_requires_title_and_content(self):
-        with self.assertRaisesRegex(ValueError, "title"):
+        with self.assertRaisesRegex(ValueError, "título"):
             build_embed_card({"description": "No title"})
-        with self.assertRaisesRegex(ValueError, "description or at least one field"):
-            build_embed_card({"title": "Empty"})
+        with self.assertRaisesRegex(ValueError, "descripción o al menos un campo"):
+            build_embed_card({"título": "Empty"})
 
     def test_rejects_invalid_colour_and_partial_field(self):
         with self.assertRaisesRegex(ValueError, "hexadecimal"):
-            build_embed_card({"title": "Title", "description": "Text", "colour": "purple"})
-        with self.assertRaisesRegex(ValueError, "both field"):
-            build_embed_card({"title": "Title", "description": "Text", "field_name": "Name"})
+            build_embed_card({"título": "Title", "description": "Text", "colour": "purple"})
+        with self.assertRaisesRegex(ValueError, "nombre y el valor del campo"):
+            build_embed_card({"título": "Title", "description": "Text", "field_name": "Name"})
 
     def test_registers_chat_command_and_dropdown_publish_handler(self):
         bot = Bot("test-token", app="test-application", test_server="test-server")
@@ -126,7 +126,7 @@ class EmbedCommandTests(unittest.TestCase):
         preview = bot.messages.sent[0]
         self.assertEqual(preview["channel_id"], "channel-1")
         self.assertEqual(preview["cards"][0], {
-            "title": "Welcome",
+            "título": "Welcome",
             "color": "#8b5cf6",
             "text": "Hello there",
         })
@@ -137,9 +137,9 @@ class EmbedCommandTests(unittest.TestCase):
         publish = FakeInteraction(argument=token, values=["publish"])
         asyncio.run(bot._handlers[("menu", "bixie_embed_publish")](publish))
         self.assertEqual(len(bot.messages.sent), 2)
-        self.assertEqual(bot.messages.sent[1]["cards"][0]["title"], "Welcome")
+        self.assertEqual(bot.messages.sent[1]["cards"][0]["título"], "Welcome")
         self.assertTrue(publish.waits[-1].get("update"))
-        self.assertEqual(publish.edits[-1][0], "Your card has been published.")
+        self.assertEqual(publish.edits[-1][0], "Tu tarjeta se publicó.")
         self.assertNotIn(token, _DRAFTS)
 
     def test_dropdown_cancel_discards_the_draft(self):
@@ -150,13 +150,13 @@ class EmbedCommandTests(unittest.TestCase):
             "created_at": time.monotonic(),
             "user_id": "user-1",
             "channel_id": "channel-1",
-            "card": {"title": "Draft", "text": "Not published", "color": "#8b5cf6"},
+            "card": {"título": "Draft", "text": "Not published", "color": "#8b5cf6"},
         }
         cancel = FakeInteraction(argument="draft-token", values=["cancel"])
         asyncio.run(bot._handlers[("menu", "bixie_embed_publish")](cancel))
         self.assertNotIn("draft-token", _DRAFTS)
         self.assertEqual(bot.messages.sent, [])
-        self.assertEqual(cancel.updates[-1][0], "Embed draft cancelled.")
+        self.assertEqual(cancel.updates[-1][0], "Se canceló el borrador de la tarjeta.")
 
     def test_draft_is_bound_to_the_person_and_channel_that_started_it(self):
         bot = Bot("test-token", app="test-application", test_server="test-server")
@@ -166,12 +166,12 @@ class EmbedCommandTests(unittest.TestCase):
             "created_at": time.monotonic(),
             "user_id": "user-1",
             "channel_id": "channel-1",
-            "card": {"title": "Draft", "text": "Private", "color": "#8b5cf6"},
+            "card": {"título": "Draft", "text": "Private", "color": "#8b5cf6"},
         }
 
         attacker = FakeInteraction(argument="draft-token", values=["publish"], user_id="user-2")
         asyncio.run(bot._handlers[("menu", "bixie_embed_publish")](attacker))
-        self.assertIn("expired or belongs to someone else", attacker.replies[0][0])
+        self.assertIn("venció o pertenece a otra persona", attacker.replies[0][0])
         self.assertEqual(bot.messages.sent, [])
 
 
