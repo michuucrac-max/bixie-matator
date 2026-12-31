@@ -2138,6 +2138,7 @@ def register_community_commands(bot: Bot) -> None:
         if not server_id or not user_id:
             await interaction.reply(f"Run /{label} inside a Matator server.", private=True)
             return None
+        dm_id = ""
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
