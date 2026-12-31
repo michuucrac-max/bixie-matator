@@ -10,6 +10,7 @@ import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
@@ -739,7 +740,7 @@ async def _oauth_callback(request: web.Request) -> web.Response:
         await oauth.servers(access_token)
     except Exception as error:
         log.warning("Matator OAuth sign-in failed: %s", type(error).__name__)
-        raise web.HTTPFound("/?auth=failed")
+        raise web.HTTPFound(request.app["dashboard_home_path"] + "?auth=failed")
     session_id = secrets.token_urlsafe(36)
     request.app["dashboard_sessions"][session_id] = {
         "user": {
@@ -756,7 +757,7 @@ async def _oauth_callback(request: web.Request) -> web.Response:
         "refresh_lock": asyncio.Lock(),
         "servers_cache": None,
     }
-    response = web.HTTPFound("/")
+    response = web.HTTPFound(request.app["dashboard_home_path"])
     secure = request.app["secure_cookies"]
     response.set_cookie(SESSION_COOKIE, session_id, httponly=True, secure=secure, samesite="Lax", max_age=SESSION_MAX_AGE, path="/")
     for name in (STATE_COOKIE, VERIFIER_COOKIE):
@@ -814,6 +815,7 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
         raise ValueError("Configure MATATOR_DASHBOARD_URL and MATADOR_APP_ID to enable the web dashboard.")
     base_url = str(settings.dashboard_base_url).rstrip("/")
     redirect_uri = base_url + "/auth/callback"
+    base_path = urlsplit(base_url).path.rstrip("/")
     oauth_client = oauth or OAuthApp(
         str(settings.dashboard_oauth_client_id),
         redirect_uri,
@@ -823,6 +825,8 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
     app["bot"] = bot
     app["oauth"] = oauth_client
     app["dashboard_sessions"] = {}
+    app["dashboard_base_path"] = base_path
+    app["dashboard_home_path"] = base_path + "/" if base_path else "/"
     app["secure_cookies"] = base_url.startswith("https://")
     app.router.add_get("/", _index)
     app.router.add_get("/health", _health)

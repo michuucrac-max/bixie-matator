@@ -69,7 +69,7 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             "MATADOR_TOKEN": "bot-token",
             "MATADOR_APP_ID": "oauth-client",
             "MATADOR_TEST_SERVER_ID": "server-1",
-            "MATATOR_DASHBOARD_URL": "http://127.0.0.1:10000",
+            "MATATOR_DASHBOARD_URL": "https://bixie.go.altare.global/matator",
         })
         self.oauth = FakeOAuth()
         self.bot = SimpleNamespace(
@@ -109,7 +109,16 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             allow_redirects=False,
         )
         self.assertEqual(callback.status, 302)
+        self.assertEqual(callback.headers.get("Location"), "/matator/")
         return await self.client.get("/api/me")
+
+    async def test_index_uses_relative_assets_for_the_mounted_route(self):
+        response = await self.client.get("/")
+        self.assertEqual(response.status, 200)
+        html = await response.text()
+        self.assertIn('<base href="./">', html)
+        self.assertIn('href="static/dashboard.css"', html)
+        self.assertIn('src="static/dashboard.js"', html)
 
     async def test_oauth_lists_only_servers_where_user_is_admin_or_owner(self):
         response = await self.login()
