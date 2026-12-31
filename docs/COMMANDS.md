@@ -35,6 +35,8 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /autoreact action:add channel:#general emoji:🌸 keyword:hello
 /ping
 /status
+/server
+/placeholders
 /help
 /embed
 /role-create name:Community Helper
@@ -91,6 +93,8 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/about` | Describe this Matator instance. | Confirms that its runtime, commands and data are separate from the Discord bot. |
 | `/help` | List the registered commands. | Updated with the central command registry. |
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
+| `/server` | Show a read-only summary of the current Matator server's cached channels, roles and members. | Requires a verified server context; member count is labelled unavailable if the Server members cache is disabled. |
+| `/placeholders` | List the three variables supported in community welcome/farewell templates. | Private reply; does not claim support for Discord-only variables. |
 | `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
 | `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
 | `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |
