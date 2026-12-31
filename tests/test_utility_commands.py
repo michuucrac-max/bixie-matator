@@ -10,14 +10,14 @@ from bixie_matator.commands.utility import (
 
 class UtilityCommandTests(unittest.TestCase):
     def test_uptime_formats_compact_units(self):
-        self.assertEqual(format_uptime(0), "less than a second")
-        self.assertEqual(format_uptime(1), "1 second")
-        self.assertEqual(format_uptime(61), "1 minute, 1 second")
-        self.assertEqual(format_uptime(3_661), "1 hour, 1 minute, 1 second")
-        self.assertEqual(format_uptime(86_400), "1 day")
+        self.assertEqual(format_uptime(0), "menos de un segundo")
+        self.assertEqual(format_uptime(1), "1 segundo")
+        self.assertEqual(format_uptime(61), "1 minuto, 1 segundo")
+        self.assertEqual(format_uptime(3_661), "1 hora, 1 minuto, 1 segundo")
+        self.assertEqual(format_uptime(86_400), "1 día")
 
     def test_negative_uptime_is_clamped(self):
-        self.assertEqual(format_uptime(-10), "less than a second")
+        self.assertEqual(format_uptime(-10), "menos de un segundo")
 
     def test_utility_module_registers_status_once(self):
         bot = Bot("test-token", app="test-application", test_server="test-server")
@@ -63,8 +63,8 @@ class UtilityCommandTests(unittest.TestCase):
         self.assertEqual(bot.cache.requested, "server-1")
         self.assertTrue(interaction.replies[0][1]["private"])
         self.assertIn("Test server", interaction.replies[0][0])
-        self.assertIn("text: 1", interaction.replies[0][0])
-        self.assertIn("Members in cache: 1", interaction.replies[0][0])
+        self.assertIn("texto: 1", interaction.replies[0][0])
+        self.assertIn("Miembros en caché: 1", interaction.replies[0][0])
 
     def test_placeholders_command_lists_only_supported_community_variables(self):
         import asyncio
