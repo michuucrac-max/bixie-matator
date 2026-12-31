@@ -10,13 +10,14 @@ from bixie_matator.commands.dashboard import (
 
 
 class FakeInteraction:
-    def __init__(self, *, user_id="member-1", server_id="server-1", values=None, argument="", permissions=None):
+    def __init__(self, *, user_id="member-1", server_id="server-1", values=None, argument="", permissions=None, options=None):
         self.user = {"id": user_id}
         self.server_id = server_id
         self.data = {"server_id": server_id}
         if permissions is not None:
             self.data["permissions"] = str(int(permissions))
         self.values = values or []
+        self.options = options or {}
         self.argument = argument
         self.replies = []
         self.updates = []
@@ -82,6 +83,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(("menu", "bixie_dashboard_section"), self.bot._handlers)
         self.assertIn(("form", "bixie_dashboard_role_create"), self.bot._handlers)
         self.assertIn(("form", "bixie_dashboard_role_rename"), self.bot._handlers)
+        self.assertIn(("form", "bixie_dashboard_autoreact_add"), self.bot._handlers)
         for menu_name in (
             "bixie_channel_pick",
             "bixie_channel_target",
@@ -95,6 +97,9 @@ class DashboardTests(unittest.TestCase):
             "bixie_dashboard_experience_channel",
             "bixie_dashboard_security_action",
             "bixie_dashboard_security_channel",
+            "bixie_dashboard_autoreact_action",
+            "bixie_dashboard_autoreact_channel",
+            "bixie_dashboard_autoreact_remove",
         ):
             self.assertIn(("menu", menu_name), self.bot._handlers)
 
@@ -193,6 +198,9 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("seguidores", card["text"])
 
     def test_main_dashboard_opens_the_interactive_community_panel_and_can_return(self):
+        from bixie_matator.commands.community import register_community_commands
+
+        register_community_commands(self.bot)
         start = FakeInteraction(permissions=2)
         asyncio.run(self.bot._handlers[("command", "dashboard")](start))
         main_token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
@@ -258,6 +266,67 @@ class DashboardTests(unittest.TestCase):
         self.assertTrue(_server_config("server-1")["rules"]["links"])
         self.assertTrue(toggle.waits)
         self.assertTrue(toggle.edits)
+
+
+
+    def test_autoreactions_open_inside_dashboard_and_add_a_rule_with_a_form(self):
+        from bixie_matator.commands.auto_react import _read_state
+
+        start = FakeInteraction(permissions=2)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["autoreact"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        self.assertEqual(open_panel.updates[0][1]["cards"][0]["title"], "Autorreacciones")
+
+        add = FakeInteraction(values=["add"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_autoreact_action")](add))
+        choose_channel = FakeInteraction(values=["channel-1"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_autoreact_channel")](choose_channel))
+        self.assertEqual(choose_channel.forms[0][0], f"bixie_dashboard_autoreact_add:{token}")
+
+        submit = FakeInteraction(
+            argument=token,
+            permissions=2,
+            options={"emoji": "👍", "keyword": "hello"},
+        )
+        asyncio.run(self.bot._handlers[("form", "bixie_dashboard_autoreact_add")](submit))
+        rules = _read_state()["servers"]["server-1"]
+        self.assertEqual(len(rules), 1)
+        self.assertEqual(rules[0]["channel_id"], "channel-1")
+        self.assertEqual(rules[0]["emoji"], "👍")
+        self.assertEqual(rules[0]["keyword"], "hello")
+
+    def test_autoreaction_dashboard_removes_only_the_selected_rule(self):
+        from bixie_matator.commands.auto_react import _change_server, _read_state
+
+        _change_server("server-1", lambda rules: rules.extend([
+            {"channel_id": "channel-1", "channel_name": "general", "emoji": "👍", "keyword": "hello"},
+            {"channel_id": "channel-2", "channel_name": "anuncios", "emoji": "⭐", "keyword": ""},
+        ]))
+        start = FakeInteraction(permissions=2)
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        open_panel = FakeInteraction(values=["autoreact"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](open_panel))
+        remove = FakeInteraction(values=["remove"], argument=token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_autoreact_action")](remove))
+
+        remove_menu = next(
+            menu for menu in remove.updates[0][1]["menus"]
+            if menu["id"].split(":", 1)[0] == "bixie_dashboard_autoreact_remove"
+        )
+        select = FakeInteraction(
+            values=[remove_menu["choices"][0]["value"]],
+            argument=token,
+            permissions=2,
+        )
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_autoreact_remove")](select))
+
+        remaining = _read_state()["servers"]["server-1"]
+        self.assertEqual(len(remaining), 1)
+        self.assertEqual(remaining[0]["emoji"], "⭐")
+
 
     def test_dashboard_role_creation_opens_a_native_form_and_checks_manage_roles(self):
         start = FakeInteraction(permissions=4)

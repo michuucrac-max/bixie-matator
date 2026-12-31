@@ -26,6 +26,14 @@ from .experience import (
     _channel_belongs_to_server as _experience_channel_belongs_to_server,
     _read_state as _read_experience_state,
 )
+from .auto_react import (
+    _MAX_RULES_PER_SERVER,
+    _authorise as _authorise_autoreact,
+    _change_server as _change_autoreact_server,
+    _read_state as _read_autoreact_state,
+    _valid_emoji as _valid_autoreact_emoji,
+    _valid_text_channel as _autoreact_valid_text_channel,
+)
 from .security import (
     MANAGE_SERVER as SECURITY_MANAGE_SERVER,
     _authorise as _authorise_security,
@@ -199,6 +207,7 @@ _MENU_CHOICES = [
     {"value": "tickets", "label": "Tickets"},
     {"value": "server", "label": "Servidor"},
     {"value": "channel_permissions", "label": "Canales y permisos"},
+    {"value": "autoreact", "label": "Autorreacciones"},
     {"value": "tools", "label": "Herramientas"},
     {"value": "economy", "label": "Economía"},
     {"value": "social", "label": "Social"},
@@ -1166,6 +1175,303 @@ async def _security_channel_selected(interaction: Any, bot: Any, token: str) -> 
 
 
 
+# ── Automatic reactions inside the main dashboard ────────────────────────
+
+def _autoreact_permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        return None
+    if _authorise_autoreact(interaction) != str(session.get("server_id") or ""):
+        return None
+    return token, session
+
+
+def _autoreact_rule_label(rule: Mapping[str, Any], index: int) -> str:
+    channel = str(rule.get("channel_name") or rule.get("channel_id") or "canal")
+    emoji = str(rule.get("emoji") or "")
+    keyword = str(rule.get("keyword") or "")
+    condition = f" · contiene {keyword}" if keyword else " · todos los mensajes"
+    return f"{index + 1}. #{channel} · {emoji}{condition}"[:100]
+
+
+async def _show_autoreact_panel(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+    deferred: bool = False,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard otra vez.", private=True)
+        return
+    server_id = str(session["server_id"])
+    if _authorise_autoreact(interaction) != server_id:
+        await interaction.reply(
+            "Necesitas Administrador o Gestionar servidor para configurar las autorreacciones.",
+            private=True,
+        )
+        return
+    try:
+        rules = _read_autoreact_state()["servers"].get(server_id, [])
+        if not isinstance(rules, list):
+            rules = []
+    except Exception:
+        rules = []
+        notice = "No se pudo leer la configuración guardada de autorreacciones."
+
+    body = [
+        f"Reglas configuradas: **{len(rules)} de {_MAX_RULES_PER_SERVER}**.",
+        "Las reacciones se aplican solo en el canal elegido y pueden depender de una palabra clave.",
+    ]
+    for index, rule in enumerate(rules[:10], start=1):
+        if isinstance(rule, Mapping):
+            label = str(rule.get("channel_name") or rule.get("channel_id") or "canal")
+            emoji = str(rule.get("emoji") or "")
+            keyword = str(rule.get("keyword") or "")
+            body.append(
+                f"{index}. #{label} · {emoji} · "
+                + (f"contiene «{keyword}»" if keyword else "todos los mensajes")
+            )
+    if len(rules) > 10:
+        body.append(f"Se muestran las primeras 10 de {len(rules)} reglas.")
+    if not rules:
+        body.append("Todavía no hay autorreacciones configuradas.")
+
+    menus: list[dict[str, Any]] = [
+        {
+            "id": f"bixie_dashboard_autoreact_action:{token}",
+            "hint": "Administra las reglas de autorreacción",
+            "choices": [
+                {"value": "add", "label": "Añadir regla"},
+                {"value": "remove", "label": "Retirar regla"},
+                {"value": "refresh", "label": "Actualizar lista"},
+            ],
+        },
+        _channel_permission_navigation(token),
+    ]
+
+    if session.get("autoreact_choose_channel"):
+        channels = [
+            item for item in _dashboard_text_channels(bot, server_id)
+            if str(item.get("kind") or item.get("type") or "text").casefold()
+            in {"text", "announcement", "forum"}
+        ]
+        channel_choices = [
+            {"value": str(item["id"]), "label": str(item.get("name") or item["id"])[:80]}
+            for item in channels[:25]
+        ]
+        menus.insert(0, {
+            "id": f"bixie_dashboard_autoreact_channel:{token}",
+            "hint": "Selecciona dónde se aplicará la reacción",
+            "choices": channel_choices or [{"value": "none", "label": "No hay canales de texto disponibles"}],
+        })
+        body.append("")
+        body.append("Selecciona un canal de texto para la nueva regla.")
+        if len(channels) > 25:
+            body.append("El selector muestra los primeros 25 canales.")
+
+    if session.get("autoreact_remove_mode") and rules:
+        page_size = 23
+        page_count = max(1, (len(rules) + page_size - 1) // page_size)
+        page = max(0, min(int(session.get("autoreact_page") or 0), page_count - 1))
+        session["autoreact_page"] = page
+        start = page * page_size
+        visible = rules[start:start + page_size]
+        choices: list[dict[str, str]] = []
+        remove_options: dict[str, dict[str, str]] = {}
+        for offset, item in enumerate(visible):
+            if not isinstance(item, Mapping):
+                continue
+            global_index = start + offset
+            key = str(global_index)
+            snapshot = {
+                "channel_id": str(item.get("channel_id") or ""),
+                "channel_name": str(item.get("channel_name") or ""),
+                "emoji": str(item.get("emoji") or ""),
+                "keyword": str(item.get("keyword") or ""),
+            }
+            remove_options[key] = snapshot
+            choices.append({
+                "value": key,
+                "label": _autoreact_rule_label(item, global_index)[:100],
+            })
+        if page > 0:
+            choices.append({"value": "__previous__", "label": "Página anterior"})
+        if page + 1 < page_count:
+            choices.append({"value": "__next__", "label": "Página siguiente"})
+        session["autoreact_remove_options"] = remove_options
+        menus.insert(0, {
+            "id": f"bixie_dashboard_autoreact_remove:{token}",
+            "hint": f"Selecciona la regla que quieres retirar · página {page + 1} de {page_count}",
+            "choices": choices or [{"value": "none", "label": "No hay reglas disponibles"}],
+        })
+        body.append("")
+        body.append(f"Selecciona una regla para retirarla · página {page + 1} de {page_count}.")
+
+    if notice:
+        body.insert(0, notice)
+    cards = [{"title": "Autorreacciones", "text": "\n".join(body), "color": "#7653c9"}]
+    if deferred:
+        await interaction.edit(cards=cards, menus=menus, buttons=[])
+    else:
+        await interaction.update(cards=cards, menus=menus, buttons=[])
+
+
+async def _autoreact_action(interaction: Any, bot: Any, token: str, action: str) -> None:
+    session = _session_for(interaction, token)
+    if not session or _authorise_autoreact(interaction) != str(session.get("server_id") or ""):
+        await interaction.reply("Este panel venció o no tienes permiso para administrar las autorreacciones.", private=True)
+        return
+    if action == "refresh":
+        await _show_autoreact_panel(interaction, bot, token)
+        return
+    if action == "add":
+        session["autoreact_choose_channel"] = True
+        session.pop("autoreact_remove_mode", None)
+        session.pop("autoreact_remove_options", None)
+        await _show_autoreact_panel(interaction, bot, token)
+        return
+    if action == "remove":
+        session.pop("autoreact_choose_channel", None)
+        session.pop("autoreact_channel_id", None)
+        session["autoreact_remove_mode"] = True
+        session["autoreact_page"] = 0
+        await _show_autoreact_panel(interaction, bot, token)
+        return
+    await interaction.reply("Selecciona una acción válida para las autorreacciones.", private=True)
+
+
+async def _autoreact_channel_selected(interaction: Any, bot: Any, token: str) -> None:
+    session = _session_for(interaction, token)
+    if not session or _authorise_autoreact(interaction) != str(session.get("server_id") or ""):
+        await interaction.reply("Este panel venció o no tienes permiso para administrar las autorreacciones.", private=True)
+        return
+    channel_id = str((getattr(interaction, "values", []) or [""])[0]).strip()
+    server_id = str(session["server_id"])
+    if not _autoreact_valid_text_channel(bot, server_id, channel_id):
+        await interaction.reply("Selecciona un canal de texto válido de este servidor Matator.", private=True)
+        return
+    session["autoreact_channel_id"] = channel_id
+    session["autoreact_channel_name"] = _dashboard_channel_name(bot, server_id, channel_id).lstrip("#")
+    session.pop("autoreact_choose_channel", None)
+    await interaction.show_form(
+        f"bixie_dashboard_autoreact_add:{token}",
+        "Añadir autorreacción",
+        [
+            {"id": "emoji", "label": "Emoji Unicode"},
+            {"id": "keyword", "label": "Palabra clave o * para todos los mensajes"},
+        ],
+    )
+
+
+async def _submit_autoreact_form(interaction: Any, bot: Any) -> None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este formulario venció o pertenece a otra persona o servidor. Ejecuta /dashboard otra vez.", private=True)
+        return
+    server_id = str(session["server_id"])
+    if _authorise_autoreact(interaction) != server_id:
+        await interaction.reply("Necesitas Administrador o Gestionar servidor para configurar las autorreacciones.", private=True)
+        return
+    channel_id = str(session.get("autoreact_channel_id") or "")
+    if not _autoreact_valid_text_channel(bot, server_id, channel_id):
+        await interaction.reply("El canal seleccionado ya no está disponible. Vuelve a elegirlo desde el panel.", private=True)
+        return
+    options = getattr(interaction, "options", None)
+    options = options if isinstance(options, Mapping) else {}
+    emoji = str(options.get("emoji") or "").strip()
+    keyword_raw = str(options.get("keyword") or "").strip()
+    keyword = "" if keyword_raw == "*" else keyword_raw
+    if not _valid_autoreact_emoji(emoji):
+        await interaction.reply("Indica un único emoji Unicode válido.", private=True)
+        return
+    if not keyword_raw or len(keyword) > 100:
+        await interaction.reply("La palabra clave debe tener entre 1 y 100 caracteres; utiliza * para todos los mensajes.", private=True)
+        return
+
+    await interaction.wait(content="Guardando la regla de autorreacción…", update=True)
+    try:
+        def add_rule(rules):
+            if len(rules) >= _MAX_RULES_PER_SERVER:
+                return "limit"
+            if any(
+                isinstance(item, Mapping)
+                and str(item.get("channel_id")) == channel_id
+                and str(item.get("emoji")) == emoji
+                and str(item.get("keyword") or "").casefold() == keyword.casefold()
+                for item in rules
+            ):
+                return "exists"
+            rules.append({
+                "channel_id": channel_id,
+                "channel_name": str(session.get("autoreact_channel_name") or channel_id),
+                "emoji": emoji,
+                "keyword": keyword,
+            })
+            return "added"
+        result = _change_autoreact_server(server_id, add_rule)
+        notice = {
+            "added": "Se guardó la nueva regla de autorreacción.",
+            "exists": "Esa regla ya existe en este servidor.",
+            "limit": f"Este servidor ya alcanzó el máximo de {_MAX_RULES_PER_SERVER} reglas.",
+        }[result]
+    except Exception:
+        notice = "No se pudo guardar la regla de autorreacción."
+    session.pop("autoreact_channel_id", None)
+    session.pop("autoreact_channel_name", None)
+    session.pop("autoreact_remove_mode", None)
+    session.pop("autoreact_remove_options", None)
+    await _show_autoreact_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+async def _autoreact_remove_selected(interaction: Any, bot: Any, token: str) -> None:
+    session = _session_for(interaction, token)
+    if not session or _authorise_autoreact(interaction) != str(session.get("server_id") or ""):
+        await interaction.reply("Este panel venció o no tienes permiso para administrar las autorreacciones.", private=True)
+        return
+    selected = str((getattr(interaction, "values", []) or [""])[0]).strip()
+    if selected == "__previous__":
+        session["autoreact_page"] = max(0, int(session.get("autoreact_page") or 0) - 1)
+        await _show_autoreact_panel(interaction, bot, token)
+        return
+    if selected == "__next__":
+        session["autoreact_page"] = int(session.get("autoreact_page") or 0) + 1
+        await _show_autoreact_panel(interaction, bot, token)
+        return
+    remove_options = session.get("autoreact_remove_options")
+    snapshot = remove_options.get(selected) if isinstance(remove_options, Mapping) else None
+    if not isinstance(snapshot, Mapping):
+        await interaction.reply("Selecciona una regla de la lista actual.", private=True)
+        return
+    server_id = str(session["server_id"])
+    await interaction.wait(content="Retirando la regla de autorreacción…", update=True)
+    try:
+        def remove_rule(rules):
+            for index, item in enumerate(rules):
+                if (
+                    isinstance(item, Mapping)
+                    and str(item.get("channel_id") or "") == str(snapshot.get("channel_id") or "")
+                    and str(item.get("emoji") or "") == str(snapshot.get("emoji") or "")
+                    and str(item.get("keyword") or "").casefold() == str(snapshot.get("keyword") or "").casefold()
+                ):
+                    rules.pop(index)
+                    return True
+            return False
+        removed = _change_autoreact_server(server_id, remove_rule)
+        notice = "Se retiró la regla de autorreacción." if removed else "La regla ya no existe; la lista se actualizó."
+    except Exception:
+        notice = "No se pudo retirar la regla de autorreacción."
+    session.pop("autoreact_remove_options", None)
+    await _show_autoreact_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+
+
+
 def register_dashboard_commands(bot: Bot) -> None:
     """Register the private, server-scoped Matator dashboard."""
 
@@ -1232,6 +1538,12 @@ def register_dashboard_commands(bot: Bot) -> None:
                 authorised,
                 parent_dashboard_token=token,
             )
+            return
+        if selected == "autoreact":
+            session.pop("autoreact_choose_channel", None)
+            session.pop("autoreact_remove_mode", None)
+            session.pop("autoreact_remove_options", None)
+            await _show_autoreact_panel(interaction, bot, token)
             return
         if selected in {"home", "back"}:
             await _show_home(interaction, bot, token, update=True)
@@ -1364,6 +1676,38 @@ def register_dashboard_commands(bot: Bot) -> None:
             return
         token, _session = context
         await _experience_channel_selected(interaction, bot, token)
+
+    @bot.menu("bixie_dashboard_autoreact_action")
+    async def dashboard_autoreact_action(interaction):
+        context = _autoreact_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrador o Gestionar servidor.", private=True)
+            return
+        token, _session = context
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _autoreact_action(interaction, bot, token, action)
+
+    @bot.menu("bixie_dashboard_autoreact_channel")
+    async def dashboard_autoreact_channel(interaction):
+        context = _autoreact_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrador o Gestionar servidor.", private=True)
+            return
+        token, _session = context
+        await _autoreact_channel_selected(interaction, bot, token)
+
+    @bot.form("bixie_dashboard_autoreact_add")
+    async def dashboard_autoreact_add(interaction):
+        await _submit_autoreact_form(interaction, bot)
+
+    @bot.menu("bixie_dashboard_autoreact_remove")
+    async def dashboard_autoreact_remove(interaction):
+        context = _autoreact_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrador o Gestionar servidor.", private=True)
+            return
+        token, _session = context
+        await _autoreact_remove_selected(interaction, bot, token)
 
     @bot.menu("bixie_dashboard_security_action")
     async def dashboard_security_action(interaction):

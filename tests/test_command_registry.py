@@ -87,6 +87,10 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_dashboard_experience_channel"),
             ("menu", "bixie_dashboard_security_action"),
             ("menu", "bixie_dashboard_security_channel"),
+            ("menu", "bixie_dashboard_autoreact_action"),
+            ("menu", "bixie_dashboard_autoreact_channel"),
+            ("menu", "bixie_dashboard_autoreact_remove"),
+            ("form", "bixie_dashboard_autoreact_add"),
             ("menu", "bixie_channel_pick"),
             ("menu", "bixie_channel_target"),
             ("menu", "bixie_channel_action"),
@@ -119,7 +123,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertFalse(any(kind == "button" for kind, _ in self.bot._handlers))
         self.assertEqual(
             sum(kind == "form" for kind, _ in self.bot._handlers),
-            2,
+            3,
         )
 
     def test_status_is_a_matator_native_command(self):
