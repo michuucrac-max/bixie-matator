@@ -42,9 +42,9 @@ class RoleCommandTests(unittest.TestCase):
     def test_new_roles_only_receive_safe_permission_bits(self):
         self.assertEqual(validate_role_permission_mask(None), 0)
         self.assertEqual(validate_role_permission_mask(str(SAFE_ROLE_PERMISSIONS)), SAFE_ROLE_PERMISSIONS)
-        with self.assertRaisesRegex(ValueError, "restricted or unmapped"):
+        with self.assertRaisesRegex(ValueError, "permisos restringidos o sin asignar"):
             validate_role_permission_mask(1)
-        with self.assertRaisesRegex(ValueError, "restricted or unmapped"):
+        with self.assertRaisesRegex(ValueError, "permisos restringidos o sin asignar"):
             validate_role_permission_mask(1 << 12)
 
     def test_registers_distinct_role_commands(self):
