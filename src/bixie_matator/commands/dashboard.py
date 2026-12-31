@@ -59,11 +59,16 @@ _SECTIONS: dict[str, dict[str, str]] = {
     },
     "experience": {
         "title": "Experiencia y niveles",
-        "status": "Pendiente de migración",
+        "status": "Disponible parcialmente",
         "text": (
-            "XP, niveles, recompensas y clasificación todavía no tienen "
-            "comandos Matator equivalentes. No se mostrará una clasificación "
-            "vacía ni se simulará que el sistema está activo."
+            "Activar o pausar XP: /rankup action:enable o /rankup action:disable.\\n"
+            "Configuración y anuncios: /experience action:status.\\n"
+            "Consultar rango: /rank. Clasificación: /leaderboard.\\n\\n"
+            "Los mensajes válidos otorgan entre 15 y 25 XP, con un enfriamiento "
+            "de 60 segundos por miembro. Los niveles usan una curva gradual y "
+            "los datos se guardan por servidor Matator. Los anuncios de subida "
+            "son opcionales y requieren elegir un canal. Las recompensas "
+            "automáticas aún no están migradas."
         ),
     },
     "tickets": {
