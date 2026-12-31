@@ -213,6 +213,21 @@ class SecurityTests(TestCase):
         }))
         self.assertEqual(self.bot.messages.deleted, [])
 
+    def test_security_event_resolves_server_from_cached_channel_when_event_omits_server_id(self):
+        self.bot.cache.servers["server-1"]["channels"][0].pop("server_id", None)
+        security_module._change_server("server-1", lambda config: config.update({
+            "enabled": True,
+            "blocked_words": ["blocked"],
+        }))
+        handler = self.bot._events["MESSAGE_CREATE"][0]
+        asyncio.run(handler({
+            "id": "message-cache-fallback",
+            "channel_id": "general",
+            "content": "blocked",
+            "author": {"id": "member-1"},
+        }))
+        self.assertEqual(self.bot.messages.deleted, [("general", "message-cache-fallback")])
+
     def test_spam_filter_uses_per_member_window_and_resets_after_trigger(self):
         security_module._change_server("server-1", lambda config: config.update({
             "enabled": True,
