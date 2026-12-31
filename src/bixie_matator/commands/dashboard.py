@@ -112,10 +112,13 @@ _SECTIONS: dict[str, dict[str, str]] = {
     },
     "social": {
         "title": "Social y perfiles",
-        "status": "Pendiente de migración",
+        "status": "Disponible parcialmente",
         "text": (
-            "Perfiles, conexiones y personalización social todavía no tienen "
-            "una implementación Matator equivalente."
+            "Perfil básico del servidor: /profile [user].\\n\\n"
+            "Muestra el nombre y los roles presentes en la caché de Matator, "
+            "junto con el nivel y XP guardados por Bixie. La personalización "
+            "visual, seguidores, novedades sociales y otras conexiones aún "
+            "no están migradas."
         ),
     },
     "personal": {
