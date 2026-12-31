@@ -601,10 +601,14 @@ async def _show_dashboard(interaction: Any, token: str, *, update: bool = True) 
         "Selecciona una sección para configurarla. Este panel privado reúne las opciones que antes estaban repartidas en varios comandos. "
         "Los cambios solo se aplican a este servidor Matator.",
     )
+    choices = _dashboard_choices()
+    setup = _SETUP_SESSIONS.get(token, {})
+    if setup.get("parent_dashboard_token"):
+        choices.append({"value": "back_main", "label": "Volver al panel general"})
     menu = [{
         "id": f"bixie_community_section:{token}",
         "hint": "Selecciona una sección de la comunidad",
-        "choices": _dashboard_choices(),
+        "choices": choices,
     }]
     if update:
         await interaction.update(cards=cards, menus=menu, buttons=[])
@@ -613,10 +617,14 @@ async def _show_dashboard(interaction: Any, token: str, *, update: bool = True) 
 
 
 def _community_navigation_menu(token: str, choices: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    menu_choices = [{"value": value, "label": label} for value, label in choices]
+    setup = _SETUP_SESSIONS.get(token, {})
+    if setup.get("parent_dashboard_token"):
+        menu_choices.append({"value": "back_main", "label": "Volver al panel general"})
     return [{
         "id": f"bixie_community_navigation:{token}",
         "hint": "Selecciona una acción de configuración comunitaria",
-        "choices": [{"value": value, "label": label} for value, label in choices],
+        "choices": menu_choices,
     }]
 
 
@@ -1318,6 +1326,20 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
     )
 
 
+async def open_community_dashboard(
+    interaction: Any,
+    server_id: str,
+    *,
+    parent_dashboard_token: str | None = None,
+) -> None:
+    """Open the existing community setup panel from the main dashboard or a command."""
+
+    token = _new_setup_session(interaction, str(server_id))
+    if parent_dashboard_token:
+        _SETUP_SESSIONS[token]["parent_dashboard_token"] = str(parent_dashboard_token)
+    await _show_dashboard(interaction, token, update=True)
+
+
 def register_community_commands(bot: Bot) -> None:
     """Register a compact setup dashboard, diagnostics and member-facing actions."""
 
@@ -1339,6 +1361,14 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.reply("Este panel de configuración de comunidad venció o pertenece a otra persona. Ejecuta /community-setup otra vez.", private=True)
             return
         selected = str((getattr(interaction, "values", []) or [""])[0])
+        if selected == "back_main":
+            parent_token = str(session.get("parent_dashboard_token") or "")
+            if not parent_token:
+                await interaction.reply("No hay un panel general al que volver.", private=True)
+                return
+            from .dashboard import _show_home
+            await _show_home(interaction, bot, parent_token, update=True)
+            return
         if selected not in {item["value"] for item in _dashboard_choices()}:
             await interaction.reply("Selecciona una sección del menú de configuración de comunidad.", private=True)
             return
@@ -1358,6 +1388,14 @@ def register_community_commands(bot: Bot) -> None:
 
         if action == "back":
             await _show_dashboard(interaction, token)
+            return
+        if action == "back_main":
+            parent_token = str(session.get("parent_dashboard_token") or "")
+            if not parent_token:
+                await interaction.reply("No hay un panel general al que volver.", private=True)
+                return
+            from .dashboard import _show_home
+            await _show_home(interaction, bot, parent_token, update=True)
             return
         if action == "configure":
             await _start_channel_picker(interaction, bot, section)

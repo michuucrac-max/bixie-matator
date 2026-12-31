@@ -1219,6 +1219,20 @@ def register_dashboard_commands(bot: Bot) -> None:
             session.pop("security_channel_target", None)
             await _show_security_panel(interaction, bot, token)
             return
+        if selected == "community":
+            from .community import (
+                _authorise_manage_server as _authorise_community,
+                open_community_dashboard,
+            )
+            authorised = await _authorise_community(interaction)
+            if authorised != str(session.get("server_id") or ""):
+                return
+            await open_community_dashboard(
+                interaction,
+                authorised,
+                parent_dashboard_token=token,
+            )
+            return
         if selected in {"home", "back"}:
             await _show_home(interaction, bot, token, update=True)
             return

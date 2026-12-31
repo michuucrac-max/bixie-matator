@@ -192,18 +192,24 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("/profile", card["text"])
         self.assertIn("seguidores", card["text"])
 
-    def test_community_dashboard_lists_opt_in_birthdays(self):
-        start = FakeInteraction()
+    def test_main_dashboard_opens_the_interactive_community_panel_and_can_return(self):
+        start = FakeInteraction(permissions=2)
         asyncio.run(self.bot._handlers[("command", "dashboard")](start))
-        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+        main_token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
 
-        select = FakeInteraction(values=["community"], argument=token)
+        select = FakeInteraction(values=["community"], argument=main_token, permissions=2)
         asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](select))
 
-        card = select.updates[0][1]["cards"][0]
-        self.assertIn("/birthday", card["text"])
-        self.assertIn("Solo guarda mes y día", card["text"])
-        self.assertIn("Sorteos", card["text"])
+        community_menu = select.updates[0][1]["menus"][0]
+        self.assertEqual(community_menu["id"].split(":", 1)[0], "bixie_community_section")
+        labels = [choice["label"] for choice in community_menu["choices"]]
+        self.assertIn("Mensajes de bienvenida", labels)
+        self.assertIn("Volver al panel general", labels)
+        community_token = community_menu["id"].split(":", 1)[1]
+
+        back = FakeInteraction(values=["back_main"], argument=community_token, permissions=2)
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_section")](back))
+        self.assertEqual(back.updates[0][1]["cards"][0]["title"], "Bixie · Panel de control")
 
 
 
