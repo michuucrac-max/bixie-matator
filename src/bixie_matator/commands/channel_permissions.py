@@ -594,7 +594,7 @@ async def _remove_private_role(
     current = _overwrite_for(overwrites, role_id, member=False)
     if _key(role_id, False) not in backup_map:
         allow, deny = _parse_masks(current)
-        backup_map[_key(role_id, False)] = _backup_item(
+        backup_map[_key(role_id, False)] = _private_backup_item(
             role_id,
             member=False,
             existed=current is not None,
