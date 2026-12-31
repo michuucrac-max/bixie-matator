@@ -28,6 +28,10 @@ def register_core_commands(bot: Bot) -> None:
         await interaction.reply(
             "Bixie · Comandos de Matator\n"
             "/dashboard — Abre el panel central de administración.\n"
+            "/security — Consulta el estado de seguridad del servidor.\n"
+            "/security-config — Configura filtros y canales de seguridad.\n"
+            "/mod — Gestiona advertencias y acciones de moderación.\n"
+            "/report — Envía un reporte privado a moderación.\n"
             "/ping — Comprueba que Bixie responde.\n"
             "/about — Información sobre esta instancia de Matator.\n"
             "/status — Consulta el estado y tiempo activo del proceso.\n"
