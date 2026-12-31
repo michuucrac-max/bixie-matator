@@ -14,7 +14,7 @@ class CoreCommandTests(unittest.TestCase):
         )
         register_core_commands(self.bot)
 
-    def test_starter_commands_are_unique_and_in_english(self):
+    def test_starter_commands_are_unique_with_native_english_identifiers(self):
         names = [definition["name"] for definition in self.bot._definitions]
 
         self.assertEqual(names, ["ping", "about", "help"])
@@ -24,13 +24,13 @@ class CoreCommandTests(unittest.TestCase):
             {("command", "ping"), ("command", "about"), ("command", "help")},
         )
 
-    def test_every_starter_command_has_a_specific_description(self):
+    def test_every_starter_command_has_a_specific_spanish_description(self):
         descriptions = [definition.get("about", "") for definition in self.bot._definitions]
 
         self.assertTrue(all(descriptions))
-        self.assertIn("Check whether", descriptions[0])
-        self.assertIn("About Bixie", descriptions[1])
-        self.assertIn("Show the available", descriptions[2])
+        self.assertIn("Comprueba si Bixie responde", descriptions[0])
+        self.assertIn("Información sobre Bixie", descriptions[1])
+        self.assertIn("Muestra los comandos", descriptions[2])
 
     def test_help_includes_new_role_setup_features(self):
         class Interaction:
@@ -46,6 +46,7 @@ class CoreCommandTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "help")](interaction))
         help_text = interaction.replies[0][0]
         for command in (
+            "/dashboard",
             "/community-setup",
             "/community-test",
             "/suggest",
