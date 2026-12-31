@@ -1023,46 +1023,128 @@ def register_role_setup_commands(bot: Bot) -> None:
         draft["kind"] = kind
         draft["created_at"] = time.monotonic()
         await interaction.update(
-            f"Counter type: **{_COUNTERS[kind][1]}**\nUse an existing text channel or let Bixie create a new one.",
-            buttons=[
-                {"id": f"bixie_counter_setup_mode:{token}:existing", "label": "Use existing channel"},
-                {"id": f"bixie_counter_setup_mode:{token}:create", "label": "Create new counter channel", "main": True},
-            ],
-            menus=[],
+            f"Counter type: **{_COUNTERS[kind][1]}**\nChoose an existing channel or create a new counter channel.",
+            menus=[{
+                "id": f"bixie_counter_setup_mode:{token}",
+                "hint": "Choose how to set up the counter",
+                "choices": [
+                    {"value": "existing", "label": "Use an existing channel"},
+                    {"value": "create", "label": "Create a new channel"},
+                    {"value": "cancel", "label": "Cancel setup"},
+                ],
+            }],
+            buttons=[],
         )
 
-    @bot.button("bixie_counter_setup_mode")
+    @bot.menu("bixie_counter_setup_mode")
     async def choose_counter_mode(interaction):
-        token, separator, mode = str(getattr(interaction, "argument", "") or "").partition(":")
+        token = str(getattr(interaction, "argument", "") or "")
         draft = _counter_draft_for(interaction, token)
-        if not separator or not draft:
+        if not draft:
             await interaction.reply("This counter setup expired or belongs to another member. Run /counter-setup again.", private=True)
             return
+        mode = str((getattr(interaction, "values", []) or [""])[0]).casefold()
+        if mode == "cancel":
+            _COUNTER_DRAFTS.pop(token, None)
+            await interaction.update("Counter setup cancelled.", menus=[], buttons=[])
+            return
         if mode == "create":
-            await interaction.show_form(
-                f"bixie_counter_setup_new_channel:{token}",
-                "Counter Setup · New channel",
-                [{"id": "name", "label": "Channel name before the count"}],
-            )
+            try:
+                async with chat_input_session(
+                    interaction,
+                    bot,
+                    "Bixie · Counter Setup\nTell me the name for the new channel. The live count will be added automatically.",
+                    timeout=120,
+                ) as session:
+                    name = await session.ask(
+                        "What should the channel be called before the count is added?",
+                        max_length=80,
+                    )
+                    server_id = str(draft["server_id"])
+                    await session.say("Creating the counter channel…")
+                    channel_id = ""
+                    try:
+                        created = await bot.channels.create(server_id, name=name, kind="text")
+                        channel_id = str(created.get("id") or "") if isinstance(created, Mapping) else ""
+                        if not channel_id:
+                            raise RuntimeError("Matador did not return the new channel ID.")
+                        selected = {"id": channel_id, "name": name, "kind": "text"}
+                        ok, message = await _apply_counter(
+                            bot, server_id, channel_id, str(draft["kind"]), selected, created_by_bixie=True
+                        )
+                        if not ok:
+                            await bot.messages.send(session.channel_id, message)
+                            _COUNTER_DRAFTS.pop(token, None)
+                            return
+                    except ApiError as error:
+                        log.warning("Matador rejected new counter channel creation (HTTP %s).", error.status)
+                        await bot.messages.send(
+                            session.channel_id,
+                            f"Matador rejected channel creation (HTTP {error.status}). Check the bot's server permissions.",
+                        )
+                        return
+                    except Exception:
+                        log.exception("Could not create or configure a new counter channel.")
+                        if channel_id:
+                            try:
+                                await bot.channels.delete(channel_id)
+                            except Exception:
+                                log.exception("Could not clean up a failed new counter channel.")
+                        await bot.messages.send(
+                            session.channel_id,
+                            "I could not create the counter channel. No saved counter configuration was added.",
+                        )
+                        return
+                    _COUNTER_DRAFTS.pop(token, None)
+                    await bot.messages.send(session.channel_id, message)
+            except ChatInputCancelled:
+                _COUNTER_DRAFTS.pop(token, None)
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Counter setup cancelled.")
+            except ChatInputBusy as error:
+                await interaction.reply(str(error), private=True)
+            except ChatInputTimeout:
+                _COUNTER_DRAFTS.pop(token, None)
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Counter setup expired because no answer was received.")
+            except ChatInputError as error:
+                _COUNTER_DRAFTS.pop(token, None)
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Counter setup stopped: " + str(error)[:350])
             return
         if mode != "existing":
-            await interaction.reply("Choose an existing or new counter channel.", private=True)
+            await interaction.reply("Choose an existing channel, create a new one or cancel.", private=True)
             return
+
         channels = _counter_channels(bot, str(draft["server_id"]))
         if not channels:
             await interaction.update(
-                "I could not find an existing text, announcement or forum channel. Choose **Create new counter channel** instead.",
-                buttons=[{"id": f"bixie_counter_setup_mode:{token}:create", "label": "Create new counter channel", "main": True}],
-                menus=[],
+                "I could not find an existing text, announcement or forum channel. Create a new counter channel instead.",
+                menus=[{
+                    "id": f"bixie_counter_setup_mode:{token}",
+                    "hint": "Counter setup",
+                    "choices": [
+                        {"value": "create", "label": "Create new counter channel"},
+                        {"value": "cancel", "label": "Cancel setup"},
+                    ],
+                }],
+                buttons=[],
             )
             return
         await interaction.update(
-            "Choose the channel to rename into a live counter.",
-            menus=[{
-                "id": f"bixie_counter_setup_channel:{token}",
-                "hint": "Choose a text channel",
-                "choices": [{"value": item["id"], "label": f"#{item['name']}"[:80]} for item in channels[:25]],
-            }],
+            "Choose the channel to rename into a live counter. You can also create a new channel from the actions dropdown.",
+            menus=[
+                {
+                    "id": f"bixie_counter_setup_channel:{token}",
+                    "hint": "Choose an existing text channel",
+                    "choices": [{"value": item["id"], "label": f"#{item['name']}"[:80]} for item in channels[:25]],
+                },
+                {
+                    "id": f"bixie_counter_setup_mode:{token}",
+                    "hint": "More counter setup actions",
+                    "choices": [
+                        {"value": "create", "label": "Create new counter channel"},
+                        {"value": "cancel", "label": "Cancel setup"},
+                    ],
+                },
+            ],
             buttons=[],
         )
 
@@ -1091,49 +1173,6 @@ def register_role_setup_commands(bot: Bot) -> None:
             return
         _COUNTER_DRAFTS.pop(token, None)
         await interaction.update(message, buttons=[], menus=[])
-
-    @bot.form("bixie_counter_setup_new_channel")
-    async def create_counter_channel(interaction):
-        token = str(getattr(interaction, "argument", "") or "")
-        draft = _counter_draft_for(interaction, token)
-        if not draft:
-            await interaction.reply("This counter setup expired or belongs to another member. Run /counter-setup again.", private=True)
-            return
-        name = str((getattr(interaction, "options", {}) or {}).get("name") or "").strip()
-        if not name or len(name) > 80:
-            await interaction.reply("Enter a channel name with 1–80 characters.", private=True)
-            return
-        server_id = str(draft["server_id"])
-        await interaction.wait(content="Creating your counter channel…", private=True)
-        channel_id = ""
-        try:
-            created = await bot.channels.create(server_id, name=name, kind="text")
-            channel_id = str(created.get("id") or "") if isinstance(created, Mapping) else ""
-            if not channel_id:
-                raise RuntimeError("Matador did not return the new channel ID.")
-            selected = {"id": channel_id, "name": name, "kind": "text"}
-            ok, message = await _apply_counter(
-                bot, server_id, channel_id, str(draft["kind"]), selected, created_by_bixie=True
-            )
-            if not ok:
-                await interaction.edit(message)
-                return
-        except ApiError as error:
-            log.warning("Matador rejected new counter channel creation (HTTP %s).", error.status)
-            await interaction.edit(f"Matador rejected channel creation (HTTP {error.status}). Check the bot's server permissions.")
-            return
-        except Exception:
-            log.exception("Could not create or configure a new counter channel.")
-            if channel_id:
-                try:
-                    await bot.channels.delete(channel_id)
-                except Exception:
-                    log.exception("Could not clean up a failed new counter channel.")
-            await interaction.edit("I could not create the counter channel. No saved counter configuration was added.")
-            return
-        _COUNTER_DRAFTS.pop(token, None)
-        await interaction.edit(message)
-
     @bot.command(
         "counter-remove",
         "Stop updating a channel counter and restore its previous name",
