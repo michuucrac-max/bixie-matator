@@ -115,6 +115,19 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("/profile", card["text"])
         self.assertIn("seguidores", card["text"])
 
+    def test_community_dashboard_lists_opt_in_birthdays(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+
+        select = FakeInteraction(values=["community"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](select))
+
+        card = select.updates[0][1]["cards"][0]
+        self.assertIn("/birthday", card["text"])
+        self.assertIn("Solo guarda mes y día", card["text"])
+        self.assertIn("Sorteos", card["text"])
+
     def test_dashboard_session_cannot_be_used_by_another_user(self):
         start = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "dashboard")](start))
