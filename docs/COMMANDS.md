@@ -134,6 +134,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/roles` | List cached server roles in position order. | Private reply; omits the default role, raw role IDs and permission masks. |
 | `/role-setup` | Create a message-based emoji reaction-role panel. | Requires Matador Admin or Manage roles. Supports up to 15 Unicode emoji mappings. Automated roles with Admin, Manage server or Manage roles are excluded. |
 | `/role-schedule` | Schedule a one-time role addition/removal, list pending/failed schedules or cancel a pending item. | Requires Matador Admin or Manage roles. Only cached members and existing non-privileged roles are accepted. Delays are 1–10,080 minutes; operations revalidate before execution and retry transient failures up to three times. |
+| `/channel-permissions` | Inspect and change channel-level allow/deny rules, make a channel private with an explicit role allow list, restore its previous visibility, or sync a child channel with its category. | Requires Admin or Manage channels. Rules are separate from server role permissions. Supported switches: view channel, send messages, read history, attach files, add reactions, mention everyone, manage messages, manage channel and create invites. |
 | `/channel-template` | List or apply a public channel preset (`minimal`, `community`, `gaming`, `support-public`). | Applying requires Admin or Manage channels. Existing names are skipped; channels use Matador's default permissions. It does not create private channels or overwrite permissions. |
 | `/role-template` | List or apply a role preset (`minimal`, `community`, `creator`). | Applying requires Admin or Manage roles. Existing names are skipped; only ordinary channel/message/attachment/reaction permissions are granted, never Admin, Manage server, Manage roles or moderation. |
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
@@ -452,3 +453,34 @@ Use `/upload-file channel:#general` from a Matator server. Bixie opens a direct 
 Use `/emoji action:list` to view emoji names from Matador's current server cache. To add one, run `/emoji action:add name:bixie_wave`; Bixie opens a DM and asks for one PNG, JPEG, WebP or GIF image (maximum 5 MiB). The file bytes are downloaded through Matador's file API and then uploaded to Matador's media endpoint before the server emoji is created. GIF images are accepted for animated emojis.
 
 Use `/emoji action:delete name:bixie_wave` to remove an emoji that exists in the cached server snapshot. Add and delete require Matador Admin or Manage server. The Matador API does not return the new emoji ID from the create route; it reports the change through SERVER_UPDATE, so Bixie explicitly says that the server cache will refresh instead of inventing an ID.
+
+
+## Channel permission table
+
+Matator channel permissions are separate from the permissions assigned to a server role. Use `/channel-permissions action:list channel:#general` to display the nine channel switches.
+
+Examples:
+
+```text
+/channel-permissions action:status channel:#general
+/channel-permissions action:status channel:#general role:@Members
+/channel-permissions action:set channel:#general permission:send_messages mode:deny
+/channel-permissions action:set channel:#general role:@Members permission:attach_files mode:allow
+/channel-permissions action:set channel:#general role:@Members permission:manage_messages mode:inherit
+```
+
+When `role` is omitted from `action:set`, Bixie changes the `@everyone` overwrite. `allow` explicitly allows the selected permission, `deny` explicitly blocks it, and `inherit` removes only that permission bit from the channel overwrite while preserving the other channel permissions.
+
+### Private channels
+
+Run `/channel-permissions action:private channel:#staff role:@Staff` to deny View channel to `@everyone` and allow it for the selected role. Add more roles with `action:allow-role` and remove them with `action:remove-role`. The command also removes member-specific View channel exceptions so access follows the role allow list. Server administrators may still have access.
+
+Use `/channel-permissions action:public channel:#staff` to restore the visibility overwrites that existed before Bixie made the channel private. Non-visibility permission bits changed separately are preserved.
+
+### Category synchronization
+
+A child channel can follow its parent category with `/channel-permissions action:sync-category channel:#welcome`. Bixie copies the category's role/member overwrites and records the relationship. When Matador reports a category change through `CHANNEL_CREATE`, Bixie propagates the category overwrites to registered child channels. Use `action:unsync-category` to stop following the category without changing the current overwrites.
+
+A manual permission change on a synced child channel breaks its category sync, just as a separate channel override should no longer be overwritten by later category edits. To follow the category again, run `action:sync-category` again.
+
+The saved private access lists and category-sync relationships are stored separately in `$MATATOR_HOME/.state/channel-permissions.json`. Bixie sends overwrites through Matador's native `allow` and `deny` masks; it does not modify the server-wide role permission table.
