@@ -487,19 +487,35 @@ async def _apply_private_channel(
     everyone_key = _key(server_id, False)
     if everyone_key not in updates:
         existing = current_by_key.get(everyone_key)
-        allow, deny = _parse_masks(existing)
-        allow &= ~VIEW_CHANNEL_BIT
-        deny |= VIEW_CHANNEL_BIT
-        preserve_and_queue(server_id, False, allow, deny, existing is not None)
+        original_allow, original_deny = _parse_masks(existing)
+        allow = original_allow & ~VIEW_CHANNEL_BIT
+        deny = original_deny | VIEW_CHANNEL_BIT
+        preserve_and_queue(
+            server_id,
+            False,
+            allow,
+            deny,
+            existing is not None,
+            original_allow=original_allow,
+            original_deny=original_deny,
+        )
 
     # Add explicit view permission for the allowed role.
     allowed_key = _key(role_id, False)
     if allowed_key not in updates:
         existing = current_by_key.get(allowed_key)
-        allow, deny = _parse_masks(existing)
-        allow |= VIEW_CHANNEL_BIT
-        deny &= ~VIEW_CHANNEL_BIT
-        preserve_and_queue(role_id, False, allow, deny, existing is not None)
+        original_allow, original_deny = _parse_masks(existing)
+        allow = original_allow | VIEW_CHANNEL_BIT
+        deny = original_deny & ~VIEW_CHANNEL_BIT
+        preserve_and_queue(
+            role_id,
+            False,
+            allow,
+            deny,
+            existing is not None,
+            original_allow=original_allow,
+            original_deny=original_deny,
+        )
 
     changed: list[dict[str, Any]] = []
     try:
