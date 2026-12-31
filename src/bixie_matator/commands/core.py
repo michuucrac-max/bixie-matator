@@ -53,6 +53,7 @@ def register_core_commands(bot: Bot) -> None:
             "/role-delete — Elimina un rol después de confirmarlo.\n"
             "/role-assign — Asigna un rol a un miembro.\n"
             "/role-remove — Retira un rol de un miembro.\n"
+            "/roles — Lista los roles del servidor.\n"
             "/role-setup — Crea un panel de roles por reacciones.\n"
             "/role-schedule — Programa altas o bajas de roles seguros.\n"
             "/autorole-add — Configura un rol automático para nuevos miembros.\n"
