@@ -209,6 +209,24 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(MANAGE_CHANNELS_PERMISSION, int(Permissions.MANAGE_CHANNELS))
 
+    async def test_spanish_permission_options_map_to_native_bits(self):
+        interaction = FakeInteraction()
+        await self.bot._handlers[("command", "channel-permissions")](
+            interaction,
+            action="cambiar",
+            channel={"id": "channel-public"},
+            role={"id": "role-allowed"},
+            permission="enviar_mensajes",
+            mode="denegar",
+        )
+
+        overwrite = self.get_overwrite("channel-public", "role-allowed")
+        self.assertEqual(
+            int(overwrite["deny"]) & int(Permissions.SEND_MESSAGES),
+            int(Permissions.SEND_MESSAGES),
+        )
+        self.assertIn("DENEGAR", interaction.edits[-1][0])
+
     async def test_set_denies_channel_manage_without_changing_role_permissions(self):
         role_before = self.bot.cache.servers["server-1"]["roles"][1]["permissions"]
         interaction = FakeInteraction()
