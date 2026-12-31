@@ -26,7 +26,7 @@ class CommandRegistryTests(unittest.TestCase):
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
                 "role-setup", "autorole-add", "autorole-remove", "autorole-list",
-                "counter-setup", "counter-remove", "role-schedule", "channel-template", "role-template", "import", "bridge",
+                "counter-setup", "counter-remove", "role-schedule", "channel-template", "role-template", "import", "bridge", "ticket", "economy",
             ],
         )
         self.assertEqual(len(names), len(set(names)))
@@ -77,6 +77,8 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "counter-remove"),
             ("command", "import"),
             ("command", "bridge"),
+            ("command", "ticket"),
+            ("command", "economy"),
             ("menu", "bixie_dashboard_section"),
             ("menu", "bixie_dashboard_roles_pick"),
             ("menu", "bixie_dashboard_roles_action"),
@@ -112,6 +114,16 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_dashboard_social_action"),
             ("menu", "bixie_dashboard_server_action"),
             ("form", "bixie_dashboard_social_member"),
+            ("menu", "bixie_dashboard_ticket_action"),
+            ("menu", "bixie_dashboard_ticket_roles"),
+            ("menu", "bixie_dashboard_ticket_log"),
+            ("menu", "bixie_dashboard_ticket_close"),
+            ("menu", "bixie_dashboard_ticket_confirm"),
+            ("form", "bixie_dashboard_ticket_open"),
+            ("menu", "bixie_dashboard_economy_action"),
+            ("form", "bixie_dashboard_economy_config"),
+            ("form", "bixie_dashboard_economy_add"),
+            ("menu", "bixie_dashboard_economy_remove"),
             ("form", "bixie_dashboard_autoreact_add"),
             ("menu", "bixie_channel_pick"),
             ("menu", "bixie_channel_target"),
@@ -145,7 +157,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertFalse(any(kind == "button" for kind, _ in self.bot._handlers))
         self.assertEqual(
             sum(kind == "form" for kind, _ in self.bot._handlers),
-            9,
+            12,
         )
 
     def test_status_is_a_matator_native_command(self):

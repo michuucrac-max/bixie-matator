@@ -33,6 +33,8 @@ def register_core_commands(bot: Bot) -> None:
             "/leaderboard — Muestra el top de experiencia del servidor.\n"
             "/profile — Muestra el perfil local de un miembro.\n"
             "/dashboard — Abre el panel central de administración y los permisos de canales.\n"
+            "/ticket — Abre, consulta o cierra un ticket privado de soporte.\n"
+            "/economy — Consulta saldo, recompensas, tienda, inventario e historial.\n"
             "/security — Consulta el estado de seguridad del servidor.\n"
             "/security-config — Configura filtros y canales de seguridad.\n"
             "/mod — Gestiona advertencias y acciones de moderación.\n"

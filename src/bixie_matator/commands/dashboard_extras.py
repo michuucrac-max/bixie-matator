@@ -1,7 +1,8 @@
-"""Dashboard adapters for existing Matator modules.
+"""Dashboard adapters for native Matator modules.
 
-These handlers expose existing operations through native menus and forms. They
-do not implement placeholder Tickets/Economy features or call Discord handlers.
+These handlers expose existing operations through native menus and forms.
+Tickets and Economy are implemented in their own server-scoped command modules.
+They do not call Discord command handlers.
 """
 
 from __future__ import annotations
@@ -1058,6 +1059,12 @@ async def open_dashboard_extra(interaction: Any, bot: Any, token: str, section: 
         await _show_social_panel(interaction, bot, token)
     elif section == "server":
         await _show_server_panel(interaction, bot, token)
+    elif section == "tickets":
+        from .tickets import open_ticket_dashboard
+        await open_ticket_dashboard(interaction, bot, token)
+    elif section == "economy":
+        from .economy import open_economy_dashboard
+        await open_economy_dashboard(interaction, bot, token)
     else:
         return False
     return True
@@ -1168,3 +1175,8 @@ def register_dashboard_extra_handlers(bot: Any) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         action = str((getattr(interaction, "values", []) or [""])[0]).strip()
         await _server_action(interaction, bot, token, action)
+
+    from .tickets import register_ticket_dashboard_handlers
+    from .economy import register_economy_dashboard_handlers
+    register_ticket_dashboard_handlers(bot)
+    register_economy_dashboard_handlers(bot)

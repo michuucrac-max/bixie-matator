@@ -137,10 +137,13 @@ _SECTIONS: dict[str, dict[str, str]] = {
     },
     "tickets": {
         "title": "Tickets",
-        "status": "Pendiente de migración",
+        "status": "Disponible",
         "text": (
-            "Los paneles de soporte, las solicitudes privadas y el seguimiento "
-            "de tickets todavía no están implementados en Matator."
+            "Panel de soporte privado: configura los roles de soporte, activa o pausa "
+            "la apertura de tickets y elige un canal de registros. Los miembros pueden "
+            "abrir un canal privado, consultar su estado y cerrarlo cuando terminen. "
+            "El cierre conserva el canal para lectura; el registro no copia el contenido "
+            "de las conversaciones."
         ),
     },
     "server": {
@@ -169,11 +172,12 @@ _SECTIONS: dict[str, dict[str, str]] = {
     },
     "economy": {
         "title": "Economía",
-        "status": "Pendiente de migración",
+        "status": "Disponible parcialmente",
         "text": (
-            "Saldo, inventario, tienda, banco, trabajos, misiones, objetos y "
-            "colecciones todavía no están implementados en Matator. Las "
-            "mecánicas de apuestas no forman parte de esta migración."
+            "Moneda virtual por servidor: saldo, recompensas de trabajo con enfriamiento, "
+            "recompensa diaria, tienda, compras, inventario e historial de movimientos. "
+            "Los administradores configuran recompensas y artículos desde este panel. "
+            "Misiones avanzadas, bancos y colecciones quedan para una fase posterior."
         ),
     },
     "social": {
@@ -1866,7 +1870,7 @@ def register_dashboard_commands(bot: Bot) -> None:
             session.pop("autoreact_remove_options", None)
             await _show_autoreact_panel(interaction, bot, token)
             return
-        if selected in {"personal", "role_schedule", "bridge", "tools", "social", "server"}:
+        if selected in {"personal", "role_schedule", "bridge", "tools", "social", "server", "tickets", "economy"}:
             await open_dashboard_extra(interaction, bot, token, selected)
             return
         if selected in {"home", "back"}:

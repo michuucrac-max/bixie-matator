@@ -24,6 +24,8 @@ from .emoji import register_emoji_commands
 from .invites import register_invite_commands
 from .experience import register_experience_commands
 from .profile import register_profile_commands
+from .tickets import register_ticket_commands
+from .economy import register_economy_commands
 
 
 _COMMAND_MODULES = (
@@ -47,6 +49,8 @@ _COMMAND_MODULES = (
     register_template_commands,
     register_import_commands,
     register_bridge_commands,
+    register_ticket_commands,
+    register_economy_commands,
 )
 
 
