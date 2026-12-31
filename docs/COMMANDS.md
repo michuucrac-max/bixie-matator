@@ -78,7 +78,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/ping` | Check whether the bot responds. | Private reply. |
 | `/about` | Describe this Matator instance. | Confirms that its runtime, commands and data are separate from the Discord bot. |
 | `/help` | List the registered commands. | Updated with the central command registry. |
-| `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
+| `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |\n| `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
 | \`/community-setup\` | Open the private, section-based community setup panel. | Requires Matador Admin or Manage server. It configures welcome/farewell messages, CAPTCHA verification, suggestions, introductions, polls, events and announcements through menus and short forms. |
 | \`/community-test\` | Exercise one configured community feature, or run the full diagnostic when no feature is selected. | Requires Matador Admin or Manage server. Feature tests send welcome/farewell previews and embed cards privately, run test-only CAPTCHA challenges, publish and delete temporary suggestion/introduction cards, test the reaction API without changing member roles, and refresh then restore counter channel names. |
