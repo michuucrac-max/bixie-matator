@@ -293,9 +293,9 @@ def _server_for_message(bot: Any, message: Mapping[str, Any]) -> str:
     if isinstance(servers, Mapping):
         for cached_server_id, server in servers.items():
             channels = server.get("channels", []) if isinstance(server, Mapping) else []
-            if any(
+            if isinstance(channels, list) and any(
                 isinstance(item, Mapping) and str(item.get("id") or "") == channel_id
-                for item in channels if isinstance(channels, list)
+                for item in channels
             ):
                 return str(cached_server_id)
     return ""
