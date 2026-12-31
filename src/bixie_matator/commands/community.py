@@ -2054,6 +2054,10 @@ def register_community_commands(bot: Bot) -> None:
                 buttons=[],
             )
             return
+        await interaction.wait(
+            content="CAPTCHA correcto. Asignando el rol de verificación…",
+            update=True,
+        )
         ok, result = await _assign_verification_role(
             bot,
             challenge["panel"],
@@ -2062,9 +2066,13 @@ def register_community_commands(bot: Bot) -> None:
         )
         _clear_captcha(nonce)
         if not ok:
-            await interaction.update(result, buttons=[])
+            await interaction.edit(result, buttons=[], menus=[])
             return
-        await interaction.update(f"Verification complete. You have received **{result}**.", buttons=[])
+        await interaction.edit(
+            f"Verification complete. You have received **{result}**.",
+            buttons=[],
+            menus=[],
+        )
 
     @bot.on("MESSAGE_CREATE")
     async def process_private_captcha_answer(event):
@@ -2139,12 +2147,16 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.reply(f"Run /{label} inside a Matator server.", private=True)
             return None
         dm_id = ""
+        await interaction.wait(
+            content="Opening a private message for your submission…",
+            private=True,
+        )
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
             if not dm_id:
                 raise RuntimeError("Matator did not return a direct-message channel.")
-            await interaction.reply("I have sent you a private message. Continue the setup there.", private=True)
+            await interaction.edit("I have sent you a private message. Continue the setup there.")
             async with chat_input_session(
                 interaction,
                 bot,
@@ -2162,7 +2174,7 @@ def register_community_commands(bot: Bot) -> None:
             if dm_id:
                 await bot.messages.send(dm_id, str(error))
             else:
-                await interaction.reply(str(error), private=True)
+                await interaction.edit(str(error))
         except ChatInputTimeout:
             if dm_id:
                 await bot.messages.send(dm_id, f"{label.title()} setup expired because no answer was received.")
@@ -2171,7 +2183,7 @@ def register_community_commands(bot: Bot) -> None:
             if dm_id:
                 await bot.messages.send(dm_id, f"I could not finish your {label} setup. Please try again later.")
             else:
-                await interaction.reply("I could not open a private message. Check your Matator direct-message settings.", private=True)
+                await interaction.edit("I could not open a private message. Check your Matator direct-message settings.")
         return None
 
     @bot.command("suggest", "Submit a community suggestion through a private chat")
@@ -2194,7 +2206,7 @@ def register_community_commands(bot: Bot) -> None:
             return
         confirmed_server_id, suggestion_text, dm_id = result
         if confirmed_server_id != server_id:
-            await interaction.reply("The server context changed. Nothing was submitted.", private=True)
+            await interaction.edit("The server context changed. Nothing was submitted.")
             return
         author = getattr(interaction, "user", None)
         author_name = str(author.get("name") or author.get("username") or "Community member") if isinstance(author, Mapping) else "Community member"
@@ -2246,6 +2258,10 @@ def register_community_commands(bot: Bot) -> None:
         if choice not in {"up", "down"} or not server_id or not user_id or not channel_id or not message_id:
             await interaction.reply("That suggestion vote could not be identified.", private=True)
             return
+        await interaction.wait(
+            content="Guardando tu voto…",
+            update=True,
+        )
         result: dict[str, Any] = {"record": None}
 
         def record_vote(config):
@@ -2268,17 +2284,23 @@ def register_community_commands(bot: Bot) -> None:
         _change_server(server_id, record_vote)
         record = result["record"]
         if not record:
-            await interaction.reply("This suggestion is closed or is no longer registered.", private=True)
+            await interaction.edit("This suggestion is closed or is no longer registered.", cards=[], menus=[], buttons=[])
             return
         try:
-            await interaction.update(
+            await interaction.edit(
                 cards=[_suggestion_card(record)],
                 menus=_suggestion_menus(record),
                 buttons=[],
             )
         except Exception:
             log.exception("Could not update a community suggestion vote.")
-            await interaction.reply("Your vote was recorded, but the card could not be refreshed.", private=True)
+            try:
+                await bot.messages.send(
+                    channel_id,
+                    "The vote was saved, but Bixie could not refresh this suggestion card.",
+                )
+            except Exception:
+                log.exception("Could not send a fallback notice after a suggestion vote update failed.")
 
     @bot.menu("bixie_suggestion_review")
     async def review_suggestion(interaction):
@@ -2291,6 +2313,10 @@ def register_community_commands(bot: Bot) -> None:
         if status not in {"accepted", "declined"} or not channel_id or not message_id:
             await interaction.reply("That suggestion review action is not valid.", private=True)
             return
+        await interaction.wait(
+            content="Guardando la decisión de moderación…",
+            update=True,
+        )
         result: dict[str, Any] = {"record": None}
 
         def update_status(config):
@@ -2309,12 +2335,19 @@ def register_community_commands(bot: Bot) -> None:
         _change_server(server_id, update_status)
         record = result["record"]
         if not record:
-            await interaction.reply("This suggestion is no longer registered.", private=True)
+            await interaction.edit("This suggestion is no longer registered.", cards=[], menus=[], buttons=[])
             return
         try:
-            await interaction.update(cards=[_suggestion_card(record)], menus=[], buttons=[])
+            await interaction.edit(cards=[_suggestion_card(record)], menus=[], buttons=[])
         except Exception:
-            await interaction.reply("The suggestion status was saved, but the card could not be refreshed.", private=True)
+            log.exception("Could not update a reviewed community suggestion.")
+            try:
+                await bot.messages.send(
+                    channel_id,
+                    "The suggestion decision was saved, but Bixie could not refresh the card.",
+                )
+            except Exception:
+                log.exception("Could not send a fallback notice after a suggestion review update failed.")
 
     @bot.command("introduce", "Share a member introduction through a private chat")
     async def introduce(interaction):
