@@ -136,7 +136,7 @@ class SecurityTests(TestCase):
         interaction = FakeInteraction(permissions="0")
         handler = self.bot._handlers[("command", "security-config")]
         asyncio.run(handler(interaction, action="enable"))
-        self.assertIn("Administrar servidor", interaction.replies[-1][0])
+        self.assertIn("Gestionar servidor", interaction.replies[-1][0])
         self.assertFalse(security_module._server_config("server-1")["enabled"])
 
     def test_enable_and_honeypot_configuration_are_saved_per_server(self):
@@ -280,7 +280,7 @@ class SecurityTests(TestCase):
             self.bot.members.edits,
             [("server-1", "member-1", {"quiet": 15})],
         )
-        self.assertIn("Timeout aplicado", interaction.edits[-1][0])
+        self.assertIn("Silencio temporal aplicado", interaction.edits[-1][0])
 
     def test_purge_requires_confirmation_and_is_bounded_to_fifty(self):
         handler = self.bot._handlers[("command", "mod")]
