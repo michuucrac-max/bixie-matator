@@ -295,7 +295,7 @@ def register_role_schedule_commands(bot: Bot) -> None:
         if action_value == "cancel":
             target_id = str(schedule_id or "").strip()
             if not target_id:
-                await interaction.reply("Indica el schedule_id para cancelar un cambio de rol pendiente.", private=True)
+                await interaction.reply("Indica el ID de la programación para cancelar un cambio de rol pendiente.", private=True)
                 return
             cancelled = False
             def cancel(state):
