@@ -1012,7 +1012,7 @@ def register_channel_permission_commands(bot: Bot, *, expose_legacy_command: boo
                 return
             except Exception as error:
                 log.exception("Could not sync child channel permissions with its category.")
-                await interaction.edit(str(error) or "No se pudieron sincronizar los permisos de la categoría.")
+                await interaction.edit("No se pudieron sincronizar los permisos de la categoría. Revisa el acceso del bot e inténtalo de nuevo.")
                 return
             await interaction.edit("El canal ahora sigue los permisos de su categoría. Los cambios de la categoría se copiarán cuando Matator notifique su actualización.")
             return
