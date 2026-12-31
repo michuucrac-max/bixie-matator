@@ -83,7 +83,7 @@ La implementación Matator actual registra un catálogo propio desde `src/bixie_
 | Experiencia y niveles | `/experience`, `/rankup`, `/rank`, `/leaderboard`; XP desde `MESSAGE_CREATE` con cooldown, niveles por servidor y anuncios opcionales | Parcial; faltan recompensas y roles automáticos por nivel |
 | Tickets | Sin comandos nativos equivalentes | Pendiente |
 | Economía | Sin comandos nativos equivalentes | Pendiente |
-| Social y perfiles | Sin comandos nativos equivalentes | Pendiente |
+| Social y perfiles | `/profile` muestra el perfil básico local, roles en caché y nivel/XP | Parcial; personalización, seguidores, novedades y conexiones sociales siguen pendientes |
 | TTS e interacciones personales | Sin equivalencia Matator validada | Pendiente de viabilidad; voz no debe simularse con mensajes de texto |
 | Directorio y bump global | No existe una equivalencia local demostrada para el servicio de directorio Bixie | Requiere servicio compartido explícito |
 | Herramientas adicionales | `/placeholders` lista las variables reales de bienvenida/despedida; `/server` muestra estadísticas de la caché local | Parcial; adjuntos, emojis y plantillas de recursos siguen pendientes de verificación API |
