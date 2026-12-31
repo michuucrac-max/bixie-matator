@@ -227,8 +227,8 @@ def _member_name(member: Any) -> str:
     if isinstance(member, Mapping):
         user = member.get("user")
         if isinstance(user, Mapping):
-            return str(user.get("name") or user.get("username") or user.get("global_name") or user.get("id") or "A new member")
-    return "A new member"
+            return str(user.get("name") or user.get("username") or user.get("global_name") or user.get("id") or "Nuevo miembro")
+    return "Nuevo miembro"
 
 
 def _render_template(template: str, *, user: str, user_id: str, server: str) -> str:
@@ -626,7 +626,7 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
     if section == "verification":
         panels = _verification_panels(config)
         summary = "\\n".join(
-            f"• {item.get('name') or 'Panel CAPTCHA'} — {item.get('method', 'buttons')} — "
+            f"• {item.get('name') or 'Panel CAPTCHA'} — { {'buttons': 'secuencia de palabras', 'code': 'código privado', 'math': 'prueba matemática'}.get(str(item.get('method') or 'buttons'), 'método no disponible') } — "
             f"{item.get('role_name') or 'rol de verificación'}"
             for item in panels
         ) or "Todavía no hay paneles CAPTCHA configurados."
@@ -767,7 +767,7 @@ async def _start_role_picker(interaction: Any, bot: Any, token: str, draft: dict
 async def _start_method_picker(interaction: Any, token: str) -> None:
     await interaction.update(
         cards=_community_card(
-            "Configuración de comunidad · CAPTCHA method",
+            "Configuración de comunidad · Método CAPTCHA",
             "Elige cómo se verificarán los miembros. Los desafíos de código y matemáticas se envían por mensaje directo; el desafío de palabras utiliza un menú privado.",
         ),
         menus=[{
@@ -860,7 +860,7 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
                         "color": _DEFAULT_CARD_COLOUR,
                         "fields": [{
                             "name": "Verificación",
-                            "value": f"Completa el CAPTCHA de tipo {panel['method']} para recibir **{panel['role_name']}**.",
+                            "value": f"Completa el CAPTCHA de tipo { {'buttons': 'secuencia de palabras', 'code': 'código privado', 'math': 'prueba matemática'}.get(str(panel['method']), 'no disponible') } para recibir **{panel['role_name']}**.",
                         }],
                     }],
                     menus=[{
@@ -992,7 +992,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         channel_id = _valid_channel(bot, server_id, setting.get("channel_id"))
         template = str(setting.get("message") or "")
         if not channel_id or not template:
-            await interaction.reply(f"Falta el canal o mensaje configurado para {feature}. Revisa la configuración de comunidad.", private=True)
+            await interaction.reply(f"Falta el canal o mensaje configurado para { {'welcome': 'bienvenida', 'farewell': 'despedida', 'suggestions': 'sugerencias', 'introductions': 'presentaciones'}.get(feature, feature) }. Revisa la configuración de comunidad.", private=True)
             return
         # A real join has a member profile; a leave event only gives us the user ID.
         rendered_user = _member_name({"user": user}) if feature == "welcome" else user_id
@@ -1002,12 +1002,12 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             user_id=user_id,
             server=server_name,
         )
-        await interaction.wait(content=f"Enviando por privado tu mensaje configurado de {feature}…", private=True)
+        await interaction.wait(content=f"Enviando por privado tu mensaje configurado de { {'welcome': 'bienvenida', 'farewell': 'despedida'}.get(feature, feature) }…", private=True)
         try:
             await _send_test_dm(bot, user_id, content=rendered)
         except Exception:
             log.exception("La prueba comunitaria no pudo enviar la vista previa de %s por mensaje directo.", feature)
-            await interaction.edit(f"No pude enviarte la prueba de {feature} por mensaje directo. Revisa la configuración de mensajes directos de Matator y el acceso del bot.")
+            await interaction.edit(f"No pude enviarte la prueba de { {'welcome': 'bienvenida', 'farewell': 'despedida'}.get(feature, feature) } por mensaje directo. Revisa la configuración de mensajes directos de Matator y el acceso del bot.")
             return
         server = _cached_server(bot, server_id)
         channels = server.get("channels", []) if isinstance(server, Mapping) else []
@@ -1130,7 +1130,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             await bot.messages.send(dm_id, prompt)
         except Exception:
             _clear_captcha(nonce)
-            log.exception("Prueba comunitaria could not send a private CAPTCHA test.")
+            log.exception("La prueba comunitaria no pudo enviar una prueba CAPTCHA privada.")
             await interaction.edit("No pude enviarte la prueba CAPTCHA por mensaje directo. Revisa la configuración de mensajes directos de Matator.")
             return
         await interaction.edit(
@@ -1785,7 +1785,7 @@ def register_community_commands(bot: Bot) -> None:
 
             # Validate the embed-card builder locally; do not publish a test card.
             try:
-                card = build_embed_card({"title": "Bixie diagnostic", "description": "Local card validation."})
+                card = build_embed_card({"title": "Diagnóstico de Bixie", "description": "Validación local de la tarjeta."})
                 embed_ok = ("command", "embed") in bot._handlers and bool(card.get("title") and card.get("text"))
                 add_check(
                     "Creador de tarjetas enriquecidas",
@@ -1807,7 +1807,7 @@ def register_community_commands(bot: Bot) -> None:
                 f"Avisos: {warning_count} · Sin configurar: {skipped_count}"
             )
             diagnostic_lines = [
-                f"{{'SKIP': 'SIN CONFIGURAR', 'PASS': 'CORRECTO', 'FAIL': 'ERROR', 'WARN': 'AVISO'}.get(status, status)} · {label}: {detail}"
+                f"{ {'SKIP': 'SIN CONFIGURAR', 'PASS': 'CORRECTO', 'FAIL': 'ERROR', 'WARN': 'AVISO'}.get(status, status) } · {label}: {detail}"
                 for label, status, detail in checks
             ]
             fields = []
@@ -2242,7 +2242,7 @@ def register_community_commands(bot: Bot) -> None:
             )
             message_id = _message_id(message)
             if not message_id:
-                raise RuntimeError("Matador did not return a suggestion message ID.")
+                raise RuntimeError("Matator no devolvió el ID del mensaje de sugerencia.")
 
             def save_suggestion(config):
                 records = config.setdefault("suggestions", [])
