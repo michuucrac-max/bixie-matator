@@ -37,6 +37,8 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /status
 /server
 /placeholders
+/invite
+/invites
 /help
 /embed
 /role-create name:Community Helper
@@ -99,6 +101,8 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
 | `/server` | Show a read-only summary of the current Matator server's cached channels, roles and members. | Requires a verified server context; member count is labelled unavailable if the Server members cache is disabled. |
 | `/placeholders` | List the three variables supported in community welcome/farewell templates. | Private reply; does not claim support for Discord-only variables. |
+| `/invite` | Create an invite using Matador's native invite API. | Requires Admin or Create invites. Displays a URL only when the API returns one; otherwise it displays the returned code without guessing a URL. |
+| `/invites` | List the invite records returned by Matador for this server. | Requires Admin or Create invites. Private reply; URLs and codes are displayed only when present in the API response. |
 | `/profile` | Show a member's Matator server profile, cached roles and Bixie XP level. | Requires the selected member to be present in the Gateway member cache; uses a private response. It does not provide social customization or follower features. |
 | `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
 | `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
