@@ -476,7 +476,7 @@ def register_bridge_commands(bot: Bot) -> None:
             await interaction.edit(
                 "Bixie Relay está conectado. Los mensajes del canal de Matator seleccionado se compartirán con Discord."
                 if active
-                else "Matator channel saved. Now run /bridge setup in Discord, select the destination Discord channel, and use this Matator invite and server ID. Relay activates when both sides match."
+                else "Se guardó el canal de Matator. Ahora ejecuta /bridge en Discord, selecciona el canal de destino y usa esta invitación y el ID del servidor Matator. Relay se activará cuando ambos extremos coincidan."
             )
             return
 
@@ -497,15 +497,15 @@ def register_bridge_commands(bot: Bot) -> None:
                         "matator_server_id": server_id,
                     },
                 )
-                status_text = "Connected" if result.get("active") else "Waiting for the Discord side to complete setup"
+                status_text = "Conectado" if result.get("active") else "Esperando a que se complete la configuración de Discord"
             except Exception as error:
-                status_text = "Local relay unavailable: " + str(error)[:180]
+                status_text = "El relay local no está disponible: " + str(error)[:180]
             await interaction.reply(
                 "Estado de Bixie Relay\n"
                 "Canal de Matator: " + str(config["matator_channel_id"]) + "\n"
-                "Discord server ID: " + str(config["discord_server_id"]) + "\n"
+                "ID del servidor de Discord: " + str(config["discord_server_id"]) + "\n"
                 "Connection: " + status_text + "\n"
-                "Cooldown: 5 seconds per user",
+                "Tiempo de espera: 5 segundos por usuario",
                 private=True,
             )
             return
