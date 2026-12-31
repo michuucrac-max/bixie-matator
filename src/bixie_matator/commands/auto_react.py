@@ -147,7 +147,18 @@ def _event_server_id(bot: Any, event: Mapping[str, Any]) -> str:
     cache = getattr(bot, "cache", None)
     getter = getattr(cache, "channel", None)
     channel = getter(channel_id) if callable(getter) and channel_id else None
-    return str(channel.get("server_id") or "") if isinstance(channel, Mapping) else ""
+    if isinstance(channel, Mapping) and channel.get("server_id"):
+        return str(channel["server_id"])
+    servers = getattr(cache, "servers", None)
+    if isinstance(servers, Mapping):
+        for cached_server_id, server in servers.items():
+            channels = server.get("channels", []) if isinstance(server, Mapping) else []
+            if isinstance(channels, list) and any(
+                isinstance(item, Mapping) and str(item.get("id") or "") == channel_id
+                for item in channels
+            ):
+                return str(cached_server_id)
+    return ""
 
 
 async def _on_message(bot: Any, event: Any) -> None:
