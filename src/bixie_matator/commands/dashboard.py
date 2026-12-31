@@ -106,7 +106,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Contadores: /counter-setup y /counter-remove\n"
             "Diagnóstico de contadores: /community-test feature:counters\n\n"
             "Autorreacciones nativas: /autoreact. Variables de plantillas comunitarias: /placeholders. "
-            "Las plantillas básicas de canales y roles ya están disponibles. Emojis y cargas de archivos aún requieren un flujo de adjuntos verificado."
+            "Las plantillas básicas de canales y roles y la transferencia privada /upload-file ya están disponibles. La gestión de emojis aún requiere terminar y probar el flujo de imágenes."
         ),
     },
     "economy": {
