@@ -128,11 +128,11 @@ def register_template_commands(bot: Bot) -> None:
 
     @bot.command(
         "channel-template",
-        "Create a predefined set of ordinary public Matator channels",
+        "Crea un conjunto predefinido de canales públicos de Matator",
         options=[
-            {"name": "action", "about": "list or apply", "kind": "text", "required": True},
-            {"name": "template", "about": "minimal, community, gaming or support-public", "kind": "text"},
-            {"name": "prefix", "about": "Optional short prefix for each created channel", "kind": "text"},
+            {"name": "action", "about": "consultar o aplicar", "kind": "text", "required": True},
+            {"name": "template", "about": "básico, comunidad, videojuegos o soporte público", "kind": "text"},
+            {"name": "prefix", "about": "Prefijo corto opcional para cada canal creado", "kind": "text"},
         ],
     )
     async def channel_template(interaction, action, template=None, prefix=None):
@@ -143,7 +143,7 @@ def register_template_commands(bot: Bot) -> None:
         action_value = str(action or "").strip().casefold()
         if action_value == "list":
             await interaction.reply(
-                "**Channel templates**\n"
+                "**Plantillas de canales**\n"
                 "• minimal: general, announcements, voice-chat\n"
                 "• community: welcome, announcements, general, introductions, media, voice-chat\n"
                 "• gaming: general, looking-for-group, clips, voice-chat, voice-2\n"
@@ -154,7 +154,7 @@ def register_template_commands(bot: Bot) -> None:
             )
             return
         if action_value != "apply":
-            await _reply_failure(interaction, "Choose action list or apply.")
+            await _reply_failure(interaction, "Choose action consultar o aplicar.")
             return
         if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_CHANNELS_PERMISSION):
             await _reply_failure(interaction, "You need Matator Admin or Manage channels to apply a channel template.")
@@ -162,7 +162,7 @@ def register_template_commands(bot: Bot) -> None:
         template_name = str(template or "").strip().casefold()
         items = _CHANNEL_TEMPLATES.get(template_name)
         if not items:
-            await _reply_failure(interaction, "Choose minimal, community, gaming or support-public.")
+            await _reply_failure(interaction, "Choose básico, comunidad, videojuegos o soporte público.")
             return
         prefix_value = _normalise_prefix(prefix)
         if prefix_value is None:
@@ -178,12 +178,12 @@ def register_template_commands(bot: Bot) -> None:
         pending = [(name, kind) for name, kind in planned if name.casefold() not in existing]
         if not pending:
             await interaction.reply(
-                "All channel names from this template already exist. Nothing was created.",
+                "Todos los nombres de canales de esta plantilla ya existen. No se creó nada.",
                 private=True,
             )
             return
 
-        await interaction.wait(content=f"Creating {len(pending)} channels from the {template_name} template…", private=True)
+        await interaction.wait(content=f"Creando {len(pending)} canales de la plantilla {template_name}…", private=True)
         created: list[str] = []
         failed: str | None = None
         for name, kind in pending:
@@ -207,11 +207,11 @@ def register_template_commands(bot: Bot) -> None:
 
     @bot.command(
         "role-template",
-        "Create predefined low-privilege Matator roles",
+        "Crea roles predefinidos de Matator con permisos limitados",
         options=[
-            {"name": "action", "about": "list or apply", "kind": "text", "required": True},
-            {"name": "template", "about": "minimal, community or creator", "kind": "text"},
-            {"name": "prefix", "about": "Optional short prefix for each new role", "kind": "text"},
+            {"name": "action", "about": "consultar o aplicar", "kind": "text", "required": True},
+            {"name": "template", "about": "básico, comunidad o creador", "kind": "text"},
+            {"name": "prefix", "about": "Prefijo corto opcional para cada rol nuevo", "kind": "text"},
         ],
     )
     async def role_template(interaction, action, template=None, prefix=None):
@@ -222,7 +222,7 @@ def register_template_commands(bot: Bot) -> None:
         action_value = str(action or "").strip().casefold()
         if action_value == "list":
             await interaction.reply(
-                "**Role templates**\n"
+                "**Plantillas de roles**\n"
                 "• minimal: Member\n"
                 "• community: Member, Community Helper\n"
                 "• creator: Creator\n\n"
@@ -233,7 +233,7 @@ def register_template_commands(bot: Bot) -> None:
             )
             return
         if action_value != "apply":
-            await _reply_failure(interaction, "Choose action list or apply.")
+            await _reply_failure(interaction, "Choose action consultar o aplicar.")
             return
         if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_ROLES_PERMISSION):
             await _reply_failure(interaction, "You need Matator Admin or Manage roles to apply a role template.")
@@ -241,7 +241,7 @@ def register_template_commands(bot: Bot) -> None:
         template_name = str(template or "").strip().casefold()
         items = _ROLE_TEMPLATES.get(template_name)
         if not items:
-            await _reply_failure(interaction, "Choose minimal, community or creator.")
+            await _reply_failure(interaction, "Choose básico, comunidad o creador.")
             return
         prefix_value = str(prefix or "").strip()
         if prefix_value and (len(prefix_value) > 24 or any(ord(char) < 32 for char in prefix_value)):
@@ -257,12 +257,12 @@ def register_template_commands(bot: Bot) -> None:
         pending = [(name, mask) for name, mask in planned if name.casefold() not in existing]
         if not pending:
             await interaction.reply(
-                "All role names from this template already exist. Nothing was created.",
+                "Todos los nombres de roles de esta plantilla ya existen. No se creó nada.",
                 private=True,
             )
             return
 
-        await interaction.wait(content=f"Creating {len(pending)} roles from the {template_name} template…", private=True)
+        await interaction.wait(content=f"Creando {len(pending)} roles de la plantilla {template_name}…", private=True)
         created: list[str] = []
         failed: str | None = None
         for name, mask in pending:
