@@ -9,6 +9,7 @@ from .dashboard import register_dashboard_commands
 from .security import register_security_commands
 from .auto_react import register_auto_react_commands
 from .community import register_community_commands
+from .birthday import register_birthday_commands
 from .embeds import register_embed_commands
 from .imports import register_import_commands
 from .bridge import register_bridge_commands
@@ -29,6 +30,7 @@ _COMMAND_MODULES = (
     register_security_commands,
     register_auto_react_commands,
     register_community_commands,
+    register_birthday_commands,
     register_utility_commands,
     register_invite_commands,
     register_embed_commands,
