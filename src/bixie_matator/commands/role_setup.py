@@ -66,9 +66,9 @@ def _read_state_unlocked() -> dict[str, Any]:
         state = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as error:
         log.exception("Could not read role-setup state at %s", path)
-        raise RuntimeError("The saved role-setup configuration could not be read.") from error
+        raise RuntimeError("No se pudo leer la configuración guardada de roles.") from error
     if not isinstance(state, dict) or state.get("version") != 1:
-        raise RuntimeError("The saved role-setup configuration has an unsupported format.")
+        raise RuntimeError("La configuración guardada de roles tiene un formato no compatible.")
     state.setdefault("reaction_panels", [])
     state.setdefault("autoroles", {})
     state.setdefault("counters", [])
@@ -107,14 +107,14 @@ async def _authorise_counter(interaction: Any) -> str | None:
     server_id = extract_server_id(data)
     if not server_id:
         await interaction.reply(
-            "I could not verify the Matator server context, so no channel was changed.",
+            "No pude verificar el servidor Matator; no se modificó ningún canal.",
             private=True,
         )
         return None
     permission_mask = extract_permission_mask(data)
     if permission_mask is None or not permission_mask & (ADMIN_PERMISSION | MANAGE_SERVER_PERMISSION):
         await interaction.reply(
-            "You need Matator Admin or Manage server to configure channel counters.",
+            "Necesitas el permiso Administrador o Gestionar servidor de Matator para configurar los contadores de canales.",
             private=True,
         )
         return None
@@ -173,7 +173,7 @@ def _available_roles(bot: Any, server_id: str) -> list[dict[str, str]]:
         if not isinstance(role, Mapping) or not role.get("id"):
             continue
         role_id = str(role["id"])
-        name = str(role.get("name") or "Unnamed role")
+        name = str(role.get("name") or "Rol sin nombre")
         if role_id == server_id or name.casefold() == "@everyone":
             continue
         try:
@@ -281,7 +281,7 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
     roles = _available_roles(bot, draft["server_id"])
     if not roles:
         await interaction.reply(
-            "I cannot read the destination server's roles. Check the Matador Gateway cache and restart the bot.",
+            "No puedo leer los roles del servidor de destino. Revisa la caché de Matator Gateway y reinicia el bot.",
             private=True,
         )
         return
@@ -289,7 +289,7 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
     draft["role_page"] = page
     menus = _picker_components(token, roles, page)
     content = (
-        "Choose the role to pair with an emoji. The panel will add the role when someone reacts "
+        "Selecciona el rol que se asociará a un emoji. El panel asignará el rol cuando alguien reaccione "
         "and remove it when they remove their reaction."
     )
     fields = {"menus": menus, "buttons": [], "private": True}
@@ -302,7 +302,7 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
 def _role_preview(draft: Mapping[str, Any]) -> str:
     lines = [
         "**Reaction role panel draft**",
-        "React with the emoji beside a role to receive it. Remove the reaction to remove the role.",
+        "Reacciona con el emoji junto al rol para recibirlo. Retira la reacción para perder el rol.",
         "",
     ]
     lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in draft["roles"])
@@ -541,8 +541,8 @@ async def _apply_counter(
             except Exception:
                 log.exception("Could not remove a new counter channel after its count became unavailable.")
         return False, (
-            "I cannot read a complete counter value from the Gateway cache. "
-            "For member counters, enable **Server members** in the Matador developer portal, restart Bixie Matator and try again."
+            "No puedo leer un valor completo del contador desde la caché de Gateway. "
+            "Para los contadores de miembros, activa **Miembros del servidor** en el portal de desarrolladores de Matator, reinicia Bixie Matator e inténtalo de nuevo."
         )
 
     previous = _read_state()
@@ -571,7 +571,7 @@ async def _apply_counter(
                 await bot.channels.delete(channel_id)
             except Exception:
                 log.exception("Could not remove a new counter channel after its rename failed.")
-        return False, f"Matador rejected the counter channel update (HTTP {error.status}). Check the bot's channel permissions."
+        return False, f"Matator rechazó la actualización del canal contador (HTTP {error.status}). Revisa los permisos del bot en el canal."
 
     def save_counter(state):
         state["counters"] = [
@@ -600,7 +600,7 @@ async def _apply_counter(
                 await bot.channels.edit(channel_id, name=original_name)
         except Exception:
             log.exception("Could not roll back a counter channel after storage failed.")
-        return False, "The channel was changed, but its counter settings could not be saved. I attempted to restore the previous state."
+        return False, "El canal cambió, pero no se pudo guardar la configuración del contador. Se intentó restaurar el estado anterior."
     return True, f"Live {label.casefold()} counter configured: **{desired_name}**."
 
 
@@ -654,7 +654,7 @@ async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, Any]:
 def register_role_setup_commands(bot: Bot) -> None:
     """Register emoji reaction roles, join autoroles and live channel counters."""
 
-    @bot.command("role-setup", "Build a reaction-role panel using emoji reactions")
+    @bot.command("role-setup", "Crea un panel de roles por reacción mediante emojis")
     async def role_setup(interaction):
         server_id = await _authorise(interaction)
         if not server_id:
@@ -688,7 +688,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         role_id = extract_option_id(selected)
         role_name = _role_name(bot, draft["server_id"], role_id or "")
         if not role_id or not role_name:
-            await interaction.reply("Selecciona un rol that still exists in this server.", private=True)
+            await interaction.reply("Selecciona un rol que todavía exista en este servidor.", private=True)
             return
         if any(entry["role_id"] == role_id for entry in draft["roles"]):
             await _show_role_preview(interaction, token, draft)
@@ -702,25 +702,25 @@ def register_role_setup_commands(bot: Bot) -> None:
             async with chat_input_session(
                 interaction,
                 bot,
-                f"Role setup · Emoji for {role_name}\nSend one Unicode emoji, such as 🎮 or 🌸. Custom emoji are not supported.",
+                f"Configuración de roles · Emoji para {role_name}\nEnvía un emoji Unicode, como 🎮 o 🌸. No se admiten emojis personalizados.",
                 timeout=90,
             ) as session:
                 emoji = ""
                 for _ in range(3):
                     candidate = _emoji_key(await session.ask(
-                        f"Which emoji should represent **{role_name}**?",
+                        f"¿Qué emoji debe representar a **{role_name}**?",
                         max_length=16,
                     ))
                     if not _valid_unicode_emoji(candidate):
-                        await session.say("That is not one supported Unicode emoji. Try a single emoji such as 🎮 or 🌸.")
+                        await session.say("Ese no es un emoji Unicode compatible. Prueba con un solo emoji, como 🎮 o 🌸.")
                         continue
                     if any(entry["emoji"] == candidate for entry in draft["roles"]):
-                        await session.say("That emoji is already used in this panel. Choose a different one.")
+                        await session.say("Ese emoji ya se utiliza en este panel. Elige otro diferente.")
                         continue
                     emoji = candidate
                     break
                 if not emoji:
-                    raise ChatInputError("I could not accept a unique emoji after three attempts.")
+                    raise ChatInputError("No se pudo aceptar un emoji único después de tres intentos.")
                 draft["roles"].append({
                     "emoji": emoji,
                     "role_id": str(draft["pending_role"]["role_id"]),
@@ -755,7 +755,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             await interaction.update("Se canceló la configuración del panel de roles por reacción.", menus=[], buttons=[], private=True)
             return
         if action not in {"next", "previous"}:
-            await interaction.reply("Choose Roles siguientes, Roles anteriores or Cancelar configuración.", private=True)
+            await interaction.reply("Selecciona Roles siguientes, Roles anteriores o Cancelar configuración.", private=True)
             return
         roles = _available_roles(bot, draft["server_id"])
         maximum = max(0, (len(roles) - 1) // _MENU_PAGE_SIZE)
@@ -794,7 +794,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
         await interaction.wait(content="Publicando el panel de roles por reacción…", private=True)
         lines = [
-            "React with the emoji beside a role to receive it. Remove the reaction to remove the role.",
+            "Reacciona con el emoji junto al rol para recibirlo. Retira la reacción para perder el rol.",
             "",
         ]
         lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in draft["roles"])
@@ -802,7 +802,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             message = await bot.messages.send(draft["channel_id"], "\n".join(lines))
             message_id = _message_id(message)
             if not message_id:
-                raise RuntimeError("Matador did not return the new panel message ID.")
+                raise RuntimeError("Matator no devolvió el ID del nuevo mensaje del panel.")
             panel = {
                 "server_id": draft["server_id"],
                 "channel_id": draft["channel_id"],
@@ -824,7 +824,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         except Exception:
             log.exception("Could not publish or save a reaction-role panel.")
             await interaction.edit(
-                "The panel could not be published or saved. Check the bot's channel permissions and try again."
+                "No se pudo publicar ni guardar el panel. Revisa los permisos del bot en el canal e inténtalo de nuevo."
             )
             return
 
@@ -841,10 +841,10 @@ def register_role_setup_commands(bot: Bot) -> None:
         _DRAFTS.pop(token, None)
         warning = "" if seeded == len(draft["roles"]) else (
             f"\nI added {seeded} of {len(draft['roles'])} starter reactions. "
-            "The saved emoji mappings still work if a member adds a missing reaction manually."
+            "Las asociaciones de emojis guardadas siguen funcionando si un miembro añade manualmente una reacción que falte."
         )
         await interaction.edit(
-            f"Reaction-role panel published. Members can add and remove roles using the reactions.{warning}",
+            f"Se publicó el panel de roles por reacción. Los miembros pueden asignarse y retirarse roles mediante las reacciones.{warning}",
             buttons=[],
             menus=[],
         )
@@ -861,7 +861,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
     @bot.command(
         "autorole-add",
-        "Give this role automatically to members who join from now on",
+        "Asigna este rol automáticamente a los miembros que se unan a partir de ahora",
         options=[{"name": "role", "about": "Rol que se asignará a los nuevos miembros", "kind": "role", "required": True}],
     )
     async def autorole_add(interaction, role):
@@ -871,7 +871,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         role_id = extract_option_id(role)
         role_name = _role_name(bot, server_id, role_id or "")
         if not role_id or not role_name:
-            await interaction.reply("Selecciona un rol that exists in this server. The @everyone role cannot be an autorole.", private=True)
+            await interaction.reply("Selecciona un rol existente en este servidor. El rol @everyone no puede ser un autorrol.", private=True)
             return
 
         def add_role(state):
@@ -894,7 +894,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
     @bot.command(
         "autorole-remove",
-        "Stop assigning a role automatically to new members",
+        "Deja de asignar este rol automáticamente a los nuevos miembros",
         options=[{"name": "role", "about": "Autorrol que quieres retirar", "kind": "role", "required": True}],
     )
     async def autorole_remove(interaction, role):
@@ -919,8 +919,8 @@ def register_role_setup_commands(bot: Bot) -> None:
             await interaction.reply("No se pudo guardar la configuración de autorroles.", private=True)
             return
         await interaction.reply(
-            "That autorole has been removed. Existing members keep the role."
-            if removed else "That role was not configured as an autorole.",
+            "Se retiró ese autorrol. Los miembros actuales conservan el rol."
+            if removed else "Ese rol no estaba configurado como autorrol.",
             private=True,
         )
 
