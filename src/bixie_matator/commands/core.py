@@ -32,7 +32,7 @@ def register_core_commands(bot: Bot) -> None:
             "/rank — Consulta el rango de un miembro.\n"
             "/leaderboard — Muestra el top de experiencia del servidor.\n"
             "/profile — Muestra el perfil local de un miembro.\n"
-            "/dashboard — Abre el panel central de administración.\n"
+            "/dashboard — Abre el panel central de administración y los permisos de canales.\n"
             "/security — Consulta el estado de seguridad del servidor.\n"
             "/security-config — Configura filtros y canales de seguridad.\n"
             "/mod — Gestiona advertencias y acciones de moderación.\n"
@@ -62,7 +62,7 @@ def register_core_commands(bot: Bot) -> None:
             "/role-setup — Crea un panel de roles por reacciones.\n"
             "/role-schedule — Programa altas o bajas de roles seguros.\n"
             "/channel-template — Crea conjuntos de canales predefinidos.\n"
-            "/dashboard — Gestiona permisos de canales y categorías desde el panel interactivo.\n"
+            
             "/role-template — Crea conjuntos de roles con permisos seguros.\n"
             "/autorole-add — Configura un rol automático para nuevos miembros.\n"
             "/autorole-remove — Retira un rol de la lista de autoroles.\n"
