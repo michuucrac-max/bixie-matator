@@ -3,6 +3,7 @@ const NAV=[["home","⌂","Inicio"],["community","◈","Comunidad"],["security","
 const PERMS=[["view_channel","Ver canal"],["send_messages","Enviar mensajes"],["read_history","Leer historial"],["attach_files","Adjuntar archivos"],["add_reactions","Añadir reacciones"],["mention_everyone","Mencionar a todos"],["manage_messages","Gestionar mensajes"],["manage_channel","Gestionar canal"],["create_invites","Crear invitaciones"]];
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function date(ts){return ts?new Date(Number(ts)*1000).toLocaleDateString("es-CO",{day:"2-digit",month:"short",year:"numeric"}):"Fecha no disponible";}
 function toast(s,bad=false){$(".toast")?.remove();let n=document.createElement("div");n.className="toast"+(bad?" error":"");n.textContent=s;document.body.append(n);setTimeout(()=>n.remove(),3500);}
 async function api(url,o={}){let h={...(o.headers||{})};if(o.body&&typeof o.body!=="string"){h["Content-Type"]="application/json";o.body=JSON.stringify(o.body);}if((o.method||"GET")!=="GET"&&S.csrf)h["X-CSRF-Token"]=S.csrf;let r=await fetch(url,{credentials:"same-origin",...o,headers:h});if(r.status===401){location.assign("/auth/login");throw Error("Sesión vencida.");}let d=(r.headers.get("content-type")||"").includes("json")?await r.json():{error:await r.text()};if(!r.ok)throw Error(d.error||d.text||"No se pudo completar.");return d;}
 const server=()=>S.d.server, roles=()=>S.d.roles||[], channels=()=>S.d.channels||[];
@@ -54,7 +55,7 @@ function bindRoles(){
  $("#perm-channel").onchange=preview;$("#perm-role").onchange=preview;preview();
 }
 function preview(){let id=$("#perm-channel").value,rid=$("#perm-role").value,c=(S.d.channel_permissions||[]).find(x=>x.id===id),o=c?.overwrites?.find(x=>!x.member&&x.target===rid),node=$("#perm-preview");if(!c){node.textContent="Selecciona un canal.";return;}let bits={view_channel:1<<10,send_messages:1<<11,read_history:1<<16,attach_files:1<<15,add_reactions:1<<18,mention_everyone:1<<17,manage_messages:1<<13,manage_channel:1<<3,create_invites:1<<4};node.innerHTML=PERMS.map(([k,l])=>'<div class="check-row">'+l+'<span class="pill">'+(Number(o?.allow||0)&bits[k]?"Permitir":Number(o?.deny||0)&bits[k]?"Denegar":"Heredar")+'</span></div>').join("");}
-function topbar(){if($("#page-context"))$("#page-context").textContent=server()?.name||"Panel de control";}
+function topbar(){if($("#page-context"))$("#page-context").textContent=S.d?.server?.name||"Panel de control";}
 async function navigate(id){S.section=id;$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.section===id));$("#sidebar")?.classList.remove("open");render();}
 async function loadServer(id){if(!id)return;S.sid=id;$("#section-content").innerHTML='<div class="empty">Cargando servidor…</div>';try{S.d=await api("/api/servers/"+encodeURIComponent(id)+"/dashboard");topbar();render();}catch(e){$("#section-content").innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}}
 async function logout(){try{await api("/api/logout",{method:"POST"});}catch(e){toast(e.message,true);}location.assign("/");}
