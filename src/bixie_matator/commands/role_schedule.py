@@ -260,41 +260,42 @@ def register_role_schedule_commands(bot: Bot) -> None:
 
     @bot.command(
         "role-schedule",
-        "Schedule a safe role assignment or removal in this Matator server",
+        "Programa la asignación o retirada segura de un rol en este servidor Matator",
         options=[
-            {"name": "action", "about": "add, remove, list or cancel", "kind": "text", "required": True},
-            {"name": "member", "about": "Member affected by the scheduled change", "kind": "person"},
-            {"name": "role", "about": "Non-privileged role to add or remove", "kind": "role"},
-            {"name": "minutes", "about": "Delay before the change (1–10080 minutes)", "kind": "number"},
-            {"name": "schedule_id", "about": "Schedule ID to cancel", "kind": "text"},
+            {"name": "action", "about": "agregar, retirar, listar o cancelar", "kind": "text", "required": True},
+            {"name": "member", "about": "Miembro al que se aplicará el cambio programado", "kind": "person"},
+            {"name": "role", "about": "Rol sin permisos privilegiados que quieres asignar o retirar", "kind": "role"},
+            {"name": "minutes", "about": "Tiempo de espera antes del cambio (1–10.080 minutos)", "kind": "number"},
+            {"name": "schedule_id", "about": "ID de la programación que quieres cancelar", "kind": "text"},
         ],
     )
     async def role_schedule(interaction, action, member=None, role=None, minutes=None, schedule_id=None):
         server_id = await _authorise(interaction)
         if not server_id:
             return
-        action_value = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action_value = {"agregar": "add", "retirar": "remove", "listar": "list", "cancelar": "cancel"}.get(action_raw, action_raw)
         if action_value == "list":
             pending = _schedule_list(server_id)
             if not pending:
-                await interaction.reply("There are no pending or failed role schedules in this server.", private=True)
+                await interaction.reply("No hay cambios de roles pendientes ni fallidos en este servidor.", private=True)
                 return
             lines = []
             for item in pending[:10]:
                 role_info = _safe_role(bot, server_id, str(item.get("role_id") or ""))
-                role_name = _clean_label(role_info.get("name")) if role_info else "Unavailable role"
+                role_name = _clean_label(role_info.get("name")) if role_info else "Rol no disponible"
                 due = time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(float(item.get("due_at") or 0)))
                 lines.append(
-                    f"{item.get('id')} · {item.get('action')} {role_name} · "
-                    f"member {item.get('user_id')} · {due} · {item.get('status')}"
+                    f"{item.get('id')} · { {'add': 'asignar', 'remove': 'retirar'}.get(str(item.get('action')), str(item.get('action'))) } {role_name} · "
+                    f"miembro {item.get('user_id')} · {due} · { {'pending': 'pendiente', 'failed': 'fallido', 'completed': 'completado'}.get(str(item.get('status')), str(item.get('status'))) }"
                 )
-            await interaction.reply("**Role schedules**\n" + "\n".join(lines), private=True)
+            await interaction.reply("**Cambios de roles programados**\n" + "\n".join(lines), private=True)
             return
 
         if action_value == "cancel":
             target_id = str(schedule_id or "").strip()
             if not target_id:
-                await interaction.reply("Provide schedule_id to cancel a pending role change.", private=True)
+                await interaction.reply("Indica el schedule_id para cancelar un cambio de rol pendiente.", private=True)
                 return
             cancelled = False
             def cancel(state):
@@ -313,17 +314,17 @@ def register_role_schedule_commands(bot: Bot) -> None:
                 _change_state(cancel)
             except Exception:
                 log.exception("Could not cancel a scheduled role change.")
-                await interaction.reply("The schedule could not be updated.", private=True)
+                await interaction.reply("No se pudo actualizar la programación.", private=True)
                 return
             await interaction.reply(
-                "The role change was cancelled." if cancelled else
-                "No pending schedule with that ID exists in this server.",
+                "Se canceló el cambio de rol." if cancelled else
+                "No existe ningún cambio pendiente con ese ID en este servidor.",
                 private=True,
             )
             return
 
         if action_value not in {"add", "remove"}:
-            await interaction.reply("Choose action add, remove, list or cancel.", private=True)
+            await interaction.reply("Selecciona agregar, retirar, listar o cancelar.", private=True)
             return
         user_id = extract_option_id(member)
         role_id = extract_option_id(role)
@@ -335,26 +336,26 @@ def register_role_schedule_commands(bot: Bot) -> None:
             delay = 0
         if not user_id or not role_id or not 1 <= delay <= _MAX_DELAY_MINUTES:
             await interaction.reply(
-                "For add/remove, choose a member and role and set minutes from 1 to 10080.",
+                "Para agregar o retirar, selecciona un miembro y un rol, e indica entre 1 y 10.080 minutos.",
                 private=True,
             )
             return
         if not _member(bot, server_id, user_id):
             await interaction.reply(
-                "I cannot verify that member in this server's Matator cache.",
+                "No puedo verificar a ese miembro en la caché de Matator de este servidor.",
                 private=True,
             )
             return
         role_record = _safe_role(bot, server_id, role_id)
         if not role_record:
             await interaction.reply(
-                "That role is missing or privileged. Only existing, non-privileged roles can be scheduled.",
+                "Ese rol no existe o tiene permisos privilegiados. Solo se pueden programar roles existentes sin permisos privilegiados.",
                 private=True,
             )
             return
         actor = getattr(interaction, "user", None)
         requested_by = str(actor.get("id") or "") if isinstance(actor, Mapping) else ""
-        await interaction.wait(content="Saving the scheduled role change…", private=True)
+        await interaction.wait(content="Guardando el cambio de rol programado…", private=True)
         try:
             record = _add_schedule(
                 server_id,
@@ -366,11 +367,11 @@ def register_role_schedule_commands(bot: Bot) -> None:
             )
         except Exception:
             log.exception("Could not save a scheduled role change.")
-            await interaction.edit("The role schedule could not be saved.")
+            await interaction.edit("No se pudo guardar el cambio de rol programado.")
             return
         await interaction.edit(
-            f"Scheduled {action_value} for role {_clean_label(role_record.get('name'))} "
-            f"and member {user_id} in {delay} minutes. Schedule ID: {record['id']}."
+            f"Se programó la acción { {'add': 'asignar', 'remove': 'retirar'}.get(action_value, action_value) } del rol {_clean_label(role_record.get('name'))} "
+            f"para el miembro {user_id} dentro de {delay} minutos. ID de la programación: {record['id']}."
         )
 
     @bot.on("READY")
