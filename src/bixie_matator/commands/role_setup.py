@@ -255,19 +255,19 @@ def _picker_components(token: str, roles: list[dict[str, str]], page: int) -> li
     subset = roles[start:start + _MENU_PAGE_SIZE]
     menus = [{
         "id": f"bixie_role_setup_pick:{token}",
-        "hint": "Choose a role",
+        "hint": "Selecciona un rol",
         "choices": [{"value": role["id"], "label": role["name"]} for role in subset],
     }]
     actions = []
     if page > 0:
-        actions.append({"value": "previous", "label": "Previous roles"})
+        actions.append({"value": "previous", "label": "Roles anteriores"})
     if start + _MENU_PAGE_SIZE < len(roles):
-        actions.append({"value": "next", "label": "Next roles"})
-    actions.append({"value": "cancel", "label": "Cancel setup"})
+        actions.append({"value": "next", "label": "Roles siguientes"})
+    actions.append({"value": "cancel", "label": "Cancelar configuración"})
     if actions:
         menus.append({
             "id": f"bixie_role_setup_page:{token}",
-            "hint": "More role setup actions",
+            "hint": "Más acciones para configurar roles",
             "choices": actions,
         })
     return menus
@@ -276,7 +276,7 @@ def _picker_components(token: str, roles: list[dict[str, str]], page: int) -> li
 async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: bool = False) -> None:
     draft = _get_draft(interaction, token)
     if not draft:
-        await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+        await interaction.reply("El borrador de este panel de roles venció o pertenece a otra persona. Ejecuta /role-setup otra vez.", private=True)
         return
     roles = _available_roles(bot, draft["server_id"])
     if not roles:
@@ -313,11 +313,11 @@ def _role_preview(draft: Mapping[str, Any]) -> str:
 def _role_preview_menu(token: str) -> list[dict[str, Any]]:
     return [{
         "id": f"bixie_role_setup_action:{token}",
-        "hint": "Choose what to do with this reaction-role panel",
+        "hint": "Elige qué hacer con este panel de roles por reacción",
         "choices": [
-            {"value": "add", "label": "Add another role"},
-            {"value": "publish", "label": "Publish panel"},
-            {"value": "cancel", "label": "Cancel setup"},
+            {"value": "add", "label": "Añadir otro rol"},
+            {"value": "publish", "label": "Publicar panel"},
+            {"value": "cancel", "label": "Cancelar configuración"},
         ],
     }]
 
@@ -662,7 +662,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         channel_id = str(getattr(interaction, "channel_id", None) or "")
         creator_id = _interaction_user_id(interaction)
         if not channel_id or not creator_id:
-            await interaction.reply("Run /role-setup in the server channel where the panel should be published.", private=True)
+            await interaction.reply("Ejecuta /role-setup en el canal del servidor donde quieras publicar el panel.", private=True)
             return
         _prune_drafts()
         token = secrets.token_urlsafe(9)
@@ -682,19 +682,19 @@ def register_role_setup_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _get_draft(interaction, token)
         if not draft:
-            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            await interaction.reply("El borrador de este panel de roles venció o pertenece a otra persona. Ejecuta /role-setup otra vez.", private=True)
             return
         selected = interaction.values[0] if getattr(interaction, "values", None) else None
         role_id = extract_option_id(selected)
         role_name = _role_name(bot, draft["server_id"], role_id or "")
         if not role_id or not role_name:
-            await interaction.reply("Choose a role that still exists in this server.", private=True)
+            await interaction.reply("Selecciona un rol that still exists in this server.", private=True)
             return
         if any(entry["role_id"] == role_id for entry in draft["roles"]):
             await _show_role_preview(interaction, token, draft)
             return
         if len(draft["roles"]) >= _MAX_PANEL_ROLES:
-            await interaction.reply(f"A reaction panel can contain up to {_MAX_PANEL_ROLES} roles.", private=True)
+            await interaction.reply(f"Un panel de reacciones puede contener como máximo {_MAX_PANEL_ROLES} roles.", private=True)
             return
         draft["pending_role"] = {"role_id": role_id, "role_name": role_name}
         draft["created_at"] = time.monotonic()
@@ -735,11 +735,11 @@ def register_role_setup_commands(bot: Bot) -> None:
                 )
         except ChatInputCancelled:
             draft["pending_role"] = None
-            await bot.messages.send(draft["channel_id"], "Reaction-role setup cancelled.")
+            await bot.messages.send(draft["channel_id"], "Se canceló la configuración del panel de roles por reacción.")
             _DRAFTS.pop(token, None)
         except (ChatInputBusy, ChatInputTimeout, ChatInputError) as error:
             draft["pending_role"] = None
-            await bot.messages.send(draft["channel_id"], "Reaction-role setup stopped: " + str(error)[:350])
+            await bot.messages.send(draft["channel_id"], "La configuración del panel de roles por reacción se detuvo: " + str(error)[:350])
             _DRAFTS.pop(token, None)
 
     @bot.menu("bixie_role_setup_page")
@@ -747,15 +747,15 @@ def register_role_setup_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _get_draft(interaction, token)
         if not draft:
-            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            await interaction.reply("El borrador de este panel de roles venció o pertenece a otra persona. Ejecuta /role-setup otra vez.", private=True)
             return
         action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         if action == "cancel":
             _DRAFTS.pop(token, None)
-            await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
+            await interaction.update("Se canceló la configuración del panel de roles por reacción.", menus=[], buttons=[], private=True)
             return
         if action not in {"next", "previous"}:
-            await interaction.reply("Choose Next roles, Previous roles or Cancel setup.", private=True)
+            await interaction.reply("Choose Roles siguientes, Roles anteriores or Cancelar configuración.", private=True)
             return
         roles = _available_roles(bot, draft["server_id"])
         maximum = max(0, (len(roles) - 1) // _MENU_PAGE_SIZE)
@@ -767,7 +767,7 @@ def register_role_setup_commands(bot: Bot) -> None:
     async def cancel_reaction_roles(interaction):
         token = str(getattr(interaction, "argument", "") or "")
         _DRAFTS.pop(token, None)
-        await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
+        await interaction.update("Se canceló la configuración del panel de roles por reacción.", menus=[], buttons=[], private=True)
 
     @bot.menu("bixie_role_setup_action")
     async def reaction_role_action(interaction):
@@ -775,24 +775,24 @@ def register_role_setup_commands(bot: Bot) -> None:
         action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         draft = _get_draft(interaction, token)
         if not draft:
-            await interaction.reply("This role panel draft expired or belongs to someone else. Run /role-setup again.", private=True)
+            await interaction.reply("El borrador de este panel de roles venció o pertenece a otra persona. Ejecuta /role-setup otra vez.", private=True)
             return
         if action == "cancel":
             _DRAFTS.pop(token, None)
-            await interaction.update("Reaction-role setup cancelled.", menus=[], buttons=[], private=True)
+            await interaction.update("Se canceló la configuración del panel de roles por reacción.", menus=[], buttons=[], private=True)
             return
         if action == "add":
             if len(draft["roles"]) >= _MAX_PANEL_ROLES:
-                await interaction.reply(f"A panel can contain up to {_MAX_PANEL_ROLES} roles.", private=True)
+                await interaction.reply(f"Un panel puede contener como máximo {_MAX_PANEL_ROLES} roles.", private=True)
                 return
             draft["role_page"] = 0
             await _show_role_picker(interaction, bot, token, update=True)
             return
         if action != "publish" or not draft["roles"]:
-            await interaction.reply("Add at least one role before publishing the panel.", private=True)
+            await interaction.reply("Añade al menos un rol antes de publicar el panel.", private=True)
             return
 
-        await interaction.wait(content="Publishing the reaction-role panel…", private=True)
+        await interaction.wait(content="Publicando el panel de roles por reacción…", private=True)
         lines = [
             "React with the emoji beside a role to receive it. Remove the reaction to remove the role.",
             "",
@@ -862,7 +862,7 @@ def register_role_setup_commands(bot: Bot) -> None:
     @bot.command(
         "autorole-add",
         "Give this role automatically to members who join from now on",
-        options=[{"name": "role", "about": "Role to assign to new members", "kind": "role", "required": True}],
+        options=[{"name": "role", "about": "Rol que se asignará a los nuevos miembros", "kind": "role", "required": True}],
     )
     async def autorole_add(interaction, role):
         server_id = await _authorise(interaction)
@@ -871,7 +871,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         role_id = extract_option_id(role)
         role_name = _role_name(bot, server_id, role_id or "")
         if not role_id or not role_name:
-            await interaction.reply("Choose a role that exists in this server. The @everyone role cannot be an autorole.", private=True)
+            await interaction.reply("Selecciona un rol that exists in this server. The @everyone role cannot be an autorole.", private=True)
             return
 
         def add_role(state):
@@ -884,7 +884,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         try:
             added = _change_state(add_role)
         except Exception:
-            await interaction.reply("I could not save the autorole configuration.", private=True)
+            await interaction.reply("No se pudo guardar la configuración de autorroles.", private=True)
             return
         await interaction.reply(
             f"**{role_name}** will be assigned automatically to members who join from now on."
@@ -895,7 +895,7 @@ def register_role_setup_commands(bot: Bot) -> None:
     @bot.command(
         "autorole-remove",
         "Stop assigning a role automatically to new members",
-        options=[{"name": "role", "about": "Autorole to remove", "kind": "role", "required": True}],
+        options=[{"name": "role", "about": "Autorrol que quieres retirar", "kind": "role", "required": True}],
     )
     async def autorole_remove(interaction, role):
         server_id = await _authorise(interaction)
@@ -903,7 +903,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             return
         role_id = extract_option_id(role)
         if not role_id:
-            await interaction.reply("Choose a valid role.", private=True)
+            await interaction.reply("Selecciona un rol válido.", private=True)
             return
 
         def remove_role(state):
@@ -916,7 +916,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         try:
             removed = _change_state(remove_role)
         except Exception:
-            await interaction.reply("I could not save the autorole configuration.", private=True)
+            await interaction.reply("No se pudo guardar la configuración de autorroles.", private=True)
             return
         await interaction.reply(
             "That autorole has been removed. Existing members keep the role."
@@ -924,7 +924,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             private=True,
         )
 
-    @bot.command("autorole-list", "List this server's automatic join roles")
+    @bot.command("autorole-list", "Muestra los roles que se asignan automáticamente al entrar")
     async def autorole_list(interaction):
         server_id = await _authorise(interaction)
         if not server_id:
@@ -933,9 +933,9 @@ def register_role_setup_commands(bot: Bot) -> None:
         role_ids = state["autoroles"].get(server_id, [])
         names = [name for role_id in role_ids if (name := _role_name(bot, server_id, str(role_id)))]
         if not names:
-            await interaction.reply("No autoroles are configured for this server.", private=True)
+            await interaction.reply("Este servidor no tiene autorroles configurados.", private=True)
             return
-        await interaction.reply("**Autoroles for new members**\n" + "\n".join(f"• {name}" for name in names), private=True)
+        await interaction.reply("**Autorroles para nuevos miembros**\n" + "\n".join(f"• {name}" for name in names), private=True)
 
     @bot.on("MEMBER_JOIN")
     async def assign_join_roles(event):
@@ -946,8 +946,8 @@ def register_role_setup_commands(bot: Bot) -> None:
         "counter-setup",
         "Create a live counter using a new or existing text channel",
         options=[
-            {"name": "channel", "about": "Existing text channel (leave blank to open the setup wizard)", "kind": "channel", "required": False},
-            {"name": "kind", "about": "Counter type", "kind": "text", "required": False,
+            {"name": "channel", "about": "Canal de texto existente (déjalo vacío para abrir el asistente)", "kind": "channel", "required": False},
+            {"name": "kind", "about": "Tipo de contador", "kind": "text", "required": False,
              "choices": ["members", "channels", "roles"]},
         ],
     )
@@ -970,7 +970,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                 None,
             )
             if not selected:
-                await interaction.reply("Choose an existing text, announcement or forum channel from this Matator server.", private=True)
+                await interaction.reply("Selecciona un canal de texto, anuncios o foro de este servidor de Matator.", private=True)
                 return
             await interaction.wait(
                 content="Configurando el contador en el canal seleccionado…",
@@ -980,7 +980,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                 ok, message = await _apply_counter(bot, server_id, channel_id, kind, selected)
             except Exception:
                 log.exception("Could not configure an existing counter.")
-                await interaction.edit("I could not configure that counter. The saved settings were left unchanged.")
+                await interaction.edit("No se pudo configurar el contador. Se conservaron los ajustes anteriores.")
                 return
             await interaction.edit(message)
             return
@@ -997,11 +997,11 @@ def register_role_setup_commands(bot: Bot) -> None:
             "Bixie · Counter Setup\nChoose what the channel should count.",
             menus=[{
                 "id": f"bixie_counter_setup_kind:{token}",
-                "hint": "Choose a counter type",
+                "hint": "Selecciona un tipo de contador",
                 "choices": [
-                    {"value": "members", "label": "👥 Member count"},
-                    {"value": "channels", "label": "💬 Channel count"},
-                    {"value": "roles", "label": "🎭 Role count"},
+                    {"value": "members", "label": "👥 Cantidad de miembros"},
+                    {"value": "channels", "label": "💬 Cantidad de canales"},
+                    {"value": "roles", "label": "🎭 Cantidad de roles"},
                 ],
             }],
             private=True,
@@ -1012,11 +1012,11 @@ def register_role_setup_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _counter_draft_for(interaction, token)
         if not draft:
-            await interaction.reply("This counter setup expired or belongs to another member. Run /counter-setup again.", private=True)
+            await interaction.reply("La configuración del contador venció o pertenece a otra persona. Ejecuta /counter-setup otra vez.", private=True)
             return
         kind = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         if kind not in _COUNTERS:
-            await interaction.reply("Choose members, channels or roles.", private=True)
+            await interaction.reply("Selecciona miembros, canales o roles.", private=True)
             return
         if _counter_value(bot, str(draft["server_id"]), kind) is None:
             await interaction.reply(
@@ -1027,14 +1027,14 @@ def register_role_setup_commands(bot: Bot) -> None:
         draft["kind"] = kind
         draft["created_at"] = time.monotonic()
         await interaction.update(
-            f"Counter type: **{_COUNTERS[kind][1]}**\nChoose an existing channel or create a new counter channel.",
+            f"Tipo de contador: **{_COUNTERS[kind][1]}**\nChoose an existing channel or create a new counter channel.",
             menus=[{
                 "id": f"bixie_counter_setup_mode:{token}",
-                "hint": "Choose how to set up the counter",
+                "hint": "Elige cómo configurar el contador",
                 "choices": [
-                    {"value": "existing", "label": "Use an existing channel"},
-                    {"value": "create", "label": "Create a new channel"},
-                    {"value": "cancel", "label": "Cancel setup"},
+                    {"value": "existing", "label": "Usar un canal existente"},
+                    {"value": "create", "label": "Crear un canal nuevo"},
+                    {"value": "cancel", "label": "Cancelar configuración"},
                 ],
             }],
             buttons=[],
@@ -1045,12 +1045,12 @@ def register_role_setup_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _counter_draft_for(interaction, token)
         if not draft:
-            await interaction.reply("This counter setup expired or belongs to another member. Run /counter-setup again.", private=True)
+            await interaction.reply("La configuración del contador venció o pertenece a otra persona. Ejecuta /counter-setup otra vez.", private=True)
             return
         mode = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         if mode == "cancel":
             _COUNTER_DRAFTS.pop(token, None)
-            await interaction.update("Counter setup cancelled.", menus=[], buttons=[])
+            await interaction.update("Se canceló la configuración del contador.", menus=[], buttons=[])
             return
         if mode == "create":
             try:
@@ -1103,18 +1103,18 @@ def register_role_setup_commands(bot: Bot) -> None:
                     await bot.messages.send(session.channel_id, message)
             except ChatInputCancelled:
                 _COUNTER_DRAFTS.pop(token, None)
-                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Counter setup cancelled.")
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Se canceló la configuración del contador.")
             except ChatInputBusy as error:
                 await interaction.reply(str(error), private=True)
             except ChatInputTimeout:
                 _COUNTER_DRAFTS.pop(token, None)
-                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Counter setup expired because no answer was received.")
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador venció porque no se recibió una respuesta.")
             except ChatInputError as error:
                 _COUNTER_DRAFTS.pop(token, None)
-                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Counter setup stopped: " + str(error)[:350])
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador se detuvo: " + str(error)[:350])
             return
         if mode != "existing":
-            await interaction.reply("Choose an existing channel, create a new one or cancel.", private=True)
+            await interaction.reply("Selecciona un canal existente, crea uno nuevo o cancela.", private=True)
             return
 
         channels = _counter_channels(bot, str(draft["server_id"]))
@@ -1123,10 +1123,10 @@ def register_role_setup_commands(bot: Bot) -> None:
                 "I could not find an existing text, announcement or forum channel. Create a new counter channel instead.",
                 menus=[{
                     "id": f"bixie_counter_setup_mode:{token}",
-                    "hint": "Counter setup",
+                    "hint": "Configuración del contador",
                     "choices": [
-                        {"value": "create", "label": "Create new counter channel"},
-                        {"value": "cancel", "label": "Cancel setup"},
+                        {"value": "create", "label": "Crear un canal nuevo para el contador"},
+                        {"value": "cancel", "label": "Cancelar configuración"},
                     ],
                 }],
                 buttons=[],
@@ -1137,15 +1137,15 @@ def register_role_setup_commands(bot: Bot) -> None:
             menus=[
                 {
                     "id": f"bixie_counter_setup_channel:{token}",
-                    "hint": "Choose an existing text channel",
+                    "hint": "Selecciona un canal de texto existente",
                     "choices": [{"value": item["id"], "label": f"#{item['name']}"[:80]} for item in channels[:25]],
                 },
                 {
                     "id": f"bixie_counter_setup_mode:{token}",
                     "hint": "More counter setup actions",
                     "choices": [
-                        {"value": "create", "label": "Create new counter channel"},
-                        {"value": "cancel", "label": "Cancel setup"},
+                        {"value": "create", "label": "Crear un canal nuevo para el contador"},
+                        {"value": "cancel", "label": "Cancelar configuración"},
                     ],
                 },
             ],
@@ -1157,7 +1157,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _counter_draft_for(interaction, token)
         if not draft:
-            await interaction.reply("This counter setup expired or belongs to another member. Run /counter-setup again.", private=True)
+            await interaction.reply("La configuración del contador venció o pertenece a otra persona. Ejecuta /counter-setup otra vez.", private=True)
             return
         channel_id = str((getattr(interaction, "values", []) or [""])[0])
         selected = next(
@@ -1178,7 +1178,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         except Exception:
             log.exception("Could not configure a selected counter channel.")
             await interaction.edit(
-                "I could not configure that counter. The saved settings were left unchanged.",
+                "No se pudo configurar el contador. Se conservaron los ajustes anteriores.",
                 buttons=[],
                 menus=[],
             )
@@ -1188,7 +1188,7 @@ def register_role_setup_commands(bot: Bot) -> None:
     @bot.command(
         "counter-remove",
         "Stop updating a channel counter and restore its previous name",
-        options=[{"name": "channel", "about": "Counter channel to restore", "kind": "channel", "required": True}],
+        options=[{"name": "channel", "about": "Canal cuyo nombre quieres restaurar", "kind": "channel", "required": True}],
     )
     async def counter_remove(interaction, channel):
         server_id = await _authorise_counter(interaction)
@@ -1196,7 +1196,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             return
         channel_id = extract_option_id(channel)
         if not channel_id:
-            await interaction.reply("Choose a valid channel.", private=True)
+            await interaction.reply("Selecciona un canal válido.", private=True)
             return
         state = _read_state()
         existing = next(
@@ -1208,7 +1208,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             None,
         )
         if not existing:
-            await interaction.reply("That channel is not configured as a counter.", private=True)
+            await interaction.reply("Ese canal no está configurado como contador.", private=True)
             return
 
         original_name = str(existing.get("original_name") or "counter")
@@ -1235,7 +1235,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             _change_state(remove_counter)
         except ApiError as error:
             log.warning("Matador rejected counter restoration (HTTP %s) for %s.", error.status, channel_id)
-            await interaction.edit(f"Matator rejected the channel rename (HTTP {error.status}). The counter remains configured so it can be retried.")
+            await interaction.edit(f"Matator rechazó el cambio de nombre del canal (HTTP {error.status}). El contador sigue configurado y puedes volver a intentarlo.")
             return
         except Exception:
             log.exception("Could not remove a counter cleanly.")
@@ -1244,9 +1244,9 @@ def register_role_setup_commands(bot: Bot) -> None:
                     await bot.channels.edit(channel_id, name=old_label)
                 except Exception:
                     log.exception("Could not restore the active counter name after removal failed.")
-            await interaction.edit("The counter could not be removed cleanly. Its previous configuration was retained where possible.")
+            await interaction.edit("No se pudo eliminar el contador por completo. Se conservó la configuración anterior siempre que fue posible.")
             return
-        await interaction.edit("Counter removed and the channel's previous name restored.")
+        await interaction.edit("Se eliminó el contador y se restauró el nombre anterior del canal.")
 
     async def refresh_counter_event(event, *, server_key="server_id"):
         if isinstance(event, Mapping):
