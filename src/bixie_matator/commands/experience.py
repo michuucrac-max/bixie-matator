@@ -232,7 +232,7 @@ async def _on_message_create(bot: Any, message: Mapping[str, Any]) -> None:
         await bot.messages.send(
             str(channel_id),
             f"✨ ¡{name} alcanzó el nivel {awarded['new_level']}! "
-            f"They now have {awarded['xp']} XP.",
+            f"Ahora tiene {awarded['xp']} XP.",
         )
     except ApiError as error:
         log.warning("Matador rejected an experience level-up message (HTTP %s).", error.status)
@@ -254,7 +254,7 @@ async def _show_rank(interaction: Any, bot: Any, server_id: str, user_id: str) -
     await interaction.reply(
         f"**{name} · Nivel {level}**\n"
         f"Experiencia: **{xp}** · Faltan {needed} XP para el nivel {level + 1}\n"
-        f"Messages counted: **{messages}**",
+        f"Mensajes contabilizados: **{messages}**",
         private=True,
     )
 
@@ -422,7 +422,7 @@ def register_experience_commands(bot: Bot) -> None:
         lines = []
         for position, (user_id, xp) in enumerate(ranked, start=1):
             name = _member_name(bot, server_id, user_id)
-            lines.append(f"**{position}. {name}** — Level {level_for_xp(xp)} · {xp} XP")
+            lines.append(f"**{position}. {name}** — Nivel {level_for_xp(xp)} · {xp} XP")
         await interaction.reply("**Clasificación de experiencia de Matator**\n" + "\n".join(lines), private=True)
 
     @bot.on("MESSAGE_CREATE")
