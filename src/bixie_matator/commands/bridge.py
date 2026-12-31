@@ -424,7 +424,7 @@ def register_bridge_commands(bot: Bot) -> None:
                 "kind": "text",
                 "required": True,
                 # matador-chat 0.5.x defines choices as plain strings, not Discord-style maps.
-                "choices": ["setup", "status", "disconnect"],
+                "choices": ["configurar", "estado", "desconectar"],
             },
             {
                 "name": "discord_invite",
@@ -448,7 +448,8 @@ def register_bridge_commands(bot: Bot) -> None:
                 private=True,
             )
             return
-        selected_action = str(action or "").strip().lower()
+        selected_raw = str(action or "").strip().casefold()
+        selected_action = {"configurar": "setup", "estado": "status", "desconectar": "disconnect"}.get(selected_raw, selected_raw)
         if selected_action == "setup":
             try:
                 channel_id = _resolve_interaction_channel_id(interaction, server_id)
