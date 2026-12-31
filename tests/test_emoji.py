@@ -129,7 +129,7 @@ class EmojiCommandTests(unittest.IsolatedAsyncioTestCase):
         bot = self.make_bot()
         interaction = FakeInteraction(permissions=1 << 2)
         await bot._handlers[("command", "emoji")](interaction, action="add", name="new")
-        self.assertIn("Admin or Manage server", interaction.replies[0][0])
+        self.assertIn("Gestionar servidor", interaction.replies[0][0])
         self.assertFalse(interaction.waits)
 
     async def test_add_emoji_rejects_non_image_before_media_upload(self):
@@ -143,7 +143,7 @@ class EmojiCommandTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "emoji")](interaction, action="add", name="new")
         self.assertFalse(bot.files.downloaded)
         self.assertFalse(bot.files.uploaded)
-        self.assertIn("Only PNG, JPEG, WebP and GIF", interaction.edits[-1][0])
+        self.assertIn("Solo se admiten imágenes PNG, JPEG, WebP y GIF", interaction.edits[-1][0])
 
     async def test_add_emoji_checks_image_size_limit(self):
         incoming = {
@@ -164,7 +164,7 @@ class EmojiCommandTests(unittest.IsolatedAsyncioTestCase):
         bot = self.make_bot()
         interaction = FakeInteraction()
         await bot._handlers[("command", "emoji")](interaction, action="add", name="wave")
-        self.assertIn("already exists", interaction.replies[0][0])
+        self.assertIn("ya existe", interaction.replies[0][0])
         self.assertFalse(interaction.waits)
 
     async def test_list_reads_cached_emoji_names_privately(self):
@@ -186,7 +186,7 @@ class EmojiCommandTests(unittest.IsolatedAsyncioTestCase):
         bot = self.make_bot()
         interaction = FakeInteraction()
         await bot._handlers[("command", "emoji")](interaction, action="delete", name="unknown")
-        self.assertIn("not present", interaction.replies[0][0])
+        self.assertIn("no está en la caché", interaction.replies[0][0])
         self.assertFalse(bot.servers.deleted)
 
     def test_module_registers_one_native_emoji_command(self):
