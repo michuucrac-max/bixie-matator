@@ -133,9 +133,12 @@ class BirthdayTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_message_is_sent_without_a_configured_channel(self):
         birthday._change_server(
             "server-1",
-            lambda config: config["members"].update({
-                "member-1": {"date": "12-31", "last_announced": None},
-            }),
+            lambda config: (
+                config.update({"channel_id": None, "timezone": "UTC"}),
+                config["members"].update({
+                    "member-1": {"date": "12-31", "last_announced": None},
+                }),
+            ),
         )
         now = datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc).timestamp()
         result = await birthday._run_due_once(self.bot, now=now)
@@ -179,6 +182,10 @@ class BirthdayTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("text channel", invalid.replies[0][0])
 
     async def test_time_zone_is_validated_before_persisting(self):
+        birthday._change_server(
+            "server-1",
+            lambda config: config.update({"timezone": "UTC"}),
+        )
         bot = Bot("test-token", app="test-application", test_server="test-server")
         bot.cache = self.bot.cache
         birthday.register_birthday_commands(bot)
