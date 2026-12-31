@@ -946,7 +946,7 @@ def register_channel_permission_commands(bot: Bot) -> None:
                 return
             except Exception as error:
                 log.exception("Could not update private Matator channel access.")
-                await interaction.edit(str(error) or "Private channel access could not be updated.")
+                await interaction.edit("Bixie could not finish the private-channel update. Check the channel permissions before retrying.")
                 return
             await interaction.edit(result_text)
             return
