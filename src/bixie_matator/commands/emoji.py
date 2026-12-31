@@ -230,9 +230,10 @@ def register_emoji_commands(bot: Bot) -> None:
                 await bot.messages.send(dm_id, f"Matator rechazó la operación del emoji (HTTP {error.status}).")
             await interaction.edit(f"Matator rechazó la operación del emoji (HTTP {error.status}).")
         except (ValueError, TypeError) as error:
+            message = str(error) if isinstance(error, ValueError) else "No se pudo procesar la imagen del emoji. Comprueba el formato y el tamaño e inténtalo de nuevo."
             if dm_id:
-                await bot.messages.send(dm_id, "No se pudo procesar la imagen del emoji. Comprueba el formato y el tamaño e inténtalo de nuevo.")
-            await interaction.edit("No se pudo procesar la imagen del emoji. Comprueba el formato y el tamaño e inténtalo de nuevo.")
+                await bot.messages.send(dm_id, message)
+            await interaction.edit(message)
         except Exception:
             log.exception("No se pudo añadir un emoji al servidor Matator.")
             if dm_id:
