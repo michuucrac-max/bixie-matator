@@ -243,7 +243,9 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         )
         everyone = self.get_overwrite("channel-public", "server-1")
         self.assertTrue(int(everyone["deny"]) & int(Permissions.SEND_MESSAGES))
-        self.assertIsNone(self.get_overwrite("channel-public", "role-allowed"))
+        role_rule = self.get_overwrite("channel-public", "role-allowed")
+        self.assertTrue(int(role_rule["allow"]) & int(Permissions.VIEW_CHANNELS))
+        self.assertTrue(int(role_rule["allow"]) & int(Permissions.SEND_MESSAGES))
 
     async def test_inherit_removes_only_selected_bit_and_preserves_other_channel_bits(self):
         interaction = FakeInteraction()
