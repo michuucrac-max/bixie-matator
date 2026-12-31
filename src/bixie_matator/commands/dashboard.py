@@ -13,7 +13,26 @@ from typing import Any
 
 from matador import Bot
 
-from .roles import extract_server_id
+from .roles import (
+    ADMIN_PERMISSION as ROLE_ADMIN_PERMISSION,
+    MANAGE_ROLES_PERMISSION,
+    extract_permission_mask,
+    extract_server_id,
+    has_manage_roles,
+)
+from .experience import (
+    _authorise_manage_server as _authorise_experience,
+    _change_server as _change_experience_server,
+    _channel_belongs_to_server as _experience_channel_belongs_to_server,
+    _read_state as _read_experience_state,
+)
+from .security import (
+    MANAGE_SERVER as SECURITY_MANAGE_SERVER,
+    _authorise as _authorise_security,
+    _change_server as _change_security_server,
+    _server_config as _security_server_config,
+    _valid_text_channel as _security_valid_text_channel,
+)
 from .channel_permissions import (
     CHANNEL_PERMISSION_TABLE,
     MANAGE_CHANNELS_PERMISSION,
@@ -549,6 +568,599 @@ async def _channel_permission_operation(
     await _show_channel_permission_panel(interaction, bot, token, notice=result, deferred=deferred)
 
 
+# ── Interactive role administration ──────────────────────────────────────
+
+_ROLE_ACTIONS = [
+    {"value": "create", "label": "Crear rol"},
+    {"value": "rename", "label": "Cambiar nombre"},
+    {"value": "delete", "label": "Eliminar rol"},
+    {"value": "refresh", "label": "Actualizar lista"},
+]
+
+
+def _role_permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        return None
+    data = getattr(interaction, "data", None)
+    permissions = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    if _server_id(interaction) != str(session.get("server_id") or ""):
+        return None
+    if not has_manage_roles(permissions):
+        return None
+    return token, session
+
+
+def _dashboard_role_records(bot: Any, server_id: str) -> list[Mapping[str, Any]]:
+    server = _permission_server_cache(bot, server_id)
+    roles = server.get("roles", []) if isinstance(server, Mapping) else []
+    if not isinstance(roles, list):
+        return []
+    visible = [
+        item for item in roles
+        if isinstance(item, Mapping)
+        and item.get("id")
+        and str(item.get("id")) != server_id
+        and str(item.get("name") or "").casefold() != "@everyone"
+    ]
+
+    def position(item: Mapping[str, Any]) -> int:
+        try:
+            return int(item.get("position") or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    visible.sort(key=position, reverse=True)
+    return visible
+
+
+def _dashboard_role_choices(records: list[Mapping[str, Any]]) -> list[dict[str, str]]:
+    return [
+        {
+            "value": str(item["id"]),
+            "label": str(item.get("name") or "Rol sin nombre")[:80],
+        }
+        for item in records[:25]
+    ]
+
+
+async def _show_roles_panel(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+    deferred: bool = False,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply(
+            "Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard para abrir uno nuevo.",
+            private=True,
+        )
+        return
+    data = getattr(interaction, "data", None)
+    permissions = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    if _server_id(interaction) != str(session.get("server_id") or "") or not has_manage_roles(permissions):
+        await interaction.reply(
+            "Necesitas el permiso Administrar roles o Administrador en este servidor Matator.",
+            private=True,
+        )
+        return
+
+    server_id = str(session["server_id"])
+    records = _dashboard_role_records(bot, server_id)
+    selected_id = str(session.get("selected_role") or "")
+    selected = next((item for item in records if str(item.get("id")) == selected_id), None)
+    if not selected:
+        session.pop("selected_role", None)
+        selected_id = ""
+    role_choices = _dashboard_role_choices(records)
+    menus: list[dict[str, Any]] = [
+        {
+            "id": f"bixie_dashboard_roles_pick:{token}",
+            "hint": "Selecciona el rol que quieres administrar",
+            "choices": role_choices or [{"value": "none", "label": "No hay roles disponibles"}],
+        },
+        _channel_permission_navigation(token),
+    ]
+    actions = [{"value": "create", "label": "Crear rol"}, {"value": "refresh", "label": "Actualizar lista"}]
+    if selected:
+        actions[1:1] = [
+            {"value": "rename", "label": "Cambiar nombre"},
+            {"value": "delete", "label": "Eliminar rol"},
+        ]
+    menus.append({
+        "id": f"bixie_dashboard_roles_action:{token}",
+        "hint": "Selecciona una acción para los roles",
+        "choices": actions,
+    })
+
+    body = [
+        f"Roles disponibles en la caché de Matator: **{len(records)}**.",
+        "La administración de roles se limita a este servidor y requiere Administrar roles o Administrador.",
+    ]
+    if selected:
+        raw_permissions = selected.get("permissions")
+        permission_text = (
+            str(raw_permissions)
+            if raw_permissions is not None
+            else "no disponible en la caché"
+        )
+        try:
+            position = int(selected.get("position") or 0)
+        except (TypeError, ValueError):
+            position = 0
+        body.extend([
+            "",
+            f"**Rol seleccionado:** {str(selected.get('name') or 'Rol sin nombre')[:100]}",
+            f"Posición: {position}",
+            f"Máscara nativa de permisos: {permission_text}",
+            "",
+            "El panel permite crear, renombrar y eliminar roles. La máscara se muestra como dato nativo y no se interpreta ni modifica aquí.",
+        ])
+    else:
+        body.extend(["", "Selecciona un rol para ver sus datos o utiliza Crear rol para añadir uno nuevo."])
+    if len(records) > 25:
+        body.append(f"El selector muestra los primeros 25 roles de {len(records)}.")
+    if session.get("pending_role_delete"):
+        pending = next(
+            (item for item in records if str(item.get("id")) == str(session["pending_role_delete"])),
+            None,
+        )
+        if pending:
+            body.extend([
+                "",
+                f"**Confirmación necesaria:** vas a eliminar el rol {str(pending.get('name') or 'seleccionado')[:80]}.",
+            ])
+            menus.append({
+                "id": f"bixie_dashboard_roles_confirm:{token}",
+                "hint": "Confirma o cancela la eliminación",
+                "choices": [
+                    {"value": "confirm", "label": "Confirmar eliminación"},
+                    {"value": "cancel", "label": "Cancelar"},
+                ],
+            })
+        else:
+            session.pop("pending_role_delete", None)
+    if notice:
+        body.insert(0, notice)
+    cards = [{
+        "title": "Roles y permisos",
+        "text": "\n".join(body),
+        "color": "#7653c9",
+    }]
+    if deferred:
+        await interaction.edit(cards=cards, menus=menus, buttons=[])
+    else:
+        await interaction.update(cards=cards, menus=menus, buttons=[])
+
+
+async def _open_role_name_form(interaction: Any, token: str, *, rename: bool) -> None:
+    role_id = ""
+    title = "Crear rol"
+    form_id = "bixie_dashboard_role_create"
+    if rename:
+        session = _session_for(interaction, token)
+        role_id = str(session.get("selected_role") or "") if session else ""
+        if not role_id:
+            await interaction.reply("Selecciona primero el rol que quieres renombrar.", private=True)
+            return
+        title = "Cambiar nombre del rol"
+        form_id = "bixie_dashboard_role_rename"
+    if rename:
+        await interaction.show_form(
+            f"{form_id}:{token}",
+            title,
+            [{"id": "name", "label": "Nuevo nombre del rol"}],
+        )
+    else:
+        await interaction.show_form(
+            f"{form_id}:{token}",
+            title,
+            [{"id": "name", "label": "Nombre del rol"}],
+        )
+
+
+async def _submit_role_name(
+    interaction: Any,
+    bot: Any,
+    *,
+    rename: bool,
+) -> None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply(
+            "Este formulario venció o pertenece a otra persona o servidor. Ejecuta /dashboard para abrir uno nuevo.",
+            private=True,
+        )
+        return
+    data = getattr(interaction, "data", None)
+    permissions = extract_permission_mask(data if isinstance(data, Mapping) else {})
+    if _server_id(interaction) != str(session.get("server_id") or "") or not has_manage_roles(permissions):
+        await interaction.reply("Necesitas Administrar roles o Administrador para cambiar roles.", private=True)
+        return
+    options = getattr(interaction, "options", None)
+    options = options if isinstance(options, Mapping) else {}
+    name = str(options.get("name") or "").strip()
+    if not name or len(name) > 100:
+        await interaction.reply("El nombre debe tener entre 1 y 100 caracteres.", private=True)
+        return
+
+    server_id = str(session["server_id"])
+    role_id = str(session.get("selected_role") or "")
+    if rename and not any(str(item.get("id")) == role_id for item in _dashboard_role_records(bot, server_id)):
+        await interaction.reply("El rol seleccionado ya no existe en la caché de este servidor.", private=True)
+        return
+
+    await interaction.wait(content="Guardando el rol…", update=True)
+    try:
+        if rename:
+            await bot.roles.edit(server_id, role_id, name=name)
+            notice = "Se solicitó el cambio de nombre del rol. La caché se actualizará cuando Matator envíe el evento correspondiente."
+        else:
+            await bot.roles.create(server_id, name=name, permissions="0")
+            notice = "Se creó el rol sin permisos adicionales. La lista se actualizará cuando Matator sincronice la caché."
+    except ApiError as error:
+        notice = f"Matator rechazó la operación del rol (HTTP {error.status}). Revisa los permisos del bot y la jerarquía de roles."
+    except Exception:
+        notice = "No se pudo completar la operación del rol. No se confirmó ningún cambio."
+    if not rename:
+        session.pop("selected_role", None)
+    await _show_roles_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+# ── Interactive experience and security controls ─────────────────────────
+
+def _dashboard_text_channels(bot: Any, server_id: str) -> list[Mapping[str, Any]]:
+    server = _permission_server_cache(bot, server_id)
+    channels = server.get("channels", []) if isinstance(server, Mapping) else []
+    if not isinstance(channels, list):
+        return []
+    return [
+        item for item in channels
+        if isinstance(item, Mapping)
+        and item.get("id")
+        and str(item.get("kind") or item.get("type") or "text").casefold()
+        in {"text", "announcement", "forum"}
+    ]
+
+
+def _dashboard_channel_name(bot: Any, server_id: str, channel_id: Any) -> str:
+    target = str(channel_id or "")
+    if not target:
+        return "sin configurar"
+    for channel in _dashboard_text_channels(bot, server_id):
+        if str(channel.get("id")) == target:
+            return "#" + str(channel.get("name") or target)
+    return target
+
+
+def _experience_permission_session(interaction: Any) -> tuple[str, dict[str, Any]] | None:
+    token = str(getattr(interaction, "argument", "") or "")
+    session = _session_for(interaction, token)
+    if not session:
+        return None
+    if _authorise_experience(interaction) != str(session.get("server_id") or ""):
+        return None
+    return token, session
+
+
+async def _show_experience_panel(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+    deferred: bool = False,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard otra vez.", private=True)
+        return
+    server_id = str(session["server_id"])
+    if _authorise_experience(interaction) != server_id:
+        await interaction.reply(
+            "Necesitas el permiso Gestionar servidor o Administrador para configurar la experiencia.",
+            private=True,
+        )
+        return
+    try:
+        config = _read_experience_state()["servers"].get(server_id, {})
+    except Exception:
+        config = {}
+        notice = "No se pudo leer la configuración guardada de experiencia. No se realizó ningún cambio."
+    channel_id = str(config.get("announce_channel_id") or "")
+    channels = _dashboard_text_channels(bot, server_id)
+    channel_choices = [
+        {"value": str(item["id"]), "label": str(item.get("name") or item["id"])[:80]}
+        for item in channels[:25]
+        if str(item.get("kind") or item.get("type") or "text").casefold() in {"text", "announcement"}
+    ]
+    body = [
+        f"Estado: **{'Activada' if config.get('enabled') else 'Pausada'}**",
+        f"Canal de avisos de nivel: **{_dashboard_channel_name(bot, server_id, channel_id)}**",
+        f"Miembros con datos de experiencia: **{len(config.get('members', {})) if isinstance(config.get('members'), Mapping) else 0}**",
+        "",
+        "Los mensajes válidos otorgan XP con el enfriamiento configurado en el módulo.",
+    ]
+    menus: list[dict[str, Any]] = [
+        {
+            "id": f"bixie_dashboard_experience_action:{token}",
+            "hint": "Configura el sistema de experiencia",
+            "choices": [
+                {"value": "enable", "label": "Activar experiencia"},
+                {"value": "disable", "label": "Pausar experiencia"},
+                {"value": "choose_channel", "label": "Elegir canal de avisos"},
+                {"value": "clear_channel", "label": "Quitar canal de avisos"},
+            ],
+        },
+        _channel_permission_navigation(token),
+    ]
+    if session.get("choose_experience_channel"):
+        menus.insert(0, {
+            "id": f"bixie_dashboard_experience_channel:{token}",
+            "hint": "Selecciona el canal donde se anunciarán las subidas de nivel",
+            "choices": channel_choices or [{"value": "none", "label": "No hay canales de texto disponibles"}],
+        })
+        body.append("")
+        body.append("Selecciona un canal de texto para los avisos de subida de nivel.")
+        if len(channel_choices) > 25:
+            body.append("Se muestran los primeros 25 canales.")
+    if notice:
+        body.insert(0, notice)
+    cards = [{"title": "Experiencia y niveles", "text": "\n".join(body), "color": "#7653c9"}]
+    if deferred:
+        await interaction.edit(cards=cards, menus=menus, buttons=[])
+    else:
+        await interaction.update(cards=cards, menus=menus, buttons=[])
+
+
+async def _experience_action(interaction: Any, bot: Any, token: str, action: str) -> None:
+    session = _session_for(interaction, token)
+    if not session or _authorise_experience(interaction) != str(session.get("server_id") or ""):
+        await interaction.reply("Este panel venció o no tienes permiso para administrar la experiencia.", private=True)
+        return
+    server_id = str(session["server_id"])
+    if action == "choose_channel":
+        session["choose_experience_channel"] = True
+        await _show_experience_panel(interaction, bot, token)
+        return
+    if action not in {"enable", "disable", "clear_channel"}:
+        await interaction.reply("Selecciona una acción válida para la experiencia.", private=True)
+        return
+    await interaction.wait(content="Actualizando la configuración de experiencia…", update=True)
+    try:
+        def change(config):
+            if action == "enable":
+                config["enabled"] = True
+            elif action == "disable":
+                config["enabled"] = False
+            else:
+                config["announce_channel_id"] = None
+            return dict(config)
+        config = _change_experience_server(server_id, change)
+        session.pop("choose_experience_channel", None)
+        notice = (
+            "La experiencia quedó activada." if action == "enable"
+            else "La experiencia quedó pausada." if action == "disable"
+            else "Se quitó el canal de avisos de nivel."
+        )
+    except Exception:
+        config = {}
+        notice = "No se pudo guardar la configuración de experiencia."
+    await _show_experience_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+async def _experience_channel_selected(interaction: Any, bot: Any, token: str) -> None:
+    session = _session_for(interaction, token)
+    if not session or _authorise_experience(interaction) != str(session.get("server_id") or ""):
+        await interaction.reply("Este panel venció o no tienes permiso para administrar la experiencia.", private=True)
+        return
+    selected = str((getattr(interaction, "values", []) or [""])[0]).strip()
+    server_id = str(session["server_id"])
+    if not _experience_channel_belongs_to_server(bot, server_id, selected):
+        await interaction.reply("Selecciona un canal de texto válido de este servidor Matator.", private=True)
+        return
+    await interaction.wait(content="Guardando el canal de avisos…", update=True)
+    try:
+        _change_experience_server(
+            server_id,
+            lambda config: config.update({"announce_channel_id": selected}),
+        )
+        session.pop("choose_experience_channel", None)
+        notice = "Se guardó el canal de avisos de subida de nivel."
+    except Exception:
+        notice = "No se pudo guardar el canal de avisos."
+    await _show_experience_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+_SECURITY_FILTER_LABELS = {
+    "spam": "Antispam",
+    "links": "Enlaces",
+    "invites": "Invitaciones",
+    "caps": "Mayúsculas",
+    "mentions": "Menciones masivas",
+    "blocked_words": "Palabras bloqueadas",
+}
+_SECURITY_ACTIONS = [
+    {"value": "enable", "label": "Activar protección automática"},
+    {"value": "disable", "label": "Pausar protección automática"},
+    {"value": "toggle_spam", "label": "Alternar filtro antispam"},
+    {"value": "toggle_links", "label": "Alternar filtro de enlaces"},
+    {"value": "toggle_invites", "label": "Alternar filtro de invitaciones"},
+    {"value": "toggle_caps", "label": "Alternar filtro de mayúsculas"},
+    {"value": "toggle_mentions", "label": "Alternar filtro de menciones"},
+    {"value": "toggle_blocked_words", "label": "Alternar palabras bloqueadas"},
+    {"value": "choose_log", "label": "Elegir canal de registros"},
+    {"value": "clear_log", "label": "Quitar canal de registros"},
+    {"value": "choose_honeypot", "label": "Elegir canal Honeypot"},
+    {"value": "clear_honeypot", "label": "Quitar canal Honeypot"},
+]
+
+
+async def _show_security_panel(
+    interaction: Any,
+    bot: Any,
+    token: str,
+    *,
+    notice: str | None = None,
+    deferred: bool = False,
+) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard otra vez.", private=True)
+        return
+    server_id = str(session["server_id"])
+    authorised = await _authorise_security(
+        interaction,
+        SECURITY_MANAGE_SERVER,
+        "Necesitas el permiso Gestionar servidor o Administrador para configurar la seguridad.",
+    )
+    if authorised != server_id:
+        return
+    try:
+        config = _security_server_config(server_id)
+    except Exception:
+        config = {}
+        notice = "No se pudo leer la configuración de seguridad."
+    rules = config.get("rules", {}) if isinstance(config.get("rules"), Mapping) else {}
+    body = [
+        f"Protección automática: **{'Activada' if config.get('enabled') else 'Pausada'}**",
+    ]
+    for key, label in _SECURITY_FILTER_LABELS.items():
+        body.append(f"{label}: **{'Activado' if rules.get(key) else 'Desactivado'}**")
+    body.extend([
+        "",
+        f"Canal de registros: **{_dashboard_channel_name(bot, server_id, config.get('log_channel_id'))}**",
+        f"Canal Honeypot: **{_dashboard_channel_name(bot, server_id, config.get('honeypot_channel_id'))}**",
+        "",
+        "Los filtros automáticos eliminan el mensaje que infringe una regla y registran el motivo. No expulsan ni bloquean miembros automáticamente.",
+    ])
+    menus: list[dict[str, Any]] = [
+        {
+            "id": f"bixie_dashboard_security_action:{token}",
+            "hint": "Configura la protección y sus filtros",
+            "choices": _SECURITY_ACTIONS,
+        },
+        _channel_permission_navigation(token),
+    ]
+    if session.get("security_channel_target"):
+        channels = _dashboard_text_channels(bot, server_id)
+        choices = [
+            {"value": str(item["id"]), "label": str(item.get("name") or item["id"])[:80]}
+            for item in channels[:25]
+        ]
+        menus.insert(0, {
+            "id": f"bixie_dashboard_security_channel:{token}",
+            "hint": "Selecciona un canal de texto",
+            "choices": choices or [{"value": "none", "label": "No hay canales de texto disponibles"}],
+        })
+        body.append("")
+        body.append("Selecciona el canal de texto que quieres guardar.")
+    if notice:
+        body.insert(0, notice)
+    cards = [{"title": "Seguridad", "text": "\n".join(body), "color": "#7653c9"}]
+    if deferred:
+        await interaction.edit(cards=cards, menus=menus, buttons=[])
+    else:
+        await interaction.update(cards=cards, menus=menus, buttons=[])
+
+
+async def _security_action(interaction: Any, bot: Any, token: str, action: str) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    server_id = str(session["server_id"])
+    authorised = await _authorise_security(
+        interaction,
+        SECURITY_MANAGE_SERVER,
+        "Necesitas el permiso Gestionar servidor o Administrador para cambiar la seguridad.",
+    )
+    if authorised != server_id:
+        return
+    if action == "choose_log":
+        session["security_channel_target"] = "log_channel_id"
+        await _show_security_panel(interaction, bot, token)
+        return
+    if action == "choose_honeypot":
+        session["security_channel_target"] = "honeypot_channel_id"
+        await _show_security_panel(interaction, bot, token)
+        return
+    if action not in {
+        "enable", "disable", "clear_log", "clear_honeypot",
+        "toggle_spam", "toggle_links", "toggle_invites", "toggle_caps",
+        "toggle_mentions", "toggle_blocked_words",
+    }:
+        await interaction.reply("Selecciona una acción válida de seguridad.", private=True)
+        return
+    await interaction.wait(content="Actualizando la configuración de seguridad…", update=True)
+    try:
+        def change(config):
+            if action == "enable":
+                config["enabled"] = True
+            elif action == "disable":
+                config["enabled"] = False
+            elif action == "clear_log":
+                config["log_channel_id"] = ""
+            elif action == "clear_honeypot":
+                config["honeypot_channel_id"] = ""
+            else:
+                key = action.removeprefix("toggle_")
+                config["rules"][key] = not bool(config["rules"].get(key))
+        _change_security_server(server_id, change)
+        messages = {
+            "enable": "Se activó la protección automática.",
+            "disable": "Se pausó la protección automática.",
+            "clear_log": "Se quitó el canal de registros.",
+            "clear_honeypot": "Se quitó el canal Honeypot.",
+        }
+        notice = messages.get(action, "Se actualizó el filtro de seguridad.")
+    except Exception:
+        notice = "No se pudo guardar la configuración de seguridad."
+    await _show_security_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+async def _security_channel_selected(interaction: Any, bot: Any, token: str) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+        return
+    server_id = str(session["server_id"])
+    authorised = await _authorise_security(
+        interaction,
+        SECURITY_MANAGE_SERVER,
+        "Necesitas el permiso Gestionar servidor o Administrador para configurar la seguridad.",
+    )
+    if authorised != server_id:
+        return
+    channel_id = str((getattr(interaction, "values", []) or [""])[0]).strip()
+    target = str(session.get("security_channel_target") or "")
+    if target not in {"log_channel_id", "honeypot_channel_id"}:
+        await interaction.reply("Vuelve a elegir el destino del canal desde el panel de seguridad.", private=True)
+        return
+    if not _security_valid_text_channel(bot, server_id, channel_id):
+        await interaction.reply("Selecciona un canal de texto válido de este servidor Matator.", private=True)
+        return
+    await interaction.wait(content="Guardando el canal de seguridad…", update=True)
+    try:
+        _change_security_server(
+            server_id,
+            lambda config: config.update({target: channel_id}),
+        )
+        session.pop("security_channel_target", None)
+        notice = "Se guardó el canal de seguridad."
+    except Exception:
+        notice = "No se pudo guardar el canal de seguridad."
+    await _show_security_panel(interaction, bot, token, notice=notice, deferred=True)
+
+
+
+
+
 def register_dashboard_commands(bot: Bot) -> None:
     """Register the private, server-scoped Matator dashboard."""
 
@@ -589,6 +1201,19 @@ def register_dashboard_commands(bot: Bot) -> None:
             session.pop("selected_permission", None)
             await _show_channel_permission_panel(interaction, bot, token)
             return
+        if selected == "roles":
+            session.pop("selected_role", None)
+            session.pop("pending_role_delete", None)
+            await _show_roles_panel(interaction, bot, token)
+            return
+        if selected == "experience":
+            session.pop("choose_experience_channel", None)
+            await _show_experience_panel(interaction, bot, token)
+            return
+        if selected == "security":
+            session.pop("security_channel_target", None)
+            await _show_security_panel(interaction, bot, token)
+            return
         if selected in {"home", "back"}:
             await _show_home(interaction, bot, token, update=True)
             return
@@ -612,6 +1237,134 @@ def register_dashboard_commands(bot: Bot) -> None:
             }],
             buttons=[],
         )
+
+
+
+    @bot.menu("bixie_dashboard_roles_pick")
+    async def dashboard_roles_pick(interaction):
+        context = _role_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrar roles o Administrador en este servidor.", private=True)
+            return
+        token, session = context
+        selected = str((getattr(interaction, "values", []) or [""])[0]).strip()
+        server_id = str(session["server_id"])
+        if not any(str(item.get("id")) == selected for item in _dashboard_role_records(bot, server_id)):
+            await interaction.reply("Selecciona un rol que exista en este servidor Matator.", private=True)
+            return
+        session["selected_role"] = selected
+        session.pop("pending_role_delete", None)
+        await _show_roles_panel(interaction, bot, token)
+
+    @bot.menu("bixie_dashboard_roles_action")
+    async def dashboard_roles_action(interaction):
+        context = _role_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrar roles o Administrador en este servidor.", private=True)
+            return
+        token, session = context
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        selected_role = str(session.get("selected_role") or "")
+        if action == "refresh":
+            await _show_roles_panel(interaction, bot, token)
+        elif action == "create":
+            await _open_role_name_form(interaction, token, rename=False)
+        elif action == "rename":
+            if not selected_role:
+                await interaction.reply("Selecciona primero el rol que quieres renombrar.", private=True)
+                return
+            await _open_role_name_form(interaction, token, rename=True)
+        elif action == "delete":
+            if not selected_role or not any(
+                str(item.get("id")) == selected_role
+                for item in _dashboard_role_records(bot, str(session["server_id"]))
+            ):
+                await interaction.reply("Selecciona un rol que todavía exista.", private=True)
+                return
+            session["pending_role_delete"] = selected_role
+            await _show_roles_panel(interaction, bot, token)
+        else:
+            await interaction.reply("Selecciona una acción válida para los roles.", private=True)
+
+    @bot.form("bixie_dashboard_role_create")
+    async def dashboard_role_create(interaction):
+        await _submit_role_name(interaction, bot, rename=False)
+
+    @bot.form("bixie_dashboard_role_rename")
+    async def dashboard_role_rename(interaction):
+        await _submit_role_name(interaction, bot, rename=True)
+
+    @bot.menu("bixie_dashboard_roles_confirm")
+    async def dashboard_roles_confirm(interaction):
+        context = _role_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Administrar roles o Administrador en este servidor.", private=True)
+            return
+        token, session = context
+        selected = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        role_id = str(session.get("pending_role_delete") or "")
+        server_id = str(session["server_id"])
+        role = next(
+            (item for item in _dashboard_role_records(bot, server_id) if str(item.get("id")) == role_id),
+            None,
+        )
+        if selected == "cancel":
+            session.pop("pending_role_delete", None)
+            await _show_roles_panel(interaction, bot, token, notice="Se canceló la eliminación.")
+            return
+        if selected != "confirm" or not role:
+            await interaction.reply("La confirmación no es válida o el rol ya no existe.", private=True)
+            return
+        await interaction.wait(content="Eliminando el rol…", update=True)
+        try:
+            await bot.roles.delete(server_id, role_id)
+            notice = "Se solicitó eliminar el rol. Matator actualizará la lista cuando sincronice la caché."
+        except ApiError as error:
+            notice = f"Matator rechazó la eliminación (HTTP {error.status}). Revisa la jerarquía y los permisos del bot."
+        except Exception:
+            notice = "No se pudo eliminar el rol. No se confirmó ningún cambio."
+        session.pop("pending_role_delete", None)
+        session.pop("selected_role", None)
+        await _show_roles_panel(interaction, bot, token, notice=notice, deferred=True)
+
+    @bot.menu("bixie_dashboard_experience_action")
+    async def dashboard_experience_action(interaction):
+        context = _experience_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Gestionar servidor o Administrador.", private=True)
+            return
+        token, _session = context
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _experience_action(interaction, bot, token, action)
+
+    @bot.menu("bixie_dashboard_experience_channel")
+    async def dashboard_experience_channel(interaction):
+        context = _experience_permission_session(interaction)
+        if not context:
+            await interaction.reply("Este panel venció o necesitas Gestionar servidor o Administrador.", private=True)
+            return
+        token, _session = context
+        await _experience_channel_selected(interaction, bot, token)
+
+    @bot.menu("bixie_dashboard_security_action")
+    async def dashboard_security_action(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        session = _session_for(interaction, token)
+        if not session:
+            await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+            return
+        action = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        await _security_action(interaction, bot, token, action)
+
+    @bot.menu("bixie_dashboard_security_channel")
+    async def dashboard_security_channel(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        session = _session_for(interaction, token)
+        if not session:
+            await interaction.reply("Este panel venció o pertenece a otra persona o servidor.", private=True)
+            return
+        await _security_channel_selected(interaction, bot, token)
+
 
     @bot.menu("bixie_channel_pick")
     async def dashboard_channel_pick(interaction):
