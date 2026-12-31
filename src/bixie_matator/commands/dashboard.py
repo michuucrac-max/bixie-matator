@@ -1,0 +1,292 @@
+"""Interactive native Matator dashboard for Bixie.
+
+The dashboard is a truthful index of working Matator features. It never calls
+Discord handlers or presents unfinished modules as operational.
+"""
+
+from __future__ import annotations
+
+import secrets
+import time
+from collections.abc import Mapping
+from typing import Any
+
+from matador import Bot
+
+from .roles import extract_server_id
+
+_SESSION_TTL_SECONDS = 15 * 60
+_SESSIONS: dict[str, dict[str, Any]] = {}
+
+_SECTIONS: dict[str, dict[str, str]] = {
+    "community": {
+        "title": "Comunidad",
+        "status": "Disponible parcialmente",
+        "text": (
+            "Configuración: /community-setup\n"
+            "Pruebas: /community-test\n"
+            "Sugerencias: /suggest\n"
+            "Presentaciones: /introduce\n\n"
+            "Incluye bienvenida, despedida, CAPTCHA, sugerencias, presentaciones, "
+            "encuestas, eventos y anuncios. Cumpleaños, sorteos, invitaciones y "
+            "automatizaciones adicionales siguen pendientes."
+        ),
+    },
+    "security": {
+        "title": "Seguridad",
+        "status": "Disponible parcialmente",
+        "text": (
+            "La verificación CAPTCHA se configura desde /community-setup. "
+            "Puedes comprobarla con /community-test feature:verification.\n\n"
+            "AutoMod, Honeypot, protección contra raids, reportes y el conjunto "
+            "de moderación todavía no están migrados. Este panel no los activa."
+        ),
+    },
+    "roles": {
+        "title": "Roles",
+        "status": "Disponible parcialmente",
+        "text": (
+            "Crear: /role-create\nRenombrar: /role-rename\n"
+            "Asignar: /role-assign\nRetirar: /role-remove\n"
+            "Eliminar: /role-delete\nPanel por reacción: /role-setup\n"
+            "Autoroles: /autorole-add, /autorole-remove, /autorole-list\n\n"
+            "Las reglas por etiqueta y los roles programados aún no están migrados."
+        ),
+    },
+    "experience": {
+        "title": "Experiencia y niveles",
+        "status": "Pendiente de migración",
+        "text": (
+            "XP, niveles, recompensas y clasificación todavía no tienen "
+            "comandos Matator equivalentes. No se mostrará una clasificación "
+            "vacía ni se simulará que el sistema está activo."
+        ),
+    },
+    "tickets": {
+        "title": "Tickets",
+        "status": "Pendiente de migración",
+        "text": (
+            "Los paneles de soporte, las solicitudes privadas y el seguimiento "
+            "de tickets todavía no están implementados en Matator."
+        ),
+    },
+    "server": {
+        "title": "Servidor",
+        "status": "Disponible parcialmente",
+        "text": (
+            "Importar estructura desde Discord: /import\n"
+            "Conectar canales entre plataformas: /bridge\n\n"
+            "El directorio público, los bumps globales y la identidad avanzada "
+            "del perfil todavía no tienen equivalencia local confirmada."
+        ),
+    },
+    "tools": {
+        "title": "Herramientas",
+        "status": "Disponible parcialmente",
+        "text": (
+            "Tarjetas nativas: /embed\n"
+            "Contadores: /counter-setup y /counter-remove\n"
+            "Diagnóstico de contadores: /community-test feature:counters\n\n"
+            "Autorreacciones, plantillas de canales/roles, emojis y carga de "
+            "archivos aún requieren migración y verificación de API."
+        ),
+    },
+    "economy": {
+        "title": "Economía",
+        "status": "Pendiente de migración",
+        "text": (
+            "Saldo, inventario, tienda, banco, trabajos, misiones, objetos y "
+            "colecciones todavía no están implementados en Matator. Las "
+            "mecánicas de apuestas no forman parte de esta migración."
+        ),
+    },
+    "social": {
+        "title": "Social y perfiles",
+        "status": "Pendiente de migración",
+        "text": (
+            "Perfiles, conexiones y personalización social todavía no tienen "
+            "una implementación Matator equivalente."
+        ),
+    },
+    "personal": {
+        "title": "Funciones personales",
+        "status": "Pendiente de verificación",
+        "text": (
+            "Las interacciones basadas en mensajes requieren adaptación. "
+            "TTS y cualquier función de voz solo se habilitarán después de "
+            "validar una ruta nativa compatible; no se simulará audio."
+        ),
+    },
+    "bridge": {
+        "title": "Bixie Bridge y Relay",
+        "status": "Disponible",
+        "text": (
+            "Bixie Relay: /bridge\n"
+            "Acciones: setup, status y disconnect.\n\n"
+            "Relay conecta canales seleccionados de Discord y Matator. "
+            "No es el toolkit de portabilidad Bixie Bridge."
+        ),
+    },
+}
+
+_MENU_CHOICES = [
+    {"value": "community", "label": "Comunidad"},
+    {"value": "security", "label": "Seguridad"},
+    {"value": "roles", "label": "Roles"},
+    {"value": "experience", "label": "Experiencia y niveles"},
+    {"value": "tickets", "label": "Tickets"},
+    {"value": "server", "label": "Servidor"},
+    {"value": "tools", "label": "Herramientas"},
+    {"value": "economy", "label": "Economía"},
+    {"value": "social", "label": "Social"},
+    {"value": "personal", "label": "Funciones personales"},
+    {"value": "bridge", "label": "Bridge y Relay"},
+]
+
+
+def _user_id(interaction: Any) -> str:
+    user = getattr(interaction, "user", None)
+    if isinstance(user, Mapping) and user.get("id") is not None:
+        return str(user["id"])
+    data = getattr(interaction, "data", None)
+    if isinstance(data, Mapping):
+        nested = data.get("user")
+        if isinstance(nested, Mapping) and nested.get("id") is not None:
+            return str(nested["id"])
+    return ""
+
+
+def _server_id(interaction: Any) -> str:
+    direct = getattr(interaction, "server_id", None)
+    if direct:
+        return str(direct)
+    data = getattr(interaction, "data", None)
+    return extract_server_id(data) if isinstance(data, Mapping) else ""
+
+
+def _prune_sessions() -> None:
+    now = time.monotonic()
+    for token, session in list(_SESSIONS.items()):
+        if now - float(session.get("created_at", 0)) > _SESSION_TTL_SECONDS:
+            _SESSIONS.pop(token, None)
+
+
+def _session_for(interaction: Any, token: str) -> dict[str, Any] | None:
+    _prune_sessions()
+    session = _SESSIONS.get(token)
+    if not session:
+        return None
+    if session.get("user_id") != _user_id(interaction):
+        return None
+    if session.get("server_id") != _server_id(interaction):
+        return None
+    session["created_at"] = time.monotonic()
+    return session
+
+
+def _server_summary(bot: Any, server_id: str) -> str:
+    cache = getattr(bot, "cache", None)
+    server = None
+    getter = getattr(cache, "server", None)
+    if callable(getter):
+        try:
+            server = getter(server_id)
+        except Exception:
+            server = None
+    if not isinstance(server, Mapping):
+        servers = getattr(cache, "servers", None)
+        server = servers.get(server_id) if isinstance(servers, Mapping) else None
+    if not isinstance(server, Mapping):
+        return "No se pudo leer la caché de este servidor; los módulos seguirán validando su contexto antes de actuar."
+    name = str(server.get("name") or "Servidor Matator")
+    channels = server.get("channels")
+    roles = server.get("roles")
+    channel_count = len(channels) if isinstance(channels, list) else "no disponible"
+    role_count = len(roles) if isinstance(roles, list) else "no disponible"
+    return f"Servidor: {name}\nCanales en caché: {channel_count}\nRoles en caché: {role_count}"
+
+
+async def _show_home(interaction: Any, bot: Any, token: str, *, update: bool) -> None:
+    session = _session_for(interaction, token)
+    if not session:
+        await interaction.reply(
+            "Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard para abrir uno nuevo.",
+            private=True,
+        )
+        return
+    cards = [{
+        "title": "Bixie · Panel de control",
+        "text": (
+            _server_summary(bot, str(session["server_id"]))
+            + "\n\nElige un módulo para ver sus comandos Matator disponibles y su estado real. "
+            "Las secciones pendientes se muestran como pendientes; no ejecutan funciones ficticias."
+        ),
+        "color": "#7653c9",
+    }]
+    menu = [{
+        "id": f"bixie_dashboard_section:{token}",
+        "hint": "Selecciona un módulo",
+        "choices": _MENU_CHOICES,
+    }]
+    if update:
+        await interaction.update(cards=cards, menus=menu, buttons=[])
+    else:
+        await interaction.reply(cards=cards, menus=menu, buttons=[], private=True)
+
+
+def register_dashboard_commands(bot: Bot) -> None:
+    """Register the private, server-scoped Matator dashboard."""
+
+    @bot.command("dashboard", "Abre el panel de control de Bixie en este servidor")
+    async def dashboard(interaction):
+        server_id = _server_id(interaction)
+        user_id = _user_id(interaction)
+        if not server_id or not user_id:
+            await interaction.reply(
+                "No pude verificar el usuario y el servidor Matator. No se abrió ningún panel.",
+                private=True,
+            )
+            return
+        _prune_sessions()
+        token = secrets.token_urlsafe(9)
+        _SESSIONS[token] = {
+            "created_at": time.monotonic(),
+            "user_id": user_id,
+            "server_id": server_id,
+        }
+        await _show_home(interaction, bot, token, update=False)
+
+    @bot.menu("bixie_dashboard_section")
+    async def dashboard_section(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
+        session = _session_for(interaction, token)
+        if not session:
+            await interaction.reply(
+                "Este panel venció o pertenece a otra persona o servidor. Ejecuta /dashboard para abrir uno nuevo.",
+                private=True,
+            )
+            return
+        selected = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
+        if selected in {"home", "back"}:
+            await _show_home(interaction, bot, token, update=True)
+            return
+        section = _SECTIONS.get(selected)
+        if not section:
+            await interaction.reply("Selecciona un módulo válido del panel.", private=True)
+            return
+        await interaction.update(
+            cards=[{
+                "title": section["title"],
+                "text": f"Estado: {section['status']}\n\n{section['text']}",
+                "color": "#7653c9",
+            }],
+            menus=[{
+                "id": f"bixie_dashboard_section:{token}",
+                "hint": "Volver al panel o abrir otra sección",
+                "choices": [
+                    {"value": "back", "label": "Volver al panel"},
+                    *_MENU_CHOICES,
+                ],
+            }],
+            buttons=[],
+        )
