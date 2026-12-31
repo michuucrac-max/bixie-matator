@@ -750,7 +750,7 @@ async def _set_channel_permission(
     private_update = None
     if permission == "view_channel" and isinstance(private, Mapping):
         if role_id == server_id:
-            raise ValueError("Use action:public or action:private to change @everyone visibility on a managed private channel.")
+            raise ValueError("Usa la acción hacer_publico o privatizar para cambiar la visibilidad de @everyone en un canal privado administrado.")
         allowed = list(map(str, private.get("allowed_roles", [])))
         if mode == "allow" and role_id not in allowed:
             allowed.append(role_id)
