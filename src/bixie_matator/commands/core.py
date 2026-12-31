@@ -62,6 +62,7 @@ def register_core_commands(bot: Bot) -> None:
             "/role-setup — Crea un panel de roles por reacciones.\n"
             "/role-schedule — Programa altas o bajas de roles seguros.\n"
             "/channel-template — Crea conjuntos de canales predefinidos.\n"
+            "/channel-permissions — Configura permisos individuales por canal y categoría.\n"
             "/role-template — Crea conjuntos de roles con permisos seguros.\n"
             "/autorole-add — Configura un rol automático para nuevos miembros.\n"
             "/autorole-remove — Retira un rol de la lista de autoroles.\n"
