@@ -22,6 +22,7 @@ from .channel_permissions import (
     _authorise as _authorise_channel_permissions,
     _change_state as _change_permission_state,
     _channel_overwrites,
+    _channel_label,
     _channel_record,
     _copy_category_overwrites,
     _display_table,
