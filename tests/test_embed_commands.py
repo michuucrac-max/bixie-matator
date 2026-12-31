@@ -17,6 +17,14 @@ class FakeInteraction:
         self.channel_id = channel_id
         self.replies = []
         self.updates = []
+        self.waits = []
+        self.edits = []
+
+    async def wait(self, **fields):
+        self.waits.append(fields)
+
+    async def edit(self, content=None, **fields):
+        self.edits.append((content, fields))
 
     async def reply(self, content=None, **fields):
         self.replies.append((content, fields))
@@ -130,7 +138,8 @@ class EmbedCommandTests(unittest.TestCase):
         asyncio.run(bot._handlers[("menu", "bixie_embed_publish")](publish))
         self.assertEqual(len(bot.messages.sent), 2)
         self.assertEqual(bot.messages.sent[1]["cards"][0]["title"], "Welcome")
-        self.assertEqual(publish.updates[-1][0], "Your card has been published.")
+        self.assertTrue(publish.waits[-1].get("update"))
+        self.assertEqual(publish.edits[-1][0], "Your card has been published.")
         self.assertNotIn(token, _DRAFTS)
 
     def test_dropdown_cancel_discards_the_draft(self):
