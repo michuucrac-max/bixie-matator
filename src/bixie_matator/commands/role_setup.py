@@ -290,7 +290,7 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
     menus = _picker_components(token, roles, page)
     content = (
         "Selecciona el rol que se asociará a un emoji. El panel asignará el rol cuando alguien reaccione "
-        "and remove it when they remove their reaction."
+        "y retirará el rol cuando quiten su reacción."
     )
     fields = {"menus": menus, "buttons": [], "private": True}
     if update:
@@ -301,12 +301,12 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
 
 def _role_preview(draft: Mapping[str, Any]) -> str:
     lines = [
-        "**Reaction role panel draft**",
+        "**Panel de roles por reacción**",
         "Reacciona con el emoji junto al rol para recibirlo. Retira la reacción para perder el rol.",
         "",
     ]
     lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in draft["roles"])
-    lines.extend(["", f"**{len(draft['roles'])}/{_MAX_PANEL_ROLES} roles configured**"])
+    lines.extend(["", f"**{len(draft['roles'])}/{_MAX_PANEL_ROLES} roles configurados**"])
     return "\n".join(lines)
 
 
@@ -840,7 +840,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
         _DRAFTS.pop(token, None)
         warning = "" if seeded == len(draft["roles"]) else (
-            f"\nI added {seeded} of {len(draft['roles'])} starter reactions. "
+            f"\nAñadí {seeded} de {len(draft['roles'])} reacciones iniciales. "
             "Las asociaciones de emojis guardadas siguen funcionando si un miembro añade manualmente una reacción que falte."
         )
         await interaction.edit(
@@ -1122,7 +1122,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         channels = _counter_channels(bot, str(draft["server_id"]))
         if not channels:
             await interaction.update(
-                "I could not find an existing text, announcement or forum channel. Create a new counter channel instead.",
+                "No encontré un canal de texto, anuncios o foro existente. Crea un canal nuevo para el contador.",
                 menus=[{
                     "id": f"bixie_counter_setup_mode:{token}",
                     "hint": "Configuración del contador",
@@ -1240,7 +1240,7 @@ def register_role_setup_commands(bot: Bot) -> None:
             await interaction.edit(f"Matator rechazó el cambio de nombre del canal (HTTP {error.status}). El contador sigue configurado y puedes volver a intentarlo.")
             return
         except Exception:
-            log.exception("Could not remove a counter cleanly.")
+            log.exception("No se pudo eliminar el contador por completo.")
             if old_label:
                 try:
                     await bot.channels.edit(channel_id, name=old_label)
