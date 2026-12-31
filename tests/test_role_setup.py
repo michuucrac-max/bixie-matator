@@ -73,6 +73,7 @@ class FakeChannels:
         self.edited = []
         self.created = []
         self.deleted = []
+        self.overwrites = []
         self.fail_edits = False
 
     async def edit(self, channel_id, **fields):
@@ -84,6 +85,9 @@ class FakeChannels:
         channel = {"id": f"new-channel-{len(self.created) + 1}", **fields}
         self.created.append((server_id, dict(fields)))
         return channel
+
+    async def set_overwrite(self, channel_id, target, **fields):
+        self.overwrites.append((channel_id, target, fields))
 
     async def delete(self, channel_id):
         self.deleted.append(channel_id)
@@ -148,6 +152,7 @@ class RoleSetupTests(unittest.TestCase):
                 "autorole-add",
                 "autorole-remove",
                 "autorole-list",
+                "counter",
                 "counter-setup",
                 "counter-remove",
             ],
@@ -163,7 +168,7 @@ class RoleSetupTests(unittest.TestCase):
         labels = [choice["label"] for choice in start.replies[0][1]["menus"][0]["choices"]]
         self.assertEqual(labels, ["Members", "Games"])
         
-    def test_counter_setup_uses_dropdowns_and_chat_to_create_a_real_text_channel(self):
+    def test_counter_setup_uses_dropdown_and_chat_to_create_a_real_text_channel(self):
         start = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "counter-setup")](start))
         kind_menu = start.replies[0][1]["menus"][0]
@@ -174,15 +179,6 @@ class RoleSetupTests(unittest.TestCase):
         )
 
         choose_kind = FakeInteraction(argument=token, values=["canales"])
-        asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_kind")](choose_kind))
-        mode_menu = choose_kind.updates[0][1]["menus"][0]
-        self.assertEqual(
-            [item["value"] for item in mode_menu["choices"]],
-            ["existing", "create", "cancel"],
-        )
-        self.assertEqual(choose_kind.updates[0][1]["buttons"], [])
-
-        choose_mode = FakeInteraction(argument=token, values=["create"])
 
         class Session:
             channel_id = "roles-channel"
@@ -199,24 +195,25 @@ class RoleSetupTests(unittest.TestCase):
             yield Session()
 
         with patch("bixie_matator.commands.role_setup.chat_input_session", fake_chat_session):
-            asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_mode")](choose_mode))
+            asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_kind")](choose_kind))
 
         self.assertEqual(
             self.bot.channels.created,
-            [("server-1", {"name": "channel-count", "kind": "text"})],
+            [("server-1", {"name": "channel-count:0", "kind": "text"})],
         )
         self.assertEqual(
             self.bot.channels.edited[-1],
             ("new-channel-1", {"name": "💬 Canales: 2"}),
         )
+        self.assertEqual(self.bot.channels.overwrites[0][0:2], ("new-channel-1", "server-1"))
         counter = _read_state()["counters"][0]
         self.assertEqual(counter["channel_id"], "new-channel-1")
-        self.assertEqual(counter["original_name"], "channel-count")
+        self.assertEqual(counter["original_name"], "channel-count:0")
         self.assertTrue(counter["created_by_bixie"])
 
         remove = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "counter-remove")](remove, channel={"id": "new-channel-1"}))
-        self.assertEqual(self.bot.channels.edited[-1], ("new-channel-1", {"name": "channel-count"}))
+        self.assertEqual(self.bot.channels.edited[-1], ("new-channel-1", {"name": "channel-count:0"}))
         self.assertEqual(_read_state()["counters"], [])
 
     def test_counter_configuration_is_not_saved_when_channel_edit_fails(self):
@@ -405,7 +402,7 @@ class RoleSetupTests(unittest.TestCase):
         asyncio.run(setup(allowed, channel={"id": "channel-1"}, kind="channels"))
         self.assertTrue(allowed.waits)
         self.assertTrue(allowed.waits[-1].get("private"))
-        self.assertIn("configured", allowed.edits[-1][0].lower())
+        self.assertIn("contador actualizado", allowed.edits[-1][0].lower())
         self.assertEqual(
             self.bot.channels.edited,
             [("channel-1", {"name": "💬 Canales: 1"})],
