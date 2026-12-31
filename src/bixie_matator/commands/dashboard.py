@@ -61,9 +61,9 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Experiencia y niveles",
         "status": "Disponible parcialmente",
         "text": (
-            "Activar o pausar XP: /rankup action:enable o /rankup action:disable.\\n"
-            "Configuración y anuncios: /experience action:status.\\n"
-            "Consultar rango: /rank. Clasificación: /leaderboard.\\n\\n"
+            "Activar o pausar XP: /rankup action:enable o /rankup action:disable.\n"
+            "Configuración y anuncios: /experience action:status.\n"
+            "Consultar rango: /rank. Clasificación: /leaderboard.\n\n"
             "Los mensajes válidos otorgan entre 15 y 25 XP, con un enfriamiento "
             "de 60 segundos por miembro. Los niveles usan una curva gradual y "
             "los datos se guardan por servidor Matator. Los anuncios de subida "
@@ -83,6 +83,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Servidor",
         "status": "Disponible parcialmente",
         "text": (
+            "Resumen de caché del servidor: /server\n"
             "Importar estructura desde Discord: /import\n"
             "Conectar canales entre plataformas: /bridge\n\n"
             "El directorio público, los bumps globales y la identidad avanzada "
@@ -96,8 +97,8 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Tarjetas nativas: /embed\n"
             "Contadores: /counter-setup y /counter-remove\n"
             "Diagnóstico de contadores: /community-test feature:counters\n\n"
-            "Autorreacciones nativas: /autoreact. Las plantillas de canales/roles, "
-            "emojis y cargas de archivos aún requieren migración y verificación de API."
+            "Autorreacciones nativas: /autoreact. Variables de plantillas comunitarias: /placeholders. "
+            "Las plantillas de canales/roles, emojis y cargas de archivos aún requieren migración y verificación de API."
         ),
     },
     "economy": {
