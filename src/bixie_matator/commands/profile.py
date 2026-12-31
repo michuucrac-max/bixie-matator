@@ -76,9 +76,9 @@ def register_profile_commands(bot: Bot) -> None:
 
     @bot.command(
         "profile",
-        "Show a member's Matator server profile and Bixie experience",
+        "Muestra el perfil de un miembro en Matator y su experiencia de Bixie",
         options=[
-            {"name": "user", "about": "Member whose profile you want to view", "kind": "person"},
+            {"name": "user", "about": "Miembro cuyo perfil quieres consultar", "kind": "person"},
         ],
     )
     async def profile(interaction, user=None):
@@ -89,7 +89,7 @@ def register_profile_commands(bot: Bot) -> None:
         target_id = extract_option_id(user) if user is not None else actor_id
         if not server_id or not target_id:
             await interaction.reply(
-                "A Matator server and member context are required.",
+                "Se necesita un servidor Matator y un contexto de miembro.",
                 private=True,
             )
             return
@@ -97,8 +97,8 @@ def register_profile_commands(bot: Bot) -> None:
         member = _cached_member(bot, server_id, target_id)
         if not member:
             await interaction.reply(
-                "I cannot find this member in the current Matator cache. "
-                "Enable Server members in the developer portal and reconnect Bixie.",
+                "No encuentro a este miembro en la caché actual de Matator. "
+                "Activa la opción de miembros del servidor en el portal de desarrolladores y vuelve a conectar Bixie.",
                 private=True,
             )
             return
@@ -110,15 +110,15 @@ def register_profile_commands(bot: Bot) -> None:
             or user_data.get("global_name")
             or user_data.get("username")
             or user_data.get("name")
-            or "Matator member"
+            or "Miembro de Matator"
         )[:80]
         xp, messages = _xp_record(server_id, target_id)
         level = level_for_xp(xp)
         roles = _cached_role_names(bot, server_id, member)
-        roles_text = ", ".join(roles) if roles else "No additional cached roles"
+        roles_text = ", ".join(roles) if roles else "Sin roles adicionales en la caché"
         await interaction.reply(
-            f"**{name} · Member profile**\n"
-            f"Level: **{level}** · Experience: **{xp} XP**\n"
+            f"**{name} · Perfil del miembro**\n"
+            f"Nivel: **{level}** · Experiencia: **{xp} XP**\n"
             f"Messages counted by Bixie: **{messages}**\n"
             f"Roles: {roles_text}",
             private=True,
