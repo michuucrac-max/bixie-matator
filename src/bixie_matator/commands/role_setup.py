@@ -35,8 +35,8 @@ _COUNTER_DRAFT_TTL_SECONDS = 15 * 60
 _STATE_LOCK = threading.RLock()
 
 _COUNTERS = {
-    "members": ("👥", "Members"),
-    "channels": ("💬", "Channels"),
+    "members": ("👥", "Miembros"),
+    "channels": ("💬", "Canales"),
     "roles": ("🎭", "Roles"),
 }
 # Reaction and autoroles must never grant administrator or server/role management.
