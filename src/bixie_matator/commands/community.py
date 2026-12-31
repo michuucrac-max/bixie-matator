@@ -219,8 +219,8 @@ def _draft_for(interaction: Any, token: str) -> dict[str, Any] | None:
 def _server_name(bot: Any, server_id: str) -> str:
     server = _cached_server(bot, server_id)
     if isinstance(server, Mapping):
-        return str(server.get("name") or "this community")
-    return "this community"
+        return str(server.get("name") or "esta comunidad")
+    return "esta comunidad"
 
 
 def _member_name(member: Any) -> str:
@@ -290,15 +290,15 @@ def _suggestion_buttons(message_id: str, votes: Mapping[str, Any]) -> list[dict[
 def _parse_aware_datetime(value: Any) -> int:
     raw = str(value or "").strip()
     if not raw:
-        raise ValueError("Enter a start/end time in ISO 8601 format, including its UTC offset.")
+        raise ValueError("Indica una fecha de inicio o fin en formato ISO 8601, incluida la diferencia horaria UTC.")
     if raw.endswith("Z"):
         raw = raw[:-1] + "+00:00"
     try:
         parsed = datetime.fromisoformat(raw)
     except ValueError as error:
-        raise ValueError("Use ISO 8601, for example 2026-12-30T18:00:00-05:00.") from error
+        raise ValueError("Usa ISO 8601, por ejemplo 2026-12-30T18:00:00-05:00.") from error
     if parsed.tzinfo is None or parsed.utcoffset() is None:
-        raise ValueError("The date/time must include a UTC offset, such as -05:00 or +00:00.")
+        raise ValueError("La fecha y hora deben incluir la diferencia respecto a UTC, por ejemplo -05:00 o +00:00.")
     return int(parsed.timestamp())
 
 
@@ -422,7 +422,7 @@ def _verification_panels(config: Mapping[str, Any]) -> list[dict[str, Any]]:
             "message_id": str(legacy.get("message_id")),
             "role_id": str(legacy.get("role_id") or ""),
             "role_name": str(legacy.get("role_name") or "Verified"),
-            "title": str(legacy.get("title") or "Community rules"),
+            "title": str(legacy.get("title") or "Comunidad rules"),
             "rules": "",
             "method": "buttons",
             "expires_seconds": 300,
@@ -534,18 +534,18 @@ async def _assign_verification_role(bot: Any, panel: Mapping[str, Any], server_i
         or str(current.get("message_id") or "") != str(panel.get("message_id") or "")
         or str(current.get("role_id") or "") != str(panel.get("role_id") or "")
     ):
-        return False, "This verification panel was disabled or changed before the challenge finished."
+        return False, "Este panel de verificación se desactivó o cambió antes de que terminara el desafío."
     role_info = _valid_automation_role(bot, server_id, str(current.get("role_id") or ""))
     if not role_info:
-        return False, "The verification role is no longer available or is not safe to assign."
+        return False, "El rol de verificación ya no está disponible o no es seguro asignarlo."
     try:
         await bot.members.add_role(server_id, user_id, role_info[0])
     except ApiError as error:
         log.warning("Matador rejected a verification role (HTTP %s).", error.status)
-        return False, f"Matador rejected the role assignment (HTTP {error.status}). Please contact a moderator."
+        return False, f"Matator rechazó la asignación del rol (HTTP {error.status}). Contacta con un moderador."
     except Exception:
-        log.exception("Could not assign a Verificación CAPTCHA role.")
-        return False, "The answer was correct, but the role could not be assigned. Please contact a moderator."
+        log.exception("No se pudo asignar un rol de verificación CAPTCHA.")
+        return False, "La respuesta fue correcta, pero no se pudo asignar el rol. Contacta con un moderador."
     return True, role_info[1]
 
 
@@ -597,7 +597,7 @@ def _dashboard_choices() -> list[dict[str, str]]:
 
 async def _show_dashboard(interaction: Any, token: str, *, update: bool = True) -> None:
     cards = _community_card(
-        "Bixie · Community Setup",
+        "Bixie · Configuración de comunidad",
         "Choose a section to configure. This private control panel replaces the old collection of separate setup commands. "
         "Changes apply only to this Matator server.",
     )
@@ -629,11 +629,11 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
             f"• {item.get('name') or 'Panel CAPTCHA'} — {item.get('method', 'buttons')} — "
             f"{item.get('role_name') or 'verified role'}"
             for item in panels
-        ) or "No Panel CAPTCHAs are configured yet."
+        ) or "Todavía no hay paneles CAPTCHA configurados."
         menus = _community_navigation_menu(token, [
-            ("verification_new", "Create Panel CAPTCHA"),
-            ("verification_disable_all", "Disable all panels"),
-            ("back", "Back to community setup"),
+            ("verification_new", "Crear panel CAPTCHA"),
+            ("verification_disable_all", "Desactivar todos los paneles"),
+            ("back", "Volver a la configuración de comunidad"),
         ])
         if panels:
             menus.append({
@@ -646,8 +646,8 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
             })
         await interaction.update(
             cards=_community_card(
-                "Community Setup · Verificación CAPTCHA",
-                "Each panel has its own channel, safe role, challenge method, expiry and attempt limit. "
+                "Configuración de comunidad · Verificación CAPTCHA",
+                "Cada panel tiene su propio canal, rol seguro, método de desafío, tiempo de expiración y límite de intentos. "
                 "Members must complete the challenge before Bixie assigns the verified role.\\n\\n" + summary,
             ),
             menus=menus,
@@ -667,16 +667,16 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
         "farewell": "Mensajes de despedida",
         "suggestions": "Sugerencias",
         "introductions": "Presentaciones",
-        "activities": "Community activities",
+        "activities": "Actividades de la comunidad",
     }
     if section == "activities":
         await interaction.update(
             cards=_community_card(labels[section], descriptions[section]),
             menus=_community_navigation_menu(token, [
-                ("activity_poll", "Create poll"),
-                ("activity_event", "Create event"),
-                ("activity_announce", "Publish announcement"),
-                ("back", "Back"),
+                ("activity_poll", "Crear encuesta"),
+                ("activity_event", "Crear evento"),
+                ("activity_announce", "Publicar anuncio"),
+                ("back", "Volver"),
             ]),
             buttons=[],
         )
@@ -697,13 +697,13 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
             if isinstance(channel, Mapping) and str(channel.get("id")) == channel_id:
                 channel_name = "#" + str(channel.get("name") or channel_id)
                 break
-    status = f"Currently enabled in {channel_name}." if channel_id else "Not configured."
+    status = f"Actualmente activado en {channel_name}." if channel_id else "Sin configurar."
     await interaction.update(
-        cards=_community_card(labels.get(section, "Community"), descriptions.get(section, "") + "\\n\\n" + status),
+        cards=_community_card(labels.get(section, "Comunidad"), descriptions.get(section, "") + "\\n\\n" + status),
         menus=_community_navigation_menu(token, [
-            ("configure", "Configure"),
-            ("disable", "Disable"),
-            ("back", "Back"),
+            ("configure", "Configurar"),
+            ("disable", "Desactivar"),
+            ("back", "Volver"),
         ]),
         buttons=[],
     )
@@ -717,7 +717,7 @@ async def _start_channel_picker(interaction: Any, bot: Any, kind: str, **values:
     choices = _channel_choices(bot, server_id)
     if not choices:
         await interaction.update(
-            cards=_community_card("No text channels found", "No encontré un canal de texto seleccionable en este servidor."),
+            cards=_community_card("No se encontraron canales de texto", "No encontré un canal de texto seleccionable en este servidor."),
             buttons=[],
             menus=[],
         )
@@ -725,8 +725,8 @@ async def _start_channel_picker(interaction: Any, bot: Any, kind: str, **values:
     token = _new_draft(interaction, kind, **values)
     await interaction.update(
         cards=_community_card(
-            "Community Setup · Selecciona un canal",
-            "Selecciona un canal de texto de este servidor Matator. Voice and category channels are not accepted.",
+            "Comunidad Setup · Selecciona un canal",
+            "Selecciona un canal de texto de este servidor Matator. No se admiten canales de voz ni categorías.",
         ),
         menus=[{
             "id": f"bixie_community_channel:{token}",
@@ -742,8 +742,8 @@ async def _start_role_picker(interaction: Any, bot: Any, token: str, draft: dict
     if not choices:
         await interaction.update(
             cards=_community_card(
-                "No safe verification roles",
-                "Create a role without Admin, Manage server or Manage roles permissions, then run Community Setup again.",
+                "No hay roles de verificación seguros",
+                "Create a role without Admin, Manage server or Manage roles permissions, then run Comunidad Setup again.",
             ),
             menus=[],
             buttons=[],
@@ -752,8 +752,8 @@ async def _start_role_picker(interaction: Any, bot: Any, token: str, draft: dict
         return
     await interaction.update(
         cards=_community_card(
-            "Community Setup · Choose the verified role",
-            "Only a non-privileged role from this server can be assigned automatically.",
+            "Comunidad Setup · Choose the verified role",
+            "Solo se puede asignar automáticamente un rol sin permisos privilegiados de este servidor.",
         ),
         menus=[{
             "id": f"bixie_community_role:{token}",
@@ -767,8 +767,8 @@ async def _start_role_picker(interaction: Any, bot: Any, token: str, draft: dict
 async def _start_method_picker(interaction: Any, token: str) -> None:
     await interaction.update(
         cards=_community_card(
-            "Community Setup · CAPTCHA method",
-            "Choose how members will verify. Code and maths challenges are sent by direct message; the word challenge uses a private dropdown.",
+            "Comunidad Setup · CAPTCHA method",
+            "Elige cómo se verificarán los miembros. Los desafíos de código y matemáticas se envían por mensaje directo; el desafío de palabras utiliza un menú privado.",
         ),
         menus=[{
             "id": f"bixie_community_method:{token}",
@@ -784,7 +784,7 @@ async def _start_method_picker(interaction: Any, token: str) -> None:
 
 
 async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[str, Any]) -> None:
-    """Collect setup data in the Matator channel, one ordinary message at a time."""
+    """Recopila los datos de configuración en el canal de Matator mediante mensajes normales."""
     kind = str(draft.get("kind") or "")
     server_id = str(draft.get("server_id") or "")
     channel_id = str(draft.get("channel_id") or "")
@@ -792,49 +792,49 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
         async with chat_input_session(
             interaction,
             bot,
-            "Bixie · Community Setup\nI will ask a few questions in this channel. Only the person who opened this setup can answer it.",
+            "Bixie · Configuración de comunidad\nTe haré algunas preguntas en este canal. Solo la persona que inició esta configuración puede responder.",
             timeout=240,
         ) as session:
             if kind in {"welcome", "farewell"}:
                 prompt = (
-                    "Write the message template for new members. Placeholders: {user}, {user_id}, {server}."
+                    "Escribe la plantilla de mensaje para los nuevos miembros. Variables: {user}, {user_id}, {server}."
                     if kind == "welcome"
-                    else "Write the message template for departing members. Placeholders: {user_id}, {server}."
+                    else "Escribe la plantilla de mensaje para los miembros que se van. Variables: {user_id}, {server}."
                 )
                 template = await session.ask(prompt, max_length=1500)
                 _change_server(server_id, lambda config: config.update({
                     kind: {"channel_id": channel_id, "message": template}
                 }))
                 _DRAFTS.pop(token, None)
-                await session.say(f"{kind.title()} messages are now enabled in the selected channel.")
+                await session.say(f"Los mensajes de {('bienvenida' if kind == 'welcome' else 'despedida')} quedaron activados en el canal seleccionado.")
                 return
 
             if kind == "verification":
-                name = await session.ask("1/5 · Give this verification panel a short name.", max_length=64)
-                title = await session.ask("2/5 · What title should appear on the rules card?", max_length=100)
-                rules = await session.ask("3/5 · Write the rules members must read before verifying.", max_length=3500)
+                name = await session.ask("1/5 · Escribe un nombre corto para este panel de verificación.", max_length=64)
+                title = await session.ask("2/5 · ¿Qué título debe aparecer en la tarjeta de reglas?", max_length=100)
+                rules = await session.ask("3/5 · Escribe las reglas que los miembros deben leer antes de verificarse.", max_length=3500)
                 expires_raw = await session.ask(
-                    "4/5 · How many seconds should each challenge last? Enter a number from 60 to 1800.",
+                    "4/5 · ¿Cuántos segundos debe durar cada desafío? Escribe un número entre 60 y 1800.",
                     max_length=5,
                 )
                 attempts_raw = await session.ask(
-                    "5/5 · How many attempts should a member receive? Enter a number from 1 to 10.",
+                    "5/5 · ¿Cuántos intentos tendrá cada miembro? Escribe un número entre 1 y 10.",
                     max_length=2,
                 )
                 try:
                     expires = int(expires_raw)
                     attempts = int(attempts_raw)
                 except ValueError as error:
-                    raise ChatInputError("Challenge expiry and attempt count must be whole numbers.") from error
+                    raise ChatInputError("El tiempo de expiración y la cantidad de intentos deben ser números enteros.") from error
                 if not 60 <= expires <= 1800 or not 1 <= attempts <= 10:
-                    raise ChatInputError("Expiry must be 60–1,800 seconds and attempts must be 1–10.")
+                    raise ChatInputError("La expiración debe ser de 60 a 1.800 segundos y los intentos deben estar entre 1 y 10.")
                 method = _normalise_captcha_method(draft.get("method"))
                 if not method:
-                    raise ChatInputError("The selected CAPTCHA method is not available. Start setup again.")
+                    raise ChatInputError("El método CAPTCHA seleccionado no está disponible. Inicia la configuración de nuevo.")
                 panels = _verification_panels(_server_config(server_id))
                 if len(panels) >= _MAX_VERIFICATION_PANELS:
                     raise ChatInputError(
-                        f"This server has reached the limit of {_MAX_VERIFICATION_PANELS} active Panel CAPTCHAs. Disable one before creating another."
+                        f"This server has reached the limit of {_MAX_VERIFICATION_PANELS} active Panel CAPTCHAs. Desactivar one before creating another."
                     )
                 panel = {
                     "id": secrets.token_hex(8),
@@ -851,7 +851,7 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
                     "enabled": True,
                     "created_at": int(time.time()),
                 }
-                await session.say("Publishing the rules card and verification menu…")
+                await session.say("Publicando la tarjeta de reglas y el menú de verificación…")
                 message = await bot.messages.send(
                     channel_id,
                     cards=[{
@@ -859,8 +859,8 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
                         "text": rules,
                         "color": _DEFAULT_CARD_COLOUR,
                         "fields": [{
-                            "name": "Verification",
-                            "value": f"Complete the {panel['method']} CAPTCHA to receive **{panel['role_name']}**.",
+                            "name": "Verificación",
+                            "value": f"Completa el CAPTCHA de tipo {panel['method']} para recibir **{panel['role_name']}**.",
                         }],
                     }],
                     menus=[{
@@ -872,101 +872,101 @@ async def _run_setup_chat(interaction: Any, bot: Any, token: str, draft: dict[st
                 )
                 message_id = _message_id(message)
                 if not message_id:
-                    raise RuntimeError("Matator did not return a message ID.")
+                    raise RuntimeError("Matator no devolvió el ID del mensaje.")
                 panel["message_id"] = message_id
 
                 def save_panel(config):
                     current_panels = _verification_panels(config)
                     if len(current_panels) >= _MAX_VERIFICATION_PANELS:
-                        raise ValueError("This server already has the maximum number of active Panel CAPTCHAs.")
+                        raise ValueError("Este servidor ya tiene la cantidad máxima de paneles CAPTCHA activos.")
                     config["verification_panels"] = current_panels + [panel]
                     config.pop("verification", None)
 
                 _change_server(server_id, save_panel)
                 _DRAFTS.pop(token, None)
                 await session.say(
-                    f"Panel CAPTCHA **{name}** published. Members must pass the challenge before receiving **{panel['role_name']}**."
+                    f"Se publicó el panel CAPTCHA **{name}**. Los miembros deben superar el desafío para recibir **{panel['role_name']}**."
                 )
                 return
 
             if kind == "poll":
-                question = await session.ask("What question should the poll ask?", max_length=250)
+                question = await session.ask("¿Qué pregunta debe hacer la encuesta?", max_length=250)
                 raw_choices = await session.ask(
-                    "Enter 2–10 answer choices separated by | (for example: Cats | Dogs | Both).",
+                    "Escribe entre 2 y 10 opciones separadas por | (por ejemplo: Gatos | Perros | Ambos).",
                     max_length=1000,
                 )
                 choices = [item.strip() for item in raw_choices.split("|") if item.strip()]
                 if not 2 <= len(choices) <= 10 or len({value.casefold() for value in choices}) != len(choices):
-                    raise ChatInputError("A poll needs 2–10 unique choices. Separate each choice with |.")
-                hours_raw = await session.ask("How long should the poll last in hours? Enter a number from 1 to 168.", max_length=3)
+                    raise ChatInputError("Una encuesta necesita entre 2 y 10 opciones únicas. Separa cada opción con |.")
+                hours_raw = await session.ask("¿Cuántas horas debe durar la encuesta? Escribe un número entre 1 y 168.", max_length=3)
                 try:
                     hours = int(hours_raw)
                 except ValueError as error:
-                    raise ChatInputError("Poll duration must be a whole number of hours.") from error
+                    raise ChatInputError("La duración de la encuesta debe ser un número entero de horas.") from error
                 if not 1 <= hours <= 168:
-                    raise ChatInputError("Poll duration must be between 1 and 168 hours.")
+                    raise ChatInputError("La duración de la encuesta debe estar entre 1 y 168 horas.")
                 await bot.messages.send(
                     channel_id,
                     poll={"question": question, "choices": choices, "hours": hours},
                 )
                 _DRAFTS.pop(token, None)
-                await session.say("Your native Matator poll has been published.")
+                await session.say("Se publicó tu encuesta nativa de Matator.")
                 return
 
             if kind == "announce":
-                title = await session.ask("What title should the announcement have?", max_length=100)
-                message_text = await session.ask("Write the announcement text.", max_length=3500)
+                title = await session.ask("¿Qué título debe tener el anuncio?", max_length=100)
+                message_text = await session.ask("Escribe el texto del anuncio.", max_length=3500)
                 await bot.messages.send(
                     channel_id,
                     cards=[{"title": title, "text": message_text, "color": _DEFAULT_CARD_COLOUR}],
                 )
                 _DRAFTS.pop(token, None)
-                await session.say("Your community announcement has been published.")
+                await session.say("Se publicó el anuncio de la comunidad.")
                 return
 
             if kind == "event":
-                name = await session.ask("What should the Matator server event be called?", max_length=100)
+                name = await session.ask("¿Cómo se llamará el evento del servidor Matator?", max_length=100)
                 starts_raw = await session.ask(
-                    "When does it start? Use ISO 8601 and include your UTC offset, for example 2026-12-30T18:00:00-05:00.",
+                    "¿Cuándo comienza? Usa ISO 8601 e incluye la diferencia horaria UTC, por ejemplo 2026-12-30T18:00:00-05:00.",
                     max_length=40,
                 )
                 ends_raw = await session.ask(
-                    "When does it end? Use ISO 8601 and include your UTC offset.",
+                    "¿Cuándo termina? Usa ISO 8601 e incluye la diferencia horaria UTC.",
                     max_length=40,
                 )
-                place = await session.ask("Where will it happen? Enter a location or channel name.", max_length=200)
+                place = await session.ask("¿Dónde se realizará? Escribe una ubicación o el nombre de un canal.", max_length=200)
                 starts = _parse_aware_datetime(starts_raw)
                 ends = _parse_aware_datetime(ends_raw)
                 if ends <= starts:
-                    raise ChatInputError("The end time must be later than the start time.")
+                    raise ChatInputError("La hora de finalización debe ser posterior a la hora de inicio.")
                 if starts <= int(time.time()):
-                    raise ChatInputError("The event must start in the future.")
-                await session.say("Creating your Matator server event…")
+                    raise ChatInputError("El evento debe comenzar en el futuro.")
+                await session.say("Creando el evento del servidor Matator…")
                 await bot.events.create(server_id, name=name, starts=starts, ends=ends, place=place)
                 _DRAFTS.pop(token, None)
-                await session.say(f"Server event **{name}** has been created.")
+                await session.say(f"Se creó el evento del servidor **{name}**.")
                 return
 
-            raise ChatInputError("That Community Setup action is not recognised.")
+            raise ChatInputError("That Comunidad Setup action is not recognised.")
     except ChatInputCancelled:
         _DRAFTS.pop(token, None)
-        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup cancelled.")
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Comunidad setup cancelled.")
     except ChatInputBusy as error:
         await interaction.reply(str(error), private=True)
     except ChatInputTimeout:
         _DRAFTS.pop(token, None)
-        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup expired because no answer was received.")
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Comunidad setup expired because no answer was received.")
     except (ChatInputError, ValueError) as error:
         _DRAFTS.pop(token, None)
-        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup stopped: " + str(error)[:500])
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Comunidad setup stopped: " + str(error)[:500])
     except Exception:
         _DRAFTS.pop(token, None)
-        log.exception("Community chat setup failed for kind %s.", kind)
-        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Community setup could not be completed. Check the Matator process log.")
+        log.exception("Comunidad chat setup failed for kind %s.", kind)
+        await bot.messages.send(channel_id or str(getattr(interaction, "channel_id", "") or ""), "Comunidad setup could not be completed. Check the Matator process log.")
 
 
 async def _send_test_dm(bot: Any, user_id: str, *, content: str | None = None, cards=None) -> str:
-    """Abierta the caller's direct-message channel and send a test payload."""
+    """Abre el canal de mensajes directos de la persona que hizo la solicitud y envía la prueba."""
     dm = await bot.dms.open(users=[user_id])
     dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
     if not dm_id:
@@ -987,12 +987,12 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
     if feature in {"welcome", "farewell"}:
         setting = config.get(feature)
         if not isinstance(setting, Mapping):
-            await interaction.reply(f"{feature.title()} is not configured in this server yet.", private=True)
+            await interaction.reply(f"{('Los mensajes de bienvenida' if feature == 'welcome' else 'Los mensajes de despedida')} todavía no están configurados en este servidor.", private=True)
             return
         channel_id = _valid_channel(bot, server_id, setting.get("channel_id"))
         template = str(setting.get("message") or "")
         if not channel_id or not template:
-            await interaction.reply(f"The configured {feature} channel or message is missing. Review Community Setup.", private=True)
+            await interaction.reply(f"The configured {feature} channel or message is missing. Review Comunidad Setup.", private=True)
             return
         # A real join has a member profile; a leave event only gives us the user ID.
         rendered_user = _member_name({"user": user}) if feature == "welcome" else user_id
@@ -1002,12 +1002,12 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             user_id=user_id,
             server=server_name,
         )
-        await interaction.wait(content=f"Sending your configured {feature} message privately…", private=True)
+        await interaction.wait(content=f"Enviando por privado tu mensaje configurado de {feature}…", private=True)
         try:
             await _send_test_dm(bot, user_id, content=rendered)
         except Exception:
-            log.exception("Community Test could not send the %s preview by direct message.", feature)
-            await interaction.edit(f"I could not send the {feature} test by direct message. Check your Matator DM settings and bot access.")
+            log.exception("Comunidad Test could not send the %s preview by direct message.", feature)
+            await interaction.edit(f"No pude enviarte la prueba de {feature} por mensaje directo. Revisa la configuración de mensajes directos de Matator y el acceso del bot.")
             return
         server = _cached_server(bot, server_id)
         channels = server.get("channels", []) if isinstance(server, Mapping) else []
@@ -1017,8 +1017,8 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             channel_id,
         )
         await interaction.edit(
-            f"Your configured {feature} message was sent to your direct messages. "
-            f"It was rendered with your account details; the normal destination is **#{channel_name}**. "
+            f"Tu mensaje configurado de {feature} se envió por mensaje directo. "
+            f"Se generó con los datos de tu cuenta; el destino habitual es **#{channel_name}**. "
             "No se publicó ningún mensaje de prueba."
         )
         return
@@ -1026,29 +1026,29 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
     if feature == "verification":
         panels = _verification_panels(config)
         if not panels:
-            await interaction.reply("Verificación CAPTCHA has no active panel to test. Create one in Community Setup first.", private=True)
+            await interaction.reply("Verificación CAPTCHA has no active panel to test. Create one in Comunidad Setup first.", private=True)
             return
         panel = panels[0]
         channel_id = _valid_channel(bot, server_id, panel.get("channel_id"))
         role_info = _valid_automation_role(bot, server_id, panel.get("role_id"))
         method = _normalise_captcha_method(panel.get("method"))
         if not channel_id or not role_info or not method or not panel.get("message_id"):
-            await interaction.reply("The first active Panel CAPTCHA is incomplete or uses an unsafe role. Review Community Setup.", private=True)
+            await interaction.reply("The first active Panel CAPTCHA is incomplete or uses an unsafe role. Review Comunidad Setup.", private=True)
             return
         try:
             messages = await bot.messages.list(channel_id, around=str(panel["message_id"]))
             if not any(_message_id(item) == str(panel["message_id"]) for item in (messages or [])):
-                await interaction.reply("The configured Panel CAPTCHA message could not be found. Republish it from Community Setup.", private=True)
+                await interaction.reply("The configured Panel CAPTCHA message could not be found. Republish it from Comunidad Setup.", private=True)
                 return
         except Exception:
-            log.exception("Community Test could not read the configured Panel CAPTCHA.")
-            await interaction.reply("I could not read the configured Panel CAPTCHA. Check the bot's channel access.", private=True)
+            log.exception("Comunidad Test could not read the configured Panel CAPTCHA.")
+            await interaction.reply("No pude leer el panel CAPTCHA configurado. Revisa el acceso del bot al canal.", private=True)
             return
         try:
             expires_seconds = max(60, min(1800, int(panel.get("expires_seconds") or 300)))
             max_attempts = max(1, min(10, int(panel.get("max_attempts") or 5)))
         except (TypeError, ValueError):
-            await interaction.reply("The CAPTCHA expiry or attempt limit is invalid. Reconfigure the panel.", private=True)
+            await interaction.reply("El tiempo de expiración o el límite de intentos del CAPTCHA no es válido. Configura de nuevo el panel.", private=True)
             return
 
         nonce = secrets.token_hex(8)
@@ -1057,7 +1057,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         existing_nonce = _ACTIVE_CAPTCHA_KEYS.get(key)
         existing = _ACTIVE_CAPTCHAS.get(existing_nonce or "")
         if existing and time.monotonic() < float(existing.get("expires_at", 0)):
-            await interaction.reply("You already have a CAPTCHA test open. Finish it or let it expire first.", private=True)
+            await interaction.reply("Ya tienes una prueba CAPTCHA abierta. Complétala o deja que expire antes de iniciar otra.", private=True)
             return
         if existing_nonce:
             _clear_captcha(existing_nonce)
@@ -1083,9 +1083,9 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             _ACTIVE_CAPTCHAS[nonce] = challenge
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
             await interaction.reply(
-                f"**CAPTCHA TEST · {panel.get('name') or 'Panel de verificación'}**\n"
+                f"**PRUEBA CAPTCHA · {panel.get('name') or 'Panel de verificación'}**\n"
                 f"Memoriza esta palabra: **{challenge['word']}**. Desaparecerá en unos instantes; reconstruye la secuencia usando el menú.\n"
-                "Passing this test will not assign a role.",
+                "Superar esta prueba no asignará ningún rol.",
                 menus=_captcha_menu(nonce, challenge["choices"]),
                 buttons=[],
                 private=True,
@@ -1096,27 +1096,27 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         if method == "code":
             answer = f"{secrets.randbelow(900000) + 100000:06d}"
             prompt = (
-                "**Bixie CAPTCHA test**\n"
-                f"Your test code is: {answer}\n"
-                f"Reply with the six digits within {expires_seconds} seconds. "
-                "Completing this test will not assign a role."
+                "**Prueba CAPTCHA de Bixie**\n"
+                f"Tu código de prueba es: {answer}\n"
+                f"Responde con los seis dígitos antes de que pasen {expires_seconds} segundos. "
+                "Completar esta prueba no asignará ningún rol."
             )
         elif method == "math":
             left = secrets.randbelow(9) + 2
             right = secrets.randbelow(9) + 2
             answer = str(left + right)
             prompt = (
-                "**Bixie CAPTCHA test**\n"
-                f"Complete: {left} + {right} = ?\n"
-                f"Reply with the result within {expires_seconds} seconds. "
-                "Completing this test will not assign a role."
+                "**Prueba CAPTCHA de Bixie**\n"
+                f"Resuelve: {left} + {right} = ?\n"
+                f"Responde con el resultado antes de que pasen {expires_seconds} segundos. "
+                "Completar esta prueba no asignará ningún rol."
             )
         else:
-            await interaction.reply("This CAPTCHA method is not supported by the test runner.", private=True)
+            await interaction.reply("El sistema de pruebas no admite este método CAPTCHA.", private=True)
             return
 
         challenge["answer"] = answer
-        await interaction.wait(content="Abiertaing a private CAPTCHA test…", private=True)
+        await interaction.wait(content="Abriendo una prueba CAPTCHA privada…", private=True)
         dm_id = ""
         dm_id = ""
         try:
@@ -1130,12 +1130,12 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             await bot.messages.send(dm_id, prompt)
         except Exception:
             _clear_captcha(nonce)
-            log.exception("Community Test could not send a private CAPTCHA test.")
-            await interaction.edit("I could not send the CAPTCHA test by DM. Check your Matator direct-message settings.")
+            log.exception("Comunidad Test could not send a private CAPTCHA test.")
+            await interaction.edit("No pude enviarte la prueba CAPTCHA por mensaje directo. Revisa la configuración de mensajes directos de Matator.")
             return
         await interaction.edit(
-            f"The **{method}** CAPTCHA test for **{panel.get('name') or 'the first active panel'}** was sent by DM. "
-            "Reply there to complete it; no role will be assigned."
+            f"La prueba CAPTCHA de tipo **{method}** para **{panel.get('name') or 'el primer panel activo'}** se envió por mensaje directo. "
+            "Responde allí para completarla; no se asignará ningún rol."
         )
         return
 
@@ -1143,19 +1143,19 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         key = "suggestion_channel_id" if feature == "suggestions" else "introduction_channel_id"
         channel_id = _valid_channel(bot, server_id, config.get(key))
         if not channel_id:
-            await interaction.reply(f"{feature.title()} is not configured with a valid text channel. Review Community Setup.", private=True)
+            await interaction.reply(f"{feature.title()} is not configured with a valid text channel. Review Comunidad Setup.", private=True)
             return
         if feature == "suggestions":
             card = {
-                "title": "[BIXIE TEST] Community suggestion",
-                "text": "Temporary test card. This is not a real suggestion and is not stored in the suggestion database.",
+                "title": "[BIXIE TEST] Comunidad suggestion",
+                "text": "Tarjeta de prueba temporal. No es una sugerencia real y no se guarda en la base de datos de sugerencias.",
                 "color": _DEFAULT_CARD_COLOUR,
                 "fields": [{"name": "Enviada por", "value": user_name}, {"name": "Votos", "value": "👍 0  ·  👎 0"}],
             }
         else:
             card = {
                 "title": f"[BIXIE TEST] Meet {user_name}"[:100],
-                "text": "Temporary test introduction card. It is not saved as a member introduction.",
+                "text": "Tarjeta de presentación temporal. No se guarda como presentación de un miembro.",
                 "color": _DEFAULT_CARD_COLOUR,
             }
         await interaction.wait(content=f"Testing {feature} channel publishing…", private=True)
@@ -1165,13 +1165,13 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             if not message_id:
                 raise RuntimeError("Matator did not return a message ID for the test card.")
         except Exception:
-            log.exception("Community Test could not publish a temporary %s card.", feature)
-            await interaction.edit(f"The {feature} test card could not be published. Check the configured channel and the bot's send-message permission.")
+            log.exception("Comunidad Test could not publish a temporary %s card.", feature)
+            await interaction.edit(f"No se pudo publicar la tarjeta de prueba de {feature}. Revisa el canal configurado y el permiso del bot para enviar mensajes.")
             return
         try:
             await bot.messages.delete(channel_id, message_id)
         except Exception:
-            log.exception("Community Test published but could not remove its temporary %s card.", feature)
+            log.exception("Comunidad Test published but could not remove its temporary %s card.", feature)
             await interaction.edit(
                 f"The {feature} test card was published, so sending works, but Matator would not remove it. "
                 f"The clearly marked test card remains in channel {channel_id} (message {message_id})."
@@ -1228,7 +1228,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 "This checks the panel and reaction API; it does not grant or remove a member role."
             )
         except Exception:
-            log.exception("Community Test could not exercise the reaction-role panel.")
+            log.exception("Comunidad Test could not exercise the reaction-role panel.")
             await interaction.edit("The reaction-role test failed. Check the saved panel, channel access and Matator reaction permissions.")
         return
 
@@ -1269,7 +1269,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                     restored += 1
                 except Exception:
                     restore_failed += 1
-                    log.exception("Community Test could not restore counter channel %s after testing.", channel_id)
+                    log.exception("Comunidad Test could not restore counter channel %s after testing.", channel_id)
             total = int(result.get("total", 0))
             updated = int(result.get("updated", 0))
             unchanged = int(result.get("unchanged", 0))
@@ -1285,7 +1285,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 summary += " Check the affected channel names manually."
             await interaction.edit(summary)
         except Exception:
-            log.exception("Community Test could not refresh live counters.")
+            log.exception("Comunidad Test could not refresh live counters.")
             message = "The counter test failed. Check the counter state, Gateway cache and channel permissions."
             if deferred:
                 await interaction.edit(message)
@@ -1306,7 +1306,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             await interaction.wait(content="Sending a private embed-card test…", private=True)
             await _send_test_dm(bot, user_id, cards=[card])
         except Exception:
-            log.exception("Community Test could not send an embed-card test.")
+            log.exception("Comunidad Test could not send an embed-card test.")
             await interaction.edit("The embed-card test failed. Check the card builder and direct-message access.")
             return
         await interaction.edit("The embed card was built and sent to your direct messages. Nothing was published in a server channel.")
@@ -1337,11 +1337,11 @@ def register_community_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         session = _setup_session(interaction, token)
         if not session:
-            await interaction.reply("This Community Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
+            await interaction.reply("This Comunidad Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
             return
         selected = str((getattr(interaction, "values", []) or [""])[0])
         if selected not in {item["value"] for item in _dashboard_choices()}:
-            await interaction.reply("Choose a section from the Community Setup menu.", private=True)
+            await interaction.reply("Choose a section from the Comunidad Setup menu.", private=True)
             return
         session["section"] = selected
         await _show_section(interaction, token, session)
@@ -1352,7 +1352,7 @@ def register_community_commands(bot: Bot) -> None:
         action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         session = _setup_session(interaction, token)
         if not token or not session:
-            await interaction.reply("This Community Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
+            await interaction.reply("This Comunidad Setup panel expired or belongs to another member. Run /community-setup again.", private=True)
             return
         section = str(session.get("section") or "")
         server_id = str(session["server_id"])
@@ -1374,8 +1374,8 @@ def register_community_commands(bot: Bot) -> None:
             if key:
                 _change_server(server_id, lambda config: config.pop(key, None))
             await interaction.update(
-                cards=_community_card("Community Setup", f"{section.title()} has been disabled for this server."),
-                menus=_community_navigation_menu(token, [("back", "Back to community setup")]),
+                cards=_community_card("Comunidad Setup", f"{section.title()} has been disabled for this server."),
+                menus=_community_navigation_menu(token, [("back", "Volver a la configuración de comunidad")]),
                 buttons=[],
             )
             return
@@ -1389,7 +1389,7 @@ def register_community_commands(bot: Bot) -> None:
             _change_server(server_id, clear_verification)
             await interaction.update(
                 cards=_community_card("Verificación CAPTCHA disabled", "All active verification panels have been disabled. Their old messages no longer grant roles."),
-                menus=_community_navigation_menu(token, [("back", "Back to community setup")]),
+                menus=_community_navigation_menu(token, [("back", "Volver a la configuración de comunidad")]),
                 buttons=[],
             )
             return
@@ -1404,7 +1404,7 @@ def register_community_commands(bot: Bot) -> None:
         if action == "activity_announce":
             await _start_channel_picker(interaction, bot, "announce")
             return
-        await interaction.reply("That Community Setup action is not available.", private=True)
+        await interaction.reply("That Comunidad Setup action is not available.", private=True)
 
     @bot.menu("bixie_community_channel")
     async def select_community_channel(interaction):
@@ -1416,7 +1416,7 @@ def register_community_commands(bot: Bot) -> None:
         selected = str((getattr(interaction, "values", []) or [""])[0])
         channel_id = _valid_channel(bot, str(draft["server_id"]), {"id": selected})
         if not channel_id:
-            await interaction.reply("Choose a text channel from this Matator server.", private=True)
+            await interaction.reply("Selecciona un canal de texto de este servidor Matator.", private=True)
             return
         draft["channel_id"] = channel_id
         kind = str(draft["kind"])
@@ -1448,12 +1448,12 @@ def register_community_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _draft_for(interaction, token)
         if not draft or draft.get("kind") != "verification":
-            await interaction.reply("This verification setup step expired. Run Community Setup again.", private=True)
+            await interaction.reply("This verification setup step expired. Run Comunidad Setup again.", private=True)
             return
         selected = str((getattr(interaction, "values", []) or [""])[0])
         info = _valid_automation_role(bot, str(draft["server_id"]), {"id": selected})
         if not info:
-            await interaction.reply("Choose a non-privileged role from this Matator server.", private=True)
+            await interaction.reply("Selecciona un rol sin permisos privilegiados de este servidor Matator.", private=True)
             return
         draft["role_id"], draft["role_name"] = info
         await _start_method_picker(interaction, token)
@@ -1463,11 +1463,11 @@ def register_community_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         draft = _draft_for(interaction, token)
         if not draft or draft.get("kind") != "verification":
-            await interaction.reply("This CAPTCHA setup step expired. Run Community Setup again.", private=True)
+            await interaction.reply("This CAPTCHA setup step expired. Run Comunidad Setup again.", private=True)
             return
         method = _normalise_captcha_method((getattr(interaction, "values", []) or [""])[0])
         if not method:
-            await interaction.reply("Choose one of the available CAPTCHA methods.", private=True)
+            await interaction.reply("Selecciona uno de los métodos CAPTCHA disponibles.", private=True)
             return
         draft["method"] = method
         await _run_setup_chat(interaction, bot, token, draft)
@@ -1477,7 +1477,7 @@ def register_community_commands(bot: Bot) -> None:
         token = str(getattr(interaction, "argument", "") or "")
         session = _setup_session(interaction, token)
         if not session or session.get("section") != "verification":
-            await interaction.reply("This Community Setup panel expired. Run /community-setup again.", private=True)
+            await interaction.reply("This Comunidad Setup panel expired. Run /community-setup again.", private=True)
             return
         panel_id = str((getattr(interaction, "values", []) or [""])[0])
         panel = _panel_by_id(_server_config(str(session["server_id"])), panel_id)
@@ -1487,15 +1487,15 @@ def register_community_commands(bot: Bot) -> None:
         session["selected_panel_id"] = panel_id
         await interaction.update(
             cards=_community_card(
-                f"Panel CAPTCHA · {panel.get('name') or 'Unnamed'}",
+                f"Panel CAPTCHA · {panel.get('name') or 'Sin nombre'}",
                 f"Channel: {panel.get('channel_id')}\nVerified role: {panel.get('role_name')}\nMethod: {panel.get('method')}\n"
                 f"Expiry: {panel.get('expires_seconds')} seconds\nAttempts: {panel.get('max_attempts')}",
             ),
             menus=[{
                 "id": f"bixie_community_panel_action:{token}:{panel_id}",
-                "hint": "Choose an action for this panel",
-                "choices": [{"value": "disable", "label": "Disable this panel"}],
-            }, *_community_navigation_menu(token, [("back", "Back to setup")])],
+                "hint": "Selecciona una acción para este panel",
+                "choices": [{"value": "disable", "label": "Desactivar this panel"}],
+            }, *_community_navigation_menu(token, [("back", "Volver to setup")])],
             buttons=[],
         )
 
@@ -1506,7 +1506,7 @@ def register_community_commands(bot: Bot) -> None:
         action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         session = _setup_session(interaction, token)
         if action != "disable" or not separator or not session or session.get("section") != "verification":
-            await interaction.reply("This Community Setup panel expired. Run /community-setup again.", private=True)
+            await interaction.reply("This Comunidad Setup panel expired. Run /community-setup again.", private=True)
             return
         server_id = str(session["server_id"])
         removed = {"value": False}
@@ -1520,20 +1520,20 @@ def register_community_commands(bot: Bot) -> None:
         await interaction.update(
             cards=_community_card(
                 "Panel de verificación desactivado" if removed["value"] else "El panel ya estaba inactivo",
-                "The old panel message will no longer start a CAPTCHA or assign a role.",
+                "El mensaje del panel anterior ya no iniciará desafíos CAPTCHA ni asignará roles.",
             ),
-            menus=_community_navigation_menu(token, [("back", "Back to community setup")]),
+            menus=_community_navigation_menu(token, [("back", "Volver a la configuración de comunidad")]),
             buttons=[],
         )
 
-    # ── Community Test: real per-feature tests plus optional diagnostics ───
+    # ── Comunidad Test: real per-feature tests plus optional diagnostics ───
 
     @bot.command(
         "community-test",
-        "Run a real test of one configured community feature, or inspect all settings",
+        "Prueba una función comunitaria configurada o revisa todos los ajustes",
         options=[{
             "name": "feature",
-            "about": "Feature to exercise; leave blank to run the full diagnostic",
+            "about": "Función que quieres probar; déjalo vacío para ejecutar el diagnóstico completo",
             "kind": "text",
             "required": False,
             "choices": ["welcome", "farewell", "verification", "suggestions", "introductions", "reaction-roles", "counters", "embed"],
@@ -1548,7 +1548,7 @@ def register_community_commands(bot: Bot) -> None:
             await _test_community_feature(interaction, bot, server_id, feature)
             return
 
-        await interaction.wait(content="Checking Bixie community features and saved resources…", private=True)
+        await interaction.wait(content="Comprobando las funciones comunitarias de Bixie y los recursos guardados…", private=True)
         try:
             from .embeds import build_embed_card
             from .role_setup import (
@@ -1563,7 +1563,7 @@ def register_community_commands(bot: Bot) -> None:
             checks: list[tuple[str, str, str]] = []
 
             def add_check(label: str, passed: bool | None, details: str) -> None:
-                status = "OMITIR" if passed is None else "CORRECTO" if passed else "ERROR"
+                status = "SKIP" if passed is None else "PASS" if passed else "FAIL"
                 checks.append((label, status, details))
 
             if isinstance(server, Mapping):
@@ -1573,7 +1573,7 @@ def register_community_commands(bot: Bot) -> None:
 
             async def check_published_message(label: str, channel_id: str, message_id: str) -> None:
                 if not channel_id or not message_id:
-                    add_check(label, False, "The channel or saved message ID is missing.")
+                    add_check(label, False, "Falta el canal o el ID del mensaje guardado.")
                     return
                 try:
                     messages = await bot.messages.list(channel_id, around=message_id)
@@ -1581,14 +1581,14 @@ def register_community_commands(bot: Bot) -> None:
                     add_check(
                         label,
                         found,
-                        "The saved message can be fetched from Matador." if found
-                        else "Matador did not return the saved message. It may have been deleted or is not visible to the bot.",
+                        "Se puede obtener el mensaje guardado desde Matator." if found
+                        else "Matator no devolvió el mensaje guardado. Es posible que se haya eliminado o que el bot no pueda verlo.",
                     )
                 except ApiError as error:
-                    add_check(label, False, f"Matador rejected the read request (HTTP {error.status}). Check channel access.")
+                    add_check(label, False, f"Matator rechazó la solicitud de lectura (HTTP {error.status}). Revisa el acceso al canal.")
                 except Exception:
-                    log.exception("Community Test could not read message %s in channel %s.", message_id, channel_id)
-                    add_check(label, False, "The bot could not read the saved message from Matador.")
+                    log.exception("Comunidad Test could not read message %s in channel %s.", message_id, channel_id)
+                    add_check(label, False, "El bot no pudo leer el mensaje guardado de Matator.")
 
             for key, label in (("welcome", "Mensajes de bienvenida"), ("farewell", "Mensajes de despedida")):
                 value = config.get(key)
@@ -1600,7 +1600,7 @@ def register_community_commands(bot: Bot) -> None:
                         "El canal de texto configurado existe." if valid else "El canal de texto configurado no existe o no es compatible.",
                     )
                 else:
-                    add_check(label, None, "Not configured.")
+                    add_check(label, None, "Sin configurar.")
 
             for key, label in (("suggestion_channel_id", "Sugerencias"), ("introduction_channel_id", "Presentaciones")):
                 value = config.get(key)
@@ -1612,11 +1612,11 @@ def register_community_commands(bot: Bot) -> None:
                         "El canal de texto configurado existe." if valid else "El canal de texto configurado no existe o no es compatible.",
                     )
                 else:
-                    add_check(label, None, "Not configured.")
+                    add_check(label, None, "Sin configurar.")
 
             verification_panels = _verification_panels(config)
             if not verification_panels:
-                add_check("Verificación CAPTCHA", None, "No active verification panels are configured.")
+                add_check("Verificación CAPTCHA", None, "No hay paneles de verificación activos configurados.")
             else:
                 for index, panel in enumerate(verification_panels[:20], start=1):
                     valid_channel = _valid_channel(bot, server_id, panel.get("channel_id"))
@@ -1630,19 +1630,19 @@ def register_community_commands(bot: Bot) -> None:
                     valid_limits = 60 <= expires_value <= 1800 and 1 <= attempts_value <= 10
                     valid_record = bool(valid_channel and valid_role and method and valid_limits and panel.get("message_id"))
                     add_check(
-                        f"Panel CAPTCHA {index}: {panel.get('name') or 'Unnamed'}",
+                        f"Panel CAPTCHA {index}: {panel.get('name') or 'Sin nombre'}",
                         valid_record,
                         f"Canal: {'correcto' if valid_channel else 'no disponible'}; rol de recompensa: {'seguro' if valid_role else 'no disponible o privilegiado'}; "
-                        f"method: {method or 'invalid'}; limits: {'OK' if valid_limits else 'invalid'}.",
+                        f"método: {method or 'no válido'}; límites: {'correctos' if valid_limits else 'no válidos'}.",
                     )
                     if valid_channel and panel.get("message_id"):
                         await check_published_message(
-                            f"Panel CAPTCHA {index} published message",
+                            f"Mensaje publicado del panel CAPTCHA {index}",
                             str(panel["channel_id"]),
                             str(panel["message_id"]),
                         )
                 if len(verification_panels) > 20:
-                    add_check("Panel CAPTCHA list", False, "More than 20 active records were found; review the saved state.")
+                    add_check("Panel CAPTCHA list", False, "Se encontraron más de 20 registros activos; revisa los datos guardados.")
 
             suggestions = config.get("suggestions", [])
             if isinstance(suggestions, list) and suggestions:
@@ -1652,21 +1652,21 @@ def register_community_commands(bot: Bot) -> None:
                         continue
                     checked_suggestions += 1
                     await check_published_message(
-                        f"Recent suggestion card {checked_suggestions}",
+                        f"Tarjeta de sugerencia reciente {checked_suggestions}",
                         str(item["channel_id"]),
                         str(item["message_id"]),
                     )
                     if checked_suggestions >= 3:
                         break
             else:
-                add_check("Suggestion cards", None, "No saved suggestion cards are available to inspect.")
+                add_check("Suggestion cards", None, "No hay tarjetas de sugerencias guardadas que se puedan revisar.")
 
             try:
                 _read_state()
-                add_check("Community storage", True, "The server-scoped community configuration can be read.")
+                add_check("Comunidad storage", True, "Se puede leer la configuración comunitaria de este servidor.")
             except Exception:
-                log.exception("Community Test could not read community state.")
-                add_check("Community storage", False, "The community state file could not be read.")
+                log.exception("Comunidad Test could not read community state.")
+                add_check("Comunidad storage", False, "No se pudo leer el archivo de estado de la comunidad.")
 
             # Check the actual role-reaction state and the corresponding Gateway handlers.
             try:
@@ -1681,14 +1681,14 @@ def register_community_commands(bot: Bot) -> None:
                     and ("command", "role-setup") in bot._handlers
                 )
                 add_check(
-                    "Reaction-role engine",
+                    "Sistema de roles por reacción",
                     reaction_handlers,
-                    "The role setup command and both reaction Gateway handlers are registered."
-                    if reaction_handlers else "The role setup command or reaction Gateway handlers are missing.",
+                    "El comando de configuración de roles y los dos controladores de reacciones de Gateway están registrados."
+                    if reaction_handlers else "Falta el comando de configuración de roles o algún controlador de reacciones de Gateway.",
                 )
                 available_roles = {item["id"] for item in available_reaction_roles(bot, server_id)}
                 if not reaction_panels:
-                    add_check("Reaction-role panels", None, "No reaction-role panels are configured in this server.")
+                    add_check("Paneles de roles por reacción", None, "No hay paneles de roles por reacción configurados en este servidor.")
                 else:
                     for index, panel in enumerate(reaction_panels[:10], start=1):
                         channel_id = str(panel.get("channel_id") or "")
@@ -1702,21 +1702,21 @@ def register_community_commands(bot: Bot) -> None:
                         add_check(
                             f"Reaction-role panel {index}",
                             bool(channel_ok and safe and message_id),
-                            f"Channel: {'OK' if channel_ok else 'missing'}; mapped roles: "
-                            f"{'present and non-privileged' if safe else 'missing, empty or privileged'}; "
+                            f"Canal: {'correcto' if channel_ok else 'no disponible'}; roles asociados: "
+                            f"{'presentes y sin permisos privilegiados' if safe else 'ausentes, vacíos o privilegiados'}; "
                             f"ID del mensaje: {'guardado' if message_id else 'no disponible'}.",
                         )
                         if channel_ok and message_id:
                             await check_published_message(
-                                f"Reaction-role panel {index} published message",
+                                f"Mensaje publicado del panel de roles por reacción {index}",
                                 channel_id,
                                 message_id,
                             )
                     if len(reaction_panels) > 10:
-                        add_check("Reaction-role panel scan", None, "Only the first 10 panels were checked to keep diagnostics bounded.")
+                        add_check("Reaction-role panel scan", None, "Solo se comprobaron los primeros 10 paneles para limitar el diagnóstico.")
             except Exception:
-                log.exception("Community Test could not inspect reaction-role state.")
-                add_check("Reaction-role state", False, "The reaction-role configuration could not be read.")
+                log.exception("Comunidad Test could not inspect reaction-role state.")
+                add_check("Estado de los roles por reacción", False, "No se pudo leer la configuración de roles por reacción.")
 
             # Counters are checked against live Gateway counts and channel names.
             try:
@@ -1732,13 +1732,13 @@ def register_community_commands(bot: Bot) -> None:
                     and bool(bot._events.get("SERVER_UPDATE"))
                 )
                 add_check(
-                    "Counter engine",
+                    "Sistema de contadores",
                     counter_handlers,
-                    "Counter setup/removal commands and refresh events are registered."
-                    if counter_handlers else "Counter commands or refresh events are missing.",
+                    "Los comandos de configuración y eliminación de contadores y sus eventos de actualización están registrados."
+                    if counter_handlers else "Faltan comandos de contadores o eventos de actualización.",
                 )
                 if not counters:
-                    add_check("Live counters", None, "No counters are configured in this server.")
+                    add_check("Live counters", None, "No hay contadores configurados en este servidor.")
                 else:
                     channels_by_id = {
                         str(item.get("id")): item
@@ -1761,53 +1761,53 @@ def register_community_commands(bot: Bot) -> None:
                         add_check(
                             f"Counter {index}: {kind or 'unknown'}",
                             current if channel_exists else False,
-                            f"Channel: {'OK' if channel_exists else 'missing'}; count: "
-                            f"{str(value) if value is not None else 'unavailable'}; "
-                            f"name: {'up to date' if current else 'stale or invalid'}.",
+                            f"Canal: {'correcto' if channel_exists else 'no disponible'}; cantidad: "
+                            f"{str(value) if value is not None else 'no disponible'}; "
+                            f"name: {'actualizado' if current else 'desactualizado o no válido'}.",
                         )
                     if len(counters) > 10:
-                        add_check("Counter scan", None, "Only the first 10 counters were checked to keep diagnostics bounded.")
+                        add_check("Counter scan", None, "Solo se comprobaron los primeros 10 contadores para limitar el diagnóstico.")
             except Exception:
-                log.exception("Community Test could not inspect counter state.")
-                add_check("Counter state", False, "The saved counter configuration could not be read.")
+                log.exception("Comunidad Test could not inspect counter state.")
+                add_check("Estado de los contadores", False, "No se pudo leer la configuración guardada de contadores.")
 
             # Validate the embed-card builder locally; do not publish a test card.
             try:
                 card = build_embed_card({"title": "Bixie diagnostic", "description": "Local card validation."})
                 embed_ok = ("command", "embed") in bot._handlers and bool(card.get("title") and card.get("text"))
                 add_check(
-                    "Embed-card builder",
+                    "Creador de tarjetas enriquecidas",
                     embed_ok,
-                    "The /embed command is registered and a Matator card payload passes local validation."
-                    if embed_ok else "The /embed command or card payload builder is unavailable.",
+                    "El comando /embed está registrado y los datos de la tarjeta de Matator superan la validación local."
+                    if embed_ok else "El comando /embed o el creador de tarjetas no está disponible.",
                 )
             except Exception:
-                log.exception("Community Test could not validate the embed builder.")
-                add_check("Embed-card builder", False, "The local embed-card payload validation failed.")
+                log.exception("Comunidad Test could not validate the embed builder.")
+                add_check("Creador de tarjetas enriquecidas", False, "Falló la validación local de los datos de la tarjeta.")
 
-            configured = [status for _, status, _ in checks if status in {"CORRECTO", "ERROR", "WARN"}]
-            passed_count = sum(1 for status in configured if status == "CORRECTO")
-            failed_count = sum(1 for status in configured if status == "ERROR")
+            configured = [status for _, status, _ in checks if status in {"PASS", "FAIL", "WARN"}]
+            passed_count = sum(1 for status in configured if status == "PASS")
+            failed_count = sum(1 for status in configured if status == "FAIL")
             warning_count = sum(1 for status in configured if status == "WARN")
-            skipped_count = sum(1 for _, status, _ in checks if status == "OMITIR")
+            skipped_count = sum(1 for _, status, _ in checks if status == "SKIP")
             summary = (
-                f"Passed: {passed_count} · Failed: {failed_count} · "
-                f"Warnings: {warning_count} · Not configured: {skipped_count}"
+                f"Correctos: {passed_count} · Errores: {failed_count} · "
+                f"Avisos: {warning_count} · Sin configurar: {skipped_count}"
             )
             diagnostic_lines = [
-                f"{status} · {label}: {detail}"
+                f"{{'SKIP': 'SIN CONFIGURAR', 'PASS': 'CORRECTO', 'FAIL': 'ERROR', 'WARN': 'AVISO'}.get(status, status)} · {label}: {detail}"
                 for label, status, detail in checks
             ]
             fields = []
             for start in range(0, len(diagnostic_lines), 8):
                 fields.append({
-                    "name": f"Diagnostics {start + 1}–{min(start + 8, len(diagnostic_lines))}",
+                    "name": f"Diagnósticos {start + 1}–{min(start + 8, len(diagnostic_lines))}",
                     "value": "\n".join(diagnostic_lines[start:start + 8])[:1000],
                 })
             if len(fields) > 10:
                 fields = fields[:9] + [{
                     "name": "Diagnósticos adicionales",
-                    "value": f"{len(diagnostic_lines) - 72} additional result(s) omitted. Review individual modules for more details.",
+                    "value": f"Se omitieron {len(diagnostic_lines) - 72} resultados adicionales. Revisa cada módulo para más detalles.",
                 }]
             await interaction.edit(
                 cards=[{
@@ -1818,7 +1818,7 @@ def register_community_commands(bot: Bot) -> None:
                 }],
             )
         except Exception:
-            log.exception("Community Test failed.")
+            log.exception("Comunidad Test failed.")
             await interaction.edit("La prueba comunitaria no pudo completarse. Revisa Gateway de Matator, el acceso a la API y los registros de configuración.")
     # ── Bienvenida and farewell Gateway events ────────────────────────────────
 
@@ -1888,26 +1888,26 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.reply("Choose Verificar from the menu to start the challenge.", private=True)
             return
         if not server_id or not user_id or not message_id:
-            await interaction.reply("This verification panel could not be identified.", private=True)
+            await interaction.reply("No se pudo identificar este panel de verificación.", private=True)
             return
         config = _server_config(server_id)
         panel = _panel_by_message(config, message_id)
         if not panel or str(panel.get("channel_id")) != channel_id:
-            await interaction.reply("This verification panel is no longer active.", private=True)
+            await interaction.reply("Este panel de verificación ya no está activo.", private=True)
             return
         role_info = _valid_automation_role(bot, server_id, str(panel.get("role_id") or ""))
         if not role_info:
-            await interaction.reply("The verification role is missing or is not safe to assign. Contact a moderator.", private=True)
+            await interaction.reply("Falta el rol de verificación o no es seguro asignarlo. Contacta con un moderador.", private=True)
             return
         if _member_has_role(bot, server_id, user_id, role_info[0]):
-            await interaction.reply("You have already completed this verification.", private=True)
+            await interaction.reply("Ya completaste esta verificación.", private=True)
             return
         panel_id = str(panel.get("id") or "")
         key = _captcha_key(server_id, user_id, panel_id)
         active_nonce = _ACTIVE_CAPTCHA_KEYS.get(key)
         active = _ACTIVE_CAPTCHAS.get(active_nonce or "")
         if active and time.monotonic() < float(active.get("expires_at", 0)):
-            await interaction.reply("You already have a CAPTCHA challenge open. Finish that challenge before starting another.", private=True)
+            await interaction.reply("Ya tienes un desafío CAPTCHA abierto. Complétalo antes de iniciar otro.", private=True)
             return
         if active_nonce:
             if active:
@@ -1915,7 +1915,7 @@ def register_community_commands(bot: Bot) -> None:
             _clear_captcha(active_nonce)
         cooldown = _VERIFY_COOLDOWNS.get(key, 0) - time.monotonic()
         if cooldown > 0:
-            await interaction.reply(f"Please wait {int(cooldown) + 1} seconds before starting another challenge.", private=True)
+            await interaction.reply(f"Espera {int(cooldown) + 1} segundos antes de iniciar otro desafío.", private=True)
             return
 
         method = _normalise_captcha_method(panel.get("method"))
@@ -1925,7 +1925,7 @@ def register_community_commands(bot: Bot) -> None:
                     continue
                 if time.monotonic() < float(other.get("expires_at", 0)):
                     await interaction.reply(
-                        "You already have a private CAPTCHA open in your direct messages. Finish it or let it expire before starting another.",
+                        "Ya tienes un CAPTCHA privado abierto en tus mensajes directos. Complétalo o deja que expire antes de iniciar otro.",
                         private=True,
                     )
                     return
@@ -1953,7 +1953,7 @@ def register_community_commands(bot: Bot) -> None:
             _ACTIVE_CAPTCHAS[nonce] = challenge
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
             await interaction.reply(
-                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; then rebuild it using the dropdown in the correct order.",
+                f"Memoriza esta palabra: **{challenge['word']}**. It will disappear shortly; then rebuild it using the dropdown in the correct order.",
                 menus=_captcha_menu(nonce, challenge["choices"]),
                 buttons=[],
                 private=True,
@@ -1962,18 +1962,18 @@ def register_community_commands(bot: Bot) -> None:
             return
 
         if method not in {"code", "math"}:
-            await interaction.reply("This CAPTCHA method is not available. Contact a moderator.", private=True)
+            await interaction.reply("Este método CAPTCHA no está disponible. Contacta con un moderador.", private=True)
             return
         if method == "code":
             answer = f"{secrets.randbelow(900000) + 100000:06d}"
-            prompt = "Your Bixie verification code is: " + answer + "\nEnter the six digits in this direct message. It expires in " + str(expires_seconds) + " seconds."
+            prompt = "Tu código de verificación de Bixie es: " + answer + "\nEscribe los seis dígitos en este mensaje directo. Caduca en " + str(expires_seconds) + " seconds."
         else:
             left = secrets.randbelow(9) + 2
             right = secrets.randbelow(9) + 2
             answer = str(left + right)
-            prompt = f"Complete this Bixie verification: {left} + {right} = ?\nReply with the result in this direct message. It expires in {expires_seconds} seconds."
+            prompt = f"Completa esta verificación de Bixie: {left} + {right} = ?\nResponde con el resultado en este mensaje directo. Caduca en {expires_seconds} seconds."
         challenge["answer"] = answer
-        await interaction.wait(content="Abiertaing a private verification message…", private=True)
+        await interaction.wait(content="Abriendo a private verification message…", private=True)
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
@@ -1986,9 +1986,9 @@ def register_community_commands(bot: Bot) -> None:
         except Exception:
             _clear_captcha(nonce)
             log.exception("Could not open or send a private CAPTCHA message.")
-            await interaction.edit("I could not send you a direct message. Check your Matador direct-message settings and try again.")
+            await interaction.edit("No pude enviarte un mensaje directo. Revisa la configuración de mensajes directos de Matator e inténtalo de nuevo.")
             return
-        await interaction.edit("Your CAPTCHA was sent by direct message. Reply there before it expires.")
+        await interaction.edit("Te envié el CAPTCHA por mensaje directo. Responde allí antes de que caduque.")
 
     @bot.menu("bixie_community_captcha_choice")
     async def answer_button_captcha(interaction):
@@ -1998,31 +1998,31 @@ def register_community_commands(bot: Bot) -> None:
         user_id = _interaction_user_id(interaction)
         server_id = _interaction_server_id(interaction)
         if not nonce or not challenge or challenge.get("method") != "buttons":
-            await interaction.reply("This CAPTCHA challenge is no longer available. Start again from the verification panel.", private=True)
+            await interaction.reply("Este desafío CAPTCHA ya no está disponible. Inicia otro desde el panel de verificación.", private=True)
             return
         if challenge.get("user_id") != user_id or challenge.get("server_id") != server_id:
-            await interaction.reply("This CAPTCHA belongs to another member or server.", private=True)
+            await interaction.reply("Este CAPTCHA pertenece a otro miembro o servidor.", private=True)
             return
         try:
             index = int(choice_raw)
         except ValueError:
-            await interaction.reply("That CAPTCHA dropdown choice is not valid.", private=True)
+            await interaction.reply("La opción seleccionada del menú CAPTCHA no es válida.", private=True)
             return
         choices = challenge.get("choices", [])
         sequence = challenge.get("sequence", [])
         if not isinstance(choices, list) or not isinstance(sequence, list) or not choice_raw.isdigit() or not 0 <= index < len(choices):
-            await interaction.reply("That CAPTCHA button is not valid.", private=True)
+            await interaction.reply("La opción CAPTCHA no es válida.", private=True)
             return
         if time.monotonic() >= float(challenge.get("expires_at", 0)):
             _clear_captcha(nonce)
-            await interaction.update("This CAPTCHA expired. Start a new challenge from the verification panel.", buttons=[])
+            await interaction.update("Este CAPTCHA caducó. Inicia un nuevo desafío desde el panel de verificación.", buttons=[])
             return
         if time.monotonic() < float(challenge.get("ready_at", 0)):
-            await interaction.reply("Wait until the word has disappeared before answering.", private=True)
+            await interaction.reply("Espera a que desaparezca la palabra antes de responder.", private=True)
             return
         progress = int(challenge.get("progress", 0))
         if progress >= len(sequence):
-            await interaction.reply("This CAPTCHA has already been completed.", private=True)
+            await interaction.reply("Este CAPTCHA ya se completó.", private=True)
             return
         if choices[index] != sequence[progress]:
             challenge["attempts_left"] = max(0, int(challenge.get("attempts_left", 0)) - 1)
@@ -2030,12 +2030,12 @@ def register_community_commands(bot: Bot) -> None:
             if challenge["attempts_left"] <= 0:
                 _VERIFY_COOLDOWNS[challenge["key"]] = time.monotonic() + 60
                 _clear_captcha(nonce)
-                await interaction.update("The CAPTCHA attempts are exhausted. You can try again in 60 seconds.", buttons=[])
+                await interaction.update("Se agotaron los intentos del CAPTCHA. Podrás intentarlo de nuevo en 60 segundos.", buttons=[])
                 return
             challenge["ready_at"] = time.monotonic() + _BUTTON_WORD_DISPLAY_SECONDS
             await interaction.update(
                 f"La secuencia no es correcta. Intentos restantes: {challenge['attempts_left']}. "
-                f"Memorise the word again: **{challenge['word']}**",
+                f"Memoriza la palabra otra vez: **{challenge['word']}**",
                 menus=_captcha_menu(nonce, choices),
                 buttons=[],
             )
@@ -2044,7 +2044,7 @@ def register_community_commands(bot: Bot) -> None:
         challenge["progress"] = progress + 1
         if challenge["progress"] < len(sequence):
             await interaction.update(
-                f"Correct letters: {challenge['progress']}/{len(sequence)}. Selecciona la siguiente letra.",
+                f"Letras correctas: {challenge['progress']}/{len(sequence)}. Selecciona la siguiente letra.",
                 menus=_captcha_menu(nonce, choices),
                 buttons=[],
             )
@@ -2053,7 +2053,7 @@ def register_community_commands(bot: Bot) -> None:
         if challenge.get("test_only"):
             _clear_captcha(nonce)
             await interaction.update(
-                "CAPTCHA test passed. The challenge flow works; no member role was assigned or changed.",
+                "La prueba CAPTCHA se superó correctamente. El flujo funciona; no se asignó ni modificó ningún rol.",
                 buttons=[],
             )
             return
@@ -2072,7 +2072,7 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.edit(result, buttons=[], menus=[])
             return
         await interaction.edit(
-            f"Verification complete. You have received **{result}**.",
+            f"Verificación complete. You have received **{result}**.",
             buttons=[],
             menus=[],
         )
@@ -2108,7 +2108,7 @@ def register_community_commands(bot: Bot) -> None:
             key = challenge["key"]
             _VERIFY_COOLDOWNS[key] = time.monotonic() + 15
             _clear_captcha(nonce)
-            await bot.messages.send(channel_id, "That CAPTCHA has expired. Start a new challenge from the server verification panel.")
+            await bot.messages.send(channel_id, "Ese CAPTCHA caducó. Inicia un nuevo desafío desde el panel de verificación del servidor.")
             return
         answer = "".join(content.split())
         if secrets.compare_digest(answer, str(challenge.get("answer") or "")):
@@ -2116,7 +2116,7 @@ def register_community_commands(bot: Bot) -> None:
                 _clear_captcha(nonce)
                 await bot.messages.send(
                     channel_id,
-                    "CAPTCHA test passed. The private challenge flow works; no member role was assigned or changed.",
+                    "La prueba CAPTCHA se superó correctamente. El flujo privado funciona; no se asignó ni modificó ningún rol.",
                 )
                 return
             ok, result = await _assign_verification_role(
@@ -2127,7 +2127,7 @@ def register_community_commands(bot: Bot) -> None:
             )
             if ok:
                 _clear_captcha(nonce)
-                await bot.messages.send(channel_id, f"Verification complete. You have received **{result}**.")
+                await bot.messages.send(channel_id, f"Verificación complete. You have received **{result}**.")
             else:
                 _clear_captcha(nonce)
                 await bot.messages.send(channel_id, result)
@@ -2137,9 +2137,9 @@ def register_community_commands(bot: Bot) -> None:
         if remaining <= 0:
             _VERIFY_COOLDOWNS[challenge["key"]] = time.monotonic() + 60
             _clear_captcha(nonce)
-            await bot.messages.send(channel_id, "The CAPTCHA attempts are exhausted. You can start a new challenge in 60 seconds.")
+            await bot.messages.send(channel_id, "Se agotaron los intentos del CAPTCHA. Podrás iniciar un nuevo desafío en 60 segundos.")
         else:
-            await bot.messages.send(channel_id, f"That answer is not correct. Attempts remaining: {remaining}. Try again in this direct message.")
+            await bot.messages.send(channel_id, f"Esa respuesta no es correcta. Intentos restantes: {remaining}. Inténtalo de nuevo en este mensaje directo.")
 
     # ── Member-facing suggestions and introductions ────────────────────────
 
@@ -2151,7 +2151,7 @@ def register_community_commands(bot: Bot) -> None:
             return None
         dm_id = ""
         await interaction.wait(
-            content="Abiertaing a private message for your submission…",
+            content="Abriendo un mensaje privado para recibir tu envío…",
             private=True,
         )
         try:
@@ -2159,7 +2159,7 @@ def register_community_commands(bot: Bot) -> None:
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
             if not dm_id:
                 raise RuntimeError("Matator did not return a direct-message channel.")
-            await interaction.edit("I have sent you a private message. Continue the setup there.")
+            await interaction.edit("Te envié un mensaje privado. Continúa la configuración allí.")
             async with chat_input_session(
                 interaction,
                 bot,
@@ -2172,7 +2172,7 @@ def register_community_commands(bot: Bot) -> None:
                 return server_id, answer, dm_id
         except ChatInputCancelled:
             if dm_id:
-                await bot.messages.send(dm_id, f"{label.title()} cancelled.")
+                await bot.messages.send(dm_id, f"Se canceló la configuración de {label}.")
         except ChatInputBusy as error:
             if dm_id:
                 await bot.messages.send(dm_id, str(error))
@@ -2180,36 +2180,36 @@ def register_community_commands(bot: Bot) -> None:
                 await interaction.edit(str(error))
         except ChatInputTimeout:
             if dm_id:
-                await bot.messages.send(dm_id, f"{label.title()} setup expired because no answer was received.")
+                await bot.messages.send(dm_id, f"La configuración de {label} venció porque no se recibió una respuesta.")
         except Exception:
             log.exception("Could not collect a private %s submission.", label)
             if dm_id:
-                await bot.messages.send(dm_id, f"I could not finish your {label} setup. Please try again later.")
+                await bot.messages.send(dm_id, f"No pude terminar la configuración de {label}. Inténtalo de nuevo más tarde.")
             else:
                 await interaction.edit("I could not open a private message. Check your Matator direct-message settings.")
         return None
 
-    @bot.command("suggest", "Submit a community suggestion through a private chat")
+    @bot.command("suggest", "Envía una sugerencia a la comunidad mediante un mensaje privado")
     async def suggest(interaction):
         server_id = _interaction_server_id(interaction)
         if not server_id:
-            await interaction.reply("Run /suggest inside a Matator server.", private=True)
+            await interaction.reply("Ejecuta /suggest dentro de un servidor Matator.", private=True)
             return
         destination = str(_server_config(server_id).get("suggestion_channel_id") or "")
         if not destination:
-            await interaction.reply("Sugerencias are not configured in this server yet.", private=True)
+            await interaction.reply("Las sugerencias todavía no están configuradas en este servidor.", private=True)
             return
         result = await _open_private_submission(
             interaction,
-            "Bixie · Private suggestion",
-            "What would you like to suggest to this community?",
+            "Bixie · Sugerencia privada",
+            "What would you like to suggest to esta comunidad?",
             label="suggest",
         )
         if not result:
             return
         confirmed_server_id, suggestion_text, dm_id = result
         if confirmed_server_id != server_id:
-            await interaction.edit("The server context changed. Nothing was submitted.")
+            await interaction.edit("El contexto del servidor cambió. No se envió nada.")
             return
         author = getattr(interaction, "user", None)
         author_name = str(author.get("name") or author.get("username") or "Miembro de la comunidad") if isinstance(author, Mapping) else "Miembro de la comunidad"
@@ -2217,7 +2217,7 @@ def register_community_commands(bot: Bot) -> None:
             message = await bot.messages.send(
                 destination,
                 cards=[{
-                    "title": "Community suggestion · Abierta",
+                    "title": "Comunidad suggestion · Abierta",
                     "text": suggestion_text,
                     "color": _DEFAULT_CARD_COLOUR,
                     "fields": [
@@ -2246,10 +2246,10 @@ def register_community_commands(bot: Bot) -> None:
                 })
                 del records[:-_MAX_SUGERENCIAS_PER_SERVER]
             _change_server(server_id, save_suggestion)
-            await bot.messages.send(dm_id, "Your suggestion has been submitted to the community channel. Thank you!")
+            await bot.messages.send(dm_id, "Tu sugerencia se envió al canal de la comunidad. ¡Gracias!")
         except Exception:
             log.exception("Could not publish or store a community suggestion.")
-            await bot.messages.send(dm_id, "Your suggestion could not be published. Please try again later.")
+            await bot.messages.send(dm_id, "No se pudo publicar tu sugerencia. Inténtalo de nuevo más tarde.")
 
     @bot.menu("bixie_suggestion_vote")
     async def vote_suggestion(interaction):
@@ -2259,7 +2259,7 @@ def register_community_commands(bot: Bot) -> None:
         message_id = str(_message_object(interaction).get("id") or "")
         choice = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
         if choice not in {"up", "down"} or not server_id or not user_id or not channel_id or not message_id:
-            await interaction.reply("That suggestion vote could not be identified.", private=True)
+            await interaction.reply("No se pudo identificar el voto de esa sugerencia.", private=True)
             return
         await interaction.wait(
             content="Guardando tu voto…",
@@ -2287,7 +2287,7 @@ def register_community_commands(bot: Bot) -> None:
         _change_server(server_id, record_vote)
         record = result["record"]
         if not record:
-            await interaction.edit("This suggestion is closed or is no longer registered.", cards=[], menus=[], buttons=[])
+            await interaction.edit("Esta sugerencia está cerrada o ya no está registrada.", cards=[], menus=[], buttons=[])
             return
         try:
             await interaction.edit(
@@ -2300,7 +2300,7 @@ def register_community_commands(bot: Bot) -> None:
             try:
                 await bot.messages.send(
                     channel_id,
-                    "The vote was saved, but Bixie could not refresh this suggestion card.",
+                    "El voto se guardó, pero Bixie no pudo actualizar la tarjeta de sugerencia.",
                 )
             except Exception:
                 log.exception("Could not send a fallback notice after a suggestion vote update failed.")
@@ -2314,7 +2314,7 @@ def register_community_commands(bot: Bot) -> None:
         message_id = str(_message_object(interaction).get("id") or "")
         status = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
         if status not in {"accepted", "declined"} or not channel_id or not message_id:
-            await interaction.reply("That suggestion review action is not valid.", private=True)
+            await interaction.reply("La acción de revisión de esa sugerencia no es válida.", private=True)
             return
         await interaction.wait(
             content="Guardando la decisión de moderación…",
@@ -2338,7 +2338,7 @@ def register_community_commands(bot: Bot) -> None:
         _change_server(server_id, update_status)
         record = result["record"]
         if not record:
-            await interaction.edit("This suggestion is no longer registered.", cards=[], menus=[], buttons=[])
+            await interaction.edit("Esta sugerencia ya no está registrada.", cards=[], menus=[], buttons=[])
             return
         try:
             await interaction.edit(cards=[_suggestion_card(record)], menus=[], buttons=[])
@@ -2347,42 +2347,42 @@ def register_community_commands(bot: Bot) -> None:
             try:
                 await bot.messages.send(
                     channel_id,
-                    "The suggestion decision was saved, but Bixie could not refresh the card.",
+                    "La decisión sobre la sugerencia se guardó, pero Bixie no pudo actualizar la tarjeta.",
                 )
             except Exception:
                 log.exception("Could not send a fallback notice after a suggestion review update failed.")
 
-    @bot.command("introduce", "Share a member introduction through a private chat")
+    @bot.command("introduce", "Comparte una presentación mediante un mensaje privado")
     async def introduce(interaction):
         server_id = _interaction_server_id(interaction)
         if not server_id:
-            await interaction.reply("Run /introduce inside a Matator server.", private=True)
+            await interaction.reply("Ejecuta /introduce dentro de un servidor Matator.", private=True)
             return
         destination = str(_server_config(server_id).get("introduction_channel_id") or "")
         if not destination:
-            await interaction.reply("Presentaciones are not configured in this server yet.", private=True)
+            await interaction.reply("Las presentaciones todavía no están configuradas en este servidor.", private=True)
             return
         result = await _open_private_submission(
             interaction,
-            "Bixie · Private introduction",
-            "Write the introduction you would like to share with the community.",
+            "Bixie · Presentación privada",
+            "Escribe la presentación que quieras compartir con la comunidad.",
             label="introduce",
         )
         if not result:
             return
         confirmed_server_id, introduction_text, dm_id = result
         if confirmed_server_id != server_id:
-            await interaction.reply("The server context changed. Nothing was published.", private=True)
+            await interaction.reply("El contexto del servidor cambió. No se publicó nada.", private=True)
             return
         author = getattr(interaction, "user", None)
         name = str(author.get("name") or author.get("username") or "Miembro de la comunidad") if isinstance(author, Mapping) else "Miembro de la comunidad"
         try:
             await bot.messages.send(
                 destination,
-                cards=[{"title": f"Meet {name[:70]}", "text": introduction_text, "color": _DEFAULT_CARD_COLOUR}],
+                cards=[{"title": f"Conoce a {name[:70]}", "text": introduction_text, "color": _DEFAULT_CARD_COLOUR}],
             )
-            await bot.messages.send(dm_id, "Your introduction has been published. Bienvenida to the community!")
+            await bot.messages.send(dm_id, "¡Tu presentación se publicó! Te damos la bienvenida a la comunidad.")
         except Exception:
             log.exception("Could not publish a member introduction.")
-            await bot.messages.send(dm_id, "Your introduction could not be published. Please try again later.")
+            await bot.messages.send(dm_id, "No se pudo publicar tu presentación. Inténtalo de nuevo más tarde.")
 
