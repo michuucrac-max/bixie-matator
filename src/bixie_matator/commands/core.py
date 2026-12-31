@@ -32,6 +32,7 @@ def register_core_commands(bot: Bot) -> None:
             "/security-config — Configura filtros y canales de seguridad.\n"
             "/mod — Gestiona advertencias y acciones de moderación.\n"
             "/report — Envía un reporte privado a moderación.\n"
+            "/autoreact — Configura reacciones automáticas por canal y palabra clave.\n"
             "/ping — Comprueba que Bixie responde.\n"
             "/about — Información sobre esta instancia de Matator.\n"
             "/status — Consulta el estado y tiempo activo del proceso.\n"
