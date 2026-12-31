@@ -81,9 +81,9 @@ def register_upload_commands(bot: Bot) -> None:
 
     @bot.command(
         "upload-file",
-        "Privately receive up to three files and share them in a Matator text channel",
+        "Recibe hasta tres archivos por mensaje privado y compártelos en un canal de texto de Matator",
         options=[
-            {"name": "channel", "about": "Text channel where the files will be published", "kind": "channel", "required": True},
+            {"name": "channel", "about": "Canal de texto donde se publicarán los archivos", "kind": "channel", "required": True},
         ],
     )
     async def upload_file(interaction, channel=None):
@@ -95,17 +95,17 @@ def register_upload_commands(bot: Bot) -> None:
         user_id = str(user.get("id") or "") if isinstance(user, Mapping) else ""
         channel_id = extract_option_id(channel)
         if not server_id or not user_id:
-            await interaction.reply("Run /upload-file inside a Matator server.", private=True)
+            await interaction.reply("Ejecuta /upload-file dentro de un servidor Matator.", private=True)
             return
         if permissions is None or not permissions & (ADMIN_PERMISSION | ATTACH_FILES_PERMISSION):
-            await interaction.reply("You need Matator Admin or Attach files permission to use this command.", private=True)
+            await interaction.reply("Necesitas el permiso Administrador o Adjuntar archivos de Matator para usar esta función.", private=True)
             return
         if not channel_id or not _verified_destination(bot, server_id, channel_id):
-            await interaction.reply("Choose a text or announcement channel from this Matator server.", private=True)
+            await interaction.reply("Selecciona un canal de texto o anuncios de este servidor Matator.", private=True)
             return
 
         await interaction.wait(
-            content="Opening a private message for your file upload…",
+            content="Abriendo un mensaje privado para recibir tus archivos…",
             private=True,
         )
         dm_id = ""
@@ -114,10 +114,10 @@ def register_upload_commands(bot: Bot) -> None:
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
             if not dm_id:
                 raise RuntimeError("Matador did not return a direct-message channel.")
-            await interaction.edit("I sent you a private message. Attach your files there.")
+            await interaction.edit("Te envié un mensaje privado. Adjunta tus archivos allí.")
             await bot.messages.send(
                 dm_id,
-                "Send one message with up to three attachments. "
+                "Envía un mensaje con un máximo de tres archivos adjuntos. "
                 "Bixie will copy them to the selected server channel. "
                 "Each file is limited to 8 MiB and the combined limit is 16 MiB. "
                 "Executable files are not accepted. Type cancel to stop.",
@@ -134,17 +134,17 @@ def register_upload_commands(bot: Bot) -> None:
                 timeout=UPLOAD_TIMEOUT_SECONDS,
             )
             if str(message.get("content") or "").strip().casefold() in {"cancel", "cancelar", "stop"}:
-                await bot.messages.send(dm_id, "File upload cancelled.")
-                await interaction.edit("The file upload was cancelled.")
+                await bot.messages.send(dm_id, "Se canceló la carga de archivos.")
+                await interaction.edit("Se canceló la carga de archivos.")
                 return
             records = _attachment_records(message)
             if not records:
-                await bot.messages.send(dm_id, "I did not receive an attachment. Run /upload-file again to retry.")
-                await interaction.edit("No file attachment was received.")
+                await bot.messages.send(dm_id, "No recibí ningún archivo adjunto. Ejecuta /upload-file otra vez para intentarlo de nuevo.")
+                await interaction.edit("No se recibió ningún archivo adjunto.")
                 return
             if len(records) > MAX_FILES:
-                await bot.messages.send(dm_id, f"Please send no more than {MAX_FILES} files at once.")
-                await interaction.edit(f"Too many files: the limit is {MAX_FILES}.")
+                await bot.messages.send(dm_id, f"Envía como máximo {MAX_FILES} archivos a la vez.")
+                await interaction.edit(f"Hay demasiados archivos: el límite es {MAX_FILES}.")
                 return
 
             attachments: list[tuple[str, bytes]] = []
@@ -169,29 +169,29 @@ def register_upload_commands(bot: Bot) -> None:
 
             await bot.messages.send(
                 channel_id,
-                f"Files shared by {_uploader_name(bot, server_id, user_id)} via Bixie.",
+                f"Archivos compartidos por {_uploader_name(bot, server_id, user_id)} mediante Bixie.",
                 files=attachments,
             )
-            await bot.messages.send(dm_id, f"Uploaded {len(attachments)} file(s) to the selected server channel.")
-            await interaction.edit(f"Uploaded {len(attachments)} file(s) to the selected channel.")
+            await bot.messages.send(dm_id, f"Se compartieron {len(attachments)} archivo(s) en el canal seleccionado del servidor.")
+            await interaction.edit(f"Se compartieron {len(attachments)} archivo(s) en el canal seleccionado.")
         except (asyncio.TimeoutError, TimeoutError):
             if dm_id:
-                await bot.messages.send(dm_id, "The file upload expired because no attachment was received.")
-            await interaction.edit("The upload expired. Run /upload-file again when you are ready.")
+                await bot.messages.send(dm_id, "La carga de archivos venció porque no se recibió ningún adjunto.")
+            await interaction.edit("La carga venció. Ejecuta /upload-file otra vez cuando estés listo.")
         except ApiError as error:
             log.warning("Matador rejected file upload (HTTP %s).", error.status)
             if dm_id:
-                await bot.messages.send(dm_id, f"Matador rejected the file transfer (HTTP {error.status}).")
-            await interaction.edit(f"Matador rejected the file transfer (HTTP {error.status}).")
+                await bot.messages.send(dm_id, f"Matator rechazó la transferencia de archivos (HTTP {error.status}).")
+            await interaction.edit(f"Matator rechazó la transferencia de archivos (HTTP {error.status}).")
         except (ValueError, TypeError) as error:
             if dm_id:
                 await bot.messages.send(dm_id, str(error))
             await interaction.edit(str(error))
         except Exception:
-            log.exception("Could not complete a Matator file transfer.")
+            log.exception("No se pudo completar una transferencia de archivos de Matator.")
             if dm_id:
-                await bot.messages.send(dm_id, "The transfer could not be completed. Please check the file and try again.")
-            await interaction.edit("The file transfer could not be completed. Check the Matator file permissions and try again.")
+                await bot.messages.send(dm_id, "No se pudo completar la transferencia. Comprueba el archivo e inténtalo de nuevo.")
+            await interaction.edit("No se pudo completar la transferencia. Revisa los permisos de archivos de Matator e inténtalo de nuevo.")
 
 
 __all__ = [
