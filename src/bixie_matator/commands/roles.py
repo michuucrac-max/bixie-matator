@@ -81,15 +81,15 @@ def validate_role_permission_mask(value: Any) -> int:
     if value is None:
         return 0
     if isinstance(value, bool):
-        raise ValueError("The permissions value must be a whole number.")
+        raise ValueError("El valor de permisos debe ser un número entero.")
     try:
         mask = int(value)
     except (TypeError, ValueError) as error:
-        raise ValueError("The permissions value must be a whole number.") from error
+        raise ValueError("El valor de permisos debe ser un número entero.") from error
     if mask < 0 or (mask & ~SAFE_ROLE_PERMISSIONS):
         raise ValueError(
-            "That permission set includes restricted or unmapped bits. "
-            "Only the documented safe permission set is accepted for new roles."
+            "Ese conjunto incluye permisos restringidos o sin asignar. "
+            "Para los roles nuevos solo se admite el conjunto de permisos seguros documentado."
         )
     return mask
 
@@ -99,7 +99,7 @@ async def _authorise(interaction) -> str | None:
     server_id = extract_server_id(data)
     if not server_id:
         await interaction.reply(
-            "I could not verify the Matador server context, so no role changes were made.",
+            "No pude verificar el servidor de Matator; no se modificó ningún rol.",
             private=True,
         )
         return None
@@ -107,7 +107,7 @@ async def _authorise(interaction) -> str | None:
     permission_mask = extract_permission_mask(data)
     if not has_manage_roles(permission_mask):
         await interaction.reply(
-            "You need the Matador Manage roles or Admin permission to use this command.",
+            "Necesitas el permiso Administrar roles o Administrador de Matator para usar esta función.",
             private=True,
         )
         return None
@@ -115,18 +115,18 @@ async def _authorise(interaction) -> str | None:
 
 
 async def _finish(interaction, operation, success_message: str) -> None:
-    await interaction.wait(content="Updating roles…", private=True)
+    await interaction.wait(content="Actualizando roles…", private=True)
     try:
         await operation()
     except ApiError as error:
         await interaction.edit(
-            f"Matador rejected the role operation (HTTP {error.status}). "
-            "Check the bot's server permissions and role hierarchy."
+            f"Matator rechazó la operación del rol (HTTP {error.status}). "
+            "Revisa los permisos del bot en el servidor y la jerarquía de roles."
         )
     except (ValueError, TypeError):
-        await interaction.edit("The role information was not valid. No changes were made.")
+        await interaction.edit("La información del rol no es válida. No se realizaron cambios.")
     except Exception:
-        await interaction.edit("The role operation failed. No changes were made.")
+        await interaction.edit("La operación del rol falló. No se realizaron cambios.")
     else:
         await interaction.edit(success_message)
 
@@ -136,10 +136,10 @@ def register_role_commands(bot: Bot) -> None:
 
     @bot.command(
         "role-create",
-        "Create a role with no permissions unless a safe permission mask is supplied",
+        "Crea un rol sin permisos, salvo que indiques una máscara de permisos segura",
         options=[
-            {"name": "name", "about": "Name for the new role", "kind": "text", "required": True},
-            {"name": "permissions", "about": "Optional safe Matador permission mask", "kind": "number"},
+            {"name": "name", "about": "Nombre del rol nuevo", "kind": "text", "required": True},
+            {"name": "permissions", "about": "Máscara opcional de permisos seguros de Matator", "kind": "number"},
         ],
     )
     async def role_create(interaction, name, permissions=None):
@@ -148,7 +148,7 @@ def register_role_commands(bot: Bot) -> None:
             return
         role_name = str(name or "").strip()
         if not role_name or len(role_name) > 100:
-            await interaction.reply("Role names must contain between 1 and 100 characters.", private=True)
+            await interaction.reply("El nombre del rol debe tener entre 1 y 100 caracteres.", private=True)
             return
         try:
             mask = validate_role_permission_mask(permissions)
@@ -159,15 +159,15 @@ def register_role_commands(bot: Bot) -> None:
         await _finish(
             interaction,
             lambda: bot.roles.create(server_id, name=role_name, permissions=str(mask)),
-            f"Role **{role_name}** has been created.",
+            f"Se creó el rol **{role_name}**.",
         )
 
     @bot.command(
         "role-rename",
-        "Rename an existing role",
+        "Cambia el nombre de un rol existente",
         options=[
-            {"name": "role", "about": "Role to rename", "kind": "role", "required": True},
-            {"name": "name", "about": "New role name", "kind": "text", "required": True},
+            {"name": "role", "about": "Rol al que quieres cambiar el nombre", "kind": "role", "required": True},
+            {"name": "name", "about": "Nombre nuevo del rol", "kind": "text", "required": True},
         ],
     )
     async def role_rename(interaction, role, name):
@@ -177,20 +177,20 @@ def register_role_commands(bot: Bot) -> None:
         role_id = extract_option_id(role)
         role_name = str(name or "").strip()
         if not role_id or not role_name or len(role_name) > 100:
-            await interaction.reply("Choose a valid role and a name of 1–100 characters.", private=True)
+            await interaction.reply("Selecciona un rol válido y un nombre de entre 1 y 100 caracteres.", private=True)
             return
         await _finish(
             interaction,
             lambda: bot.roles.edit(server_id, role_id, name=role_name),
-            "The role has been renamed.",
+            "Se cambió el nombre del rol.",
         )
 
     @bot.command(
         "role-delete",
-        "Delete a role after explicit confirmation",
+        "Elimina un rol después de confirmarlo",
         options=[
-            {"name": "role", "about": "Role to delete", "kind": "role", "required": True},
-            {"name": "confirm", "about": "Confirm that this role should be deleted", "kind": "flag", "required": True},
+            {"name": "role", "about": "Rol que quieres eliminar", "kind": "role", "required": True},
+            {"name": "confirm", "about": "Confirma que quieres eliminar este rol", "kind": "flag", "required": True},
         ],
     )
     async def role_delete(interaction, role, confirm):
@@ -199,23 +199,23 @@ def register_role_commands(bot: Bot) -> None:
             return
         role_id = extract_option_id(role)
         if not role_id:
-            await interaction.reply("Choose a valid role.", private=True)
+            await interaction.reply("Selecciona un rol válido.", private=True)
             return
         if confirm is not True:
-            await interaction.reply("Set confirm to true to delete this role.", private=True)
+            await interaction.reply("Activa la confirmación para eliminar este rol.", private=True)
             return
         await _finish(
             interaction,
             lambda: bot.roles.delete(server_id, role_id),
-            "The role has been deleted.",
+            "Se eliminó el rol.",
         )
 
     @bot.command(
         "role-assign",
-        "Assign an existing role to a member",
+        "Asigna un rol existente a un miembro",
         options=[
-            {"name": "person", "about": "Member who should receive the role", "kind": "person", "required": True},
-            {"name": "role", "about": "Role to assign", "kind": "role", "required": True},
+            {"name": "person", "about": "Miembro que recibirá el rol", "kind": "person", "required": True},
+            {"name": "role", "about": "Rol que quieres asignar", "kind": "role", "required": True},
         ],
     )
     async def role_assign(interaction, person, role):
@@ -224,20 +224,20 @@ def register_role_commands(bot: Bot) -> None:
             return
         person_id, role_id = extract_option_id(person), extract_option_id(role)
         if not person_id or not role_id:
-            await interaction.reply("Choose a valid member and role.", private=True)
+            await interaction.reply("Selecciona un miembro y un rol válidos.", private=True)
             return
         await _finish(
             interaction,
             lambda: bot.members.add_role(server_id, person_id, role_id),
-            "The role has been assigned.",
+            "Se asignó el rol.",
         )
 
     @bot.command(
         "role-remove",
-        "Remove a role from a member",
+        "Retira un rol a un miembro",
         options=[
-            {"name": "person", "about": "Member who should lose the role", "kind": "person", "required": True},
-            {"name": "role", "about": "Role to remove", "kind": "role", "required": True},
+            {"name": "person", "about": "Miembro al que se le retirará el rol", "kind": "person", "required": True},
+            {"name": "role", "about": "Rol que quieres retirar", "kind": "role", "required": True},
         ],
     )
     async def role_remove(interaction, person, role):
@@ -246,21 +246,21 @@ def register_role_commands(bot: Bot) -> None:
             return
         person_id, role_id = extract_option_id(person), extract_option_id(role)
         if not person_id or not role_id:
-            await interaction.reply("Choose a valid member and role.", private=True)
+            await interaction.reply("Selecciona un miembro y un rol válidos.", private=True)
             return
         await _finish(
             interaction,
             lambda: bot.members.remove_role(server_id, person_id, role_id),
-            "The role has been removed from the member.",
+            "Se retiró el rol al miembro.",
         )
 
 
-    @bot.command("roles", "List the roles visible in this Matator server")
+    @bot.command("roles", "Muestra los roles visibles de este servidor de Matator")
     async def roles(interaction):
         data = _as_mapping(getattr(interaction, "data", None))
         server_id = extract_server_id(data)
         if not server_id:
-            await interaction.reply("I could not verify the current Matator server context.", private=True)
+            await interaction.reply("No pude verificar el servidor actual de Matator.", private=True)
             return
         cache = getattr(bot, "cache", None)
         server = None
@@ -272,7 +272,7 @@ def register_role_commands(bot: Bot) -> None:
             server = servers.get(server_id) if isinstance(servers, Mapping) else None
         records = server.get("roles", []) if isinstance(server, Mapping) else []
         if not isinstance(records, list):
-            await interaction.reply("Role data is unavailable in the current Matator cache.", private=True)
+            await interaction.reply("Los datos de los roles no están disponibles en la caché actual de Matator.", private=True)
             return
 
         visible = [
@@ -289,17 +289,17 @@ def register_role_commands(bot: Bot) -> None:
                 return 0
         visible.sort(key=position, reverse=True)
         if not visible:
-            await interaction.reply("No additional roles are available in this server cache.", private=True)
+            await interaction.reply("No hay más roles disponibles en la caché de este servidor.", private=True)
             return
         lines = [
-            f"{index}. {str(item.get('name') or 'Unnamed role')[:80]} "
+            f"{index}. {str(item.get('name') or 'Rol sin nombre')[:80]} "
             f"(position {position(item)})"
             for index, item in enumerate(visible[:20], start=1)
         ]
         remaining = len(visible) - len(lines)
         if remaining > 0:
-            lines.append(f"…and {remaining} more.")
+            lines.append(f"…y {remaining} más.")
         await interaction.reply(
-            f"**Server roles · {len(visible)} total**\n" + "\n".join(lines),
+            f"**Roles del servidor · {len(visible)} en total**\n" + "\n".join(lines),
             private=True,
         )
