@@ -944,7 +944,7 @@ def register_role_setup_commands(bot: Bot) -> None:
 
     @bot.command(
         "counter-setup",
-        "Create a live counter using a new or existing text channel",
+        "Crea un contador activo usando un canal de texto nuevo o existente",
         options=[
             {"name": "channel", "about": "Canal de texto existente (déjalo vacío para abrir el asistente)", "kind": "channel", "required": False},
             {"name": "kind", "about": "Tipo de contador", "kind": "text", "required": False,
@@ -956,12 +956,13 @@ def register_role_setup_commands(bot: Bot) -> None:
         if not server_id:
             return
         channel_id = extract_option_id(channel)
-        kind = str(kind or "").strip().casefold()
+        kind_raw = str(kind or "").strip().casefold()
+        kind = {"miembros": "members", "canales": "channels"}.get(kind_raw, kind_raw)
 
         if channel is not None or kind:
             if not channel_id or kind not in _COUNTERS:
                 await interaction.reply(
-                    "Choose both an existing text channel and a counter type, or run /counter-setup without options to open the wizard.",
+                    "Selecciona un canal de texto existente y un tipo de contador, o ejecuta /counter-setup sin opciones para abrir el asistente.",
                     private=True,
                 )
                 return
@@ -994,13 +995,13 @@ def register_role_setup_commands(bot: Bot) -> None:
             "kind": "",
         }
         await interaction.reply(
-            "Bixie · Counter Setup\nChoose what the channel should count.",
+            "Bixie · Configuración del contador\nElige qué debe contar el canal.",
             menus=[{
                 "id": f"bixie_counter_setup_kind:{token}",
                 "hint": "Selecciona un tipo de contador",
                 "choices": [
-                    {"value": "members", "label": "👥 Cantidad de miembros"},
-                    {"value": "channels", "label": "💬 Cantidad de canales"},
+                    {"value": "miembros", "label": "👥 Cantidad de miembros"},
+                    {"value": "canales", "label": "💬 Cantidad de canales"},
                     {"value": "roles", "label": "🎭 Cantidad de roles"},
                 ],
             }],
@@ -1014,20 +1015,21 @@ def register_role_setup_commands(bot: Bot) -> None:
         if not draft:
             await interaction.reply("La configuración del contador venció o pertenece a otra persona. Ejecuta /counter-setup otra vez.", private=True)
             return
-        kind = str((getattr(interaction, "values", []) or [""])[0]).casefold()
+        kind_raw = str((getattr(interaction, "values", []) or [""])[0]).casefold()
+        kind = {"miembros": "members", "canales": "channels"}.get(kind_raw, kind_raw)
         if kind not in _COUNTERS:
             await interaction.reply("Selecciona miembros, canales o roles.", private=True)
             return
         if _counter_value(bot, str(draft["server_id"]), kind) is None:
             await interaction.reply(
-                "I cannot read that count from the Gateway cache. For members, enable **Server members** in the Matador developer portal and restart Bixie Matator.",
+                "No puedo leer esa cantidad desde la caché de Gateway. Para contar miembros, activa **Miembros del servidor** en el portal de desarrolladores de Matator y reinicia Bixie Matator.",
                 private=True,
             )
             return
         draft["kind"] = kind
         draft["created_at"] = time.monotonic()
         await interaction.update(
-            f"Tipo de contador: **{_COUNTERS[kind][1]}**\nChoose an existing channel or create a new counter channel.",
+            f"Tipo de contador: **{_COUNTERS[kind][1]}**\nSelecciona un canal existente o crea un canal nuevo para el contador.",
             menus=[{
                 "id": f"bixie_counter_setup_mode:{token}",
                 "hint": "Elige cómo configurar el contador",
