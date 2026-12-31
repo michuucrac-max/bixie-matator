@@ -546,7 +546,7 @@ async def _assign_verification_role(bot: Any, panel: Mapping[str, Any], server_i
     return True, role_info[1]
 
 
-def _suggestion_controls(record: Mapping[str, Any]) -> list[dict[str, Any]]:
+def _suggestion_menus(record: Mapping[str, Any]) -> list[dict[str, Any]]:
     if str(record.get("status") or "open") != "open":
         return []
     votes = record.get("votes", {})
@@ -555,10 +555,22 @@ def _suggestion_controls(record: Mapping[str, Any]) -> list[dict[str, Any]]:
     up = sum(1 for value in votes.values() if value == "up")
     down = sum(1 for value in votes.values() if value == "down")
     return [
-        {"id": "bixie_suggestion_vote:up", "label": f"👍 {up}"},
-        {"id": "bixie_suggestion_vote:down", "label": f"👎 {down}"},
-        {"id": "bixie_suggestion_review:accepted", "label": "Accept"},
-        {"id": "bixie_suggestion_review:declined", "label": "Decline"},
+        {
+            "id": "bixie_suggestion_vote",
+            "hint": "Cast or remove your vote",
+            "choices": [
+                {"value": "up", "label": f"👍 Vote up · {up}"},
+                {"value": "down", "label": f"👎 Vote down · {down}"},
+            ],
+        },
+        {
+            "id": "bixie_suggestion_review",
+            "hint": "Moderator review actions",
+            "choices": [
+                {"value": "accepted", "label": "Accept suggestion"},
+                {"value": "declined", "label": "Decline suggestion"},
+            ],
+        },
     ]
 
 
@@ -2114,92 +2126,112 @@ def register_community_commands(bot: Bot) -> None:
 
     # ── Member-facing suggestions and introductions ────────────────────────
 
-    @bot.command("suggest", "Submit a community suggestion privately")
-    async def suggest(interaction):
+    async def _open_private_submission(interaction, intro: str, prompt: str, *, label: str) -> tuple[str, str] | None:
         server_id = _interaction_server_id(interaction)
         user_id = _interaction_user_id(interaction)
         if not server_id or not user_id:
+            await interaction.reply(f"Run /{label} inside a Matator server.", private=True)
+            return None
+        try:
+            dm = await bot.dms.open(users=[user_id])
+            dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
+            if not dm_id:
+                raise RuntimeError("Matator did not return a direct-message channel.")
+            await interaction.reply("I have sent you a private message. Continue the setup there.", private=True)
+            async with chat_input_session(
+                interaction,
+                bot,
+                intro,
+                timeout=240,
+                channel_id=dm_id,
+                announce=False,
+            ) as session:
+                answer = await session.ask(prompt, max_length=1500)
+                return server_id, answer
+        except ChatInputCancelled:
+            await bot.messages.send(dm_id, f"{label.title()} cancelled.")
+        except ChatInputBusy as error:
+            await interaction.reply(str(error), private=True)
+        except ChatInputTimeout:
+            await bot.messages.send(dm_id, f"{label.title()} setup expired because no answer was received.")
+        except Exception:
+            log.exception("Could not collect a private %s submission.", label)
+            await bot.messages.send(dm_id, f"I could not finish your {label} setup. Please try again later.")
+        return None
+
+    @bot.command("suggest", "Submit a community suggestion through a private chat")
+    async def suggest(interaction):
+        server_id = _interaction_server_id(interaction)
+        if not server_id:
             await interaction.reply("Run /suggest inside a Matator server.", private=True)
             return
-        channel_id = str(_server_config(server_id).get("suggestion_channel_id") or "")
-        if not channel_id:
+        destination = str(_server_config(server_id).get("suggestion_channel_id") or "")
+        if not destination:
             await interaction.reply("Suggestions are not configured in this server yet.", private=True)
             return
-        token = _new_draft(interaction, "suggestion", channel_id=channel_id)
-        await interaction.show_form(
-            f"bixie_suggestion_submit:{token}",
-            "Community suggestion",
-            [{"id": "suggestion", "label": "What would you like to suggest?", "long": True}],
+        result = await _open_private_submission(
+            interaction,
+            "Bixie · Private suggestion",
+            "What would you like to suggest to this community?",
+            label="suggest",
         )
-
-    @bot.form("bixie_suggestion_submit")
-    async def submit_suggestion(interaction):
-        token = str(getattr(interaction, "argument", "") or "")
-        draft = _draft_for(interaction, token)
-        if not draft or draft.get("kind") != "suggestion":
-            await interaction.reply("This suggestion form expired or belongs to another member. Run /suggest again.", private=True)
+        if not result:
             return
-        text = str((getattr(interaction, "options", {}) or {}).get("suggestion") or "").strip()
-        if not text or len(text) > 1500:
-            await interaction.reply("A suggestion must contain 1–1,500 characters.", private=True)
+        confirmed_server_id, suggestion_text = result
+        if confirmed_server_id != server_id:
+            await interaction.reply("The server context changed. Nothing was submitted.", private=True)
             return
         author = getattr(interaction, "user", None)
         author_name = str(author.get("name") or author.get("username") or "Community member") if isinstance(author, Mapping) else "Community member"
-        await interaction.wait(content="Submitting your suggestion…", private=True)
         try:
             message = await bot.messages.send(
-                str(draft["channel_id"]),
+                destination,
                 cards=[{
                     "title": "Community suggestion · Open",
-                    "text": text,
+                    "text": suggestion_text,
                     "color": _DEFAULT_CARD_COLOUR,
                     "fields": [
                         {"name": "Submitted by", "value": author_name},
                         {"name": "Votes", "value": "👍 0  ·  👎 0"},
                     ],
                 }],
-                buttons=[
-                    {"id": "bixie_suggestion_vote:up", "label": "👍 0"},
-                    {"id": "bixie_suggestion_vote:down", "label": "👎 0"},
-                    {"id": "bixie_suggestion_review:accepted", "label": "Accept"},
-                    {"id": "bixie_suggestion_review:declined", "label": "Decline"},
-                ],
+                menus=_suggestion_menus({"status": "open", "votes": {}}),
+                buttons=[],
             )
             message_id = _message_id(message)
             if not message_id:
                 raise RuntimeError("Matador did not return a suggestion message ID.")
+
             def save_suggestion(config):
                 records = config.setdefault("suggestions", [])
                 records.append({
-                    "channel_id": str(draft["channel_id"]),
+                    "channel_id": destination,
                     "message_id": message_id,
-                    "text": text,
-                    "author_id": str(draft["user_id"]),
+                    "text": suggestion_text,
+                    "author_id": _interaction_user_id(interaction),
                     "author_name": author_name,
                     "status": "open",
                     "votes": {},
                     "created_at": int(time.time()),
                 })
                 del records[:-_MAX_SUGGESTIONS_PER_SERVER]
-            _change_server(str(draft["server_id"]), save_suggestion)
+            _change_server(server_id, save_suggestion)
         except Exception:
-            log.exception("Could not submit or store a community suggestion.")
-            await interaction.edit("The suggestion could not be published or saved. Please try again later.")
+            log.exception("Could not publish or store a community suggestion.")
             return
-        _DRAFTS.pop(token, None)
-        await interaction.edit("Your suggestion has been submitted to the community channel. Thank you!")
 
-    @bot.button("bixie_suggestion_vote")
+    @bot.menu("bixie_suggestion_vote")
     async def vote_suggestion(interaction):
         server_id = _interaction_server_id(interaction)
         user_id = _interaction_user_id(interaction)
         channel_id = str(getattr(interaction, "channel_id", None) or "")
         message_id = str(_message_object(interaction).get("id") or "")
-        choice = str(getattr(interaction, "argument", "") or "").strip().casefold()
+        choice = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
         if choice not in {"up", "down"} or not server_id or not user_id or not channel_id or not message_id:
             await interaction.reply("That suggestion vote could not be identified.", private=True)
             return
         result: dict[str, Any] = {"record": None}
+
         def record_vote(config):
             record = next(
                 (item for item in config.get("suggestions", [])
@@ -2216,6 +2248,7 @@ def register_community_commands(bot: Bot) -> None:
             else:
                 votes[user_id] = choice
             result["record"] = dict(record)
+
         _change_server(server_id, record_vote)
         record = result["record"]
         if not record:
@@ -2224,24 +2257,26 @@ def register_community_commands(bot: Bot) -> None:
         try:
             await interaction.update(
                 cards=[_suggestion_card(record)],
-                buttons=_suggestion_controls(record),
+                menus=_suggestion_menus(record),
+                buttons=[],
             )
         except Exception:
             log.exception("Could not update a community suggestion vote.")
             await interaction.reply("Your vote was recorded, but the card could not be refreshed.", private=True)
 
-    @bot.button("bixie_suggestion_review")
+    @bot.menu("bixie_suggestion_review")
     async def review_suggestion(interaction):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
             return
         channel_id = str(getattr(interaction, "channel_id", None) or "")
         message_id = str(_message_object(interaction).get("id") or "")
-        status = str(getattr(interaction, "argument", "") or "").strip().casefold()
+        status = str((getattr(interaction, "values", []) or [""])[0]).strip().casefold()
         if status not in {"accepted", "declined"} or not channel_id or not message_id:
             await interaction.reply("That suggestion review action is not valid.", private=True)
             return
         result: dict[str, Any] = {"record": None}
+
         def update_status(config):
             record = next(
                 (item for item in config.get("suggestions", [])
@@ -2254,56 +2289,46 @@ def register_community_commands(bot: Bot) -> None:
                 record["status"] = status
                 record["reviewed_at"] = int(time.time())
                 result["record"] = dict(record)
+
         _change_server(server_id, update_status)
         record = result["record"]
         if not record:
             await interaction.reply("This suggestion is no longer registered.", private=True)
             return
         try:
-            await interaction.update(cards=[_suggestion_card(record)], buttons=[])
+            await interaction.update(cards=[_suggestion_card(record)], menus=[], buttons=[])
         except Exception:
             await interaction.reply("The suggestion status was saved, but the card could not be refreshed.", private=True)
 
-    @bot.command("introduce", "Share a member introduction privately")
+    @bot.command("introduce", "Share a member introduction through a private chat")
     async def introduce(interaction):
         server_id = _interaction_server_id(interaction)
-        user_id = _interaction_user_id(interaction)
-        if not server_id or not user_id:
+        if not server_id:
             await interaction.reply("Run /introduce inside a Matator server.", private=True)
             return
-        channel_id = str(_server_config(server_id).get("introduction_channel_id") or "")
-        if not channel_id:
+        destination = str(_server_config(server_id).get("introduction_channel_id") or "")
+        if not destination:
             await interaction.reply("Introductions are not configured in this server yet.", private=True)
             return
-        token = _new_draft(interaction, "introduction", channel_id=channel_id)
-        await interaction.show_form(
-            f"bixie_introduction_submit:{token}",
-            "Member introduction",
-            [{"id": "introduction", "label": "Tell the community about yourself", "long": True}],
+        result = await _open_private_submission(
+            interaction,
+            "Bixie · Private introduction",
+            "Write the introduction you would like to share with the community.",
+            label="introduce",
         )
-
-    @bot.form("bixie_introduction_submit")
-    async def submit_introduction(interaction):
-        token = str(getattr(interaction, "argument", "") or "")
-        draft = _draft_for(interaction, token)
-        if not draft or draft.get("kind") != "introduction":
-            await interaction.reply("This introduction form expired or belongs to another member. Run /introduce again.", private=True)
+        if not result:
             return
-        text = str((getattr(interaction, "options", {}) or {}).get("introduction") or "").strip()
-        if not text or len(text) > 1500:
-            await interaction.reply("An introduction must contain 1–1,500 characters.", private=True)
+        confirmed_server_id, introduction_text = result
+        if confirmed_server_id != server_id:
+            await interaction.reply("The server context changed. Nothing was published.", private=True)
             return
         author = getattr(interaction, "user", None)
         name = str(author.get("name") or author.get("username") or "Community member") if isinstance(author, Mapping) else "Community member"
-        await interaction.wait(content="Publishing your introduction…", private=True)
         try:
             await bot.messages.send(
-                str(draft["channel_id"]),
-                cards=[{"title": f"Meet {name[:70]}", "text": text, "color": _DEFAULT_CARD_COLOUR}],
+                destination,
+                cards=[{"title": f"Meet {name[:70]}", "text": introduction_text, "color": _DEFAULT_CARD_COLOUR}],
             )
         except Exception:
             log.exception("Could not publish a member introduction.")
-            await interaction.edit("Your introduction could not be published. Please try again later.")
-            return
-        _DRAFTS.pop(token, None)
-        await interaction.edit("Your introduction has been published. Welcome to the community!")
+
