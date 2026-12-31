@@ -21,6 +21,7 @@ from typing import Any, Mapping
 from matador import ApiError, Bot
 
 from .roles import extract_option_id, extract_permission_mask, extract_server_id
+from ..chat_input import ChatInputBusy, ChatInputCancelled, ChatInputError, ChatInputTimeout, chat_input_session
 
 log = logging.getLogger("bixie_matator.community")
 
@@ -458,11 +459,15 @@ def _clear_captcha(nonce: str) -> None:
             _ACTIVE_CAPTCHA_KEYS.pop(key, None)
 
 
-def _captcha_buttons(nonce: str, choices: list[str]) -> list[dict[str, Any]]:
-    return [
-        {"id": f"bixie_community_captcha_choice:{nonce}:{index}", "label": letter}
-        for index, letter in enumerate(choices)
-    ]
+def _captcha_menu(nonce: str, choices: list[str]) -> list[dict[str, Any]]:
+    return [{
+        "id": f"bixie_community_captcha_choice:{nonce}",
+        "hint": "Choose the next letter",
+        "choices": [
+            {"value": str(index), "label": letter}
+            for index, letter in enumerate(choices)
+        ],
+    }]
 
 
 def _schedule_button_word_hide(interaction: Any, nonce: str) -> None:
@@ -474,7 +479,7 @@ def _schedule_button_word_hide(interaction: Any, nonce: str) -> None:
         try:
             await interaction.edit(
                 "The word is hidden. Select its letters in the original order.",
-                buttons=_captcha_buttons(nonce, current.get("choices", [])),
+                menus=_captcha_menu(nonce, current.get("choices", [])),\n                buttons=[],
             )
         except Exception:
             log.debug("Could not hide a private CAPTCHA word after its display period.")
@@ -917,7 +922,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 f"**CAPTCHA TEST · {panel.get('name') or 'Verification panel'}**\n"
                 f"Memorise this word: **{challenge['word']}**. It will disappear shortly; rebuild it using the buttons.\n"
                 "Passing this test will not assign a role.",
-                buttons=_captcha_buttons(nonce, challenge["choices"]),
+                menus=_captcha_menu(nonce, challenge["choices"]),\n                buttons=[],
                 private=True,
             )
             _schedule_button_word_hide(interaction, nonce)
@@ -2038,7 +2043,7 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.update(
                 f"That sequence was not correct. Attempts remaining: {challenge['attempts_left']}. "
                 f"Memorise the word again: **{challenge['word']}**",
-                buttons=_captcha_buttons(nonce, choices),
+                menus=_captcha_menu(nonce, choices),\n                buttons=[],
             )
             _schedule_button_word_hide(interaction, nonce)
             return
