@@ -300,6 +300,6 @@ def register_role_commands(bot: Bot) -> None:
         if remaining > 0:
             lines.append(f"…and {remaining} more.")
         await interaction.reply(
-            f"**Server roles · {len(visible)} total**\\n" + "\\n".join(lines),
+            f"**Server roles · {len(visible)} total**\n" + "\n".join(lines),
             private=True,
         )
