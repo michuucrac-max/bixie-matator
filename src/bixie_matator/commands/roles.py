@@ -253,3 +253,53 @@ def register_role_commands(bot: Bot) -> None:
             lambda: bot.members.remove_role(server_id, person_id, role_id),
             "The role has been removed from the member.",
         )
+
+
+    @bot.command("roles", "List the roles visible in this Matator server")
+    async def roles(interaction):
+        data = _as_mapping(getattr(interaction, "data", None))
+        server_id = extract_server_id(data)
+        if not server_id:
+            await interaction.reply("I could not verify the current Matator server context.", private=True)
+            return
+        cache = getattr(bot, "cache", None)
+        server = None
+        getter = getattr(cache, "server", None)
+        if callable(getter):
+            server = getter(server_id)
+        if not isinstance(server, Mapping):
+            servers = getattr(cache, "servers", None)
+            server = servers.get(server_id) if isinstance(servers, Mapping) else None
+        records = server.get("roles", []) if isinstance(server, Mapping) else []
+        if not isinstance(records, list):
+            await interaction.reply("Role data is unavailable in the current Matator cache.", private=True)
+            return
+
+        visible = [
+            item for item in records
+            if isinstance(item, Mapping)
+            and item.get("id")
+            and str(item.get("id")) != server_id
+            and str(item.get("name") or "").casefold() != "@everyone"
+        ]
+        def position(item):
+            try:
+                return int(item.get("position") or 0)
+            except (TypeError, ValueError):
+                return 0
+        visible.sort(key=position, reverse=True)
+        if not visible:
+            await interaction.reply("No additional roles are available in this server cache.", private=True)
+            return
+        lines = [
+            f"{index}. {str(item.get('name') or 'Unnamed role')[:80]} "
+            f"(position {position(item)})"
+            for index, item in enumerate(visible[:20], start=1)
+        ]
+        remaining = len(visible) - len(lines)
+        if remaining > 0:
+            lines.append(f"…and {remaining} more.")
+        await interaction.reply(
+            f"**Server roles · {len(visible)} total**\\n" + "\\n".join(lines),
+            private=True,
+        )
