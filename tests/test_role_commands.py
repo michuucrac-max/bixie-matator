@@ -60,5 +60,41 @@ class RoleCommandTests(unittest.TestCase):
         self.assertTrue(all(("command", name) in bot._handlers for name in names))
 
 
+    def test_roles_command_lists_cached_roles_without_exposing_ids_or_masks(self):
+        import asyncio
+
+        class Cache:
+            def server(self, server_id):
+                return {
+                    "roles": [
+                        {"id": "server-1", "name": "@everyone", "position": 0, "permissions": "0"},
+                        {"id": "role-high", "name": "Moderator", "position": 8, "permissions": "4"},
+                        {"id": "role-low", "name": "Member", "position": 1, "permissions": "0"},
+                    ],
+                }
+
+        class Interaction:
+            data = {"server_id": "server-1"}
+
+            def __init__(self):
+                self.replies = []
+
+            async def reply(self, content=None, **fields):
+                self.replies.append((content, fields))
+
+        bot = Bot("test-token", app="test-application", test_server="test-server")
+        bot.cache = Cache()
+        register_role_commands(bot)
+        interaction = Interaction()
+        asyncio.run(bot._handlers[("command", "roles")](interaction))
+
+        response, fields = interaction.replies[0]
+        self.assertTrue(fields["private"])
+        self.assertLess(response.index("Moderator"), response.index("Member"))
+        self.assertNotIn("role-high", response)
+        self.assertNotIn("permissions", response)
+        self.assertNotIn("@everyone", response)
+
+
 if __name__ == "__main__":
     unittest.main()
