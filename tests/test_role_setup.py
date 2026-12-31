@@ -170,10 +170,10 @@ class RoleSetupTests(unittest.TestCase):
         token = kind_menu["id"].partition(":")[2]
         self.assertEqual(
             [item["value"] for item in kind_menu["choices"]],
-            ["members", "channels", "roles"],
+            ["miembros", "canales", "roles"],
         )
 
-        choose_kind = FakeInteraction(argument=token, values=["channels"])
+        choose_kind = FakeInteraction(argument=token, values=["canales"])
         asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_kind")](choose_kind))
         mode_menu = choose_kind.updates[0][1]["menus"][0]
         self.assertEqual(
@@ -243,7 +243,7 @@ class RoleSetupTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "counter-remove")](interaction, channel={"id": "channel-1"}))
         self.assertTrue(interaction.waits)
         self.assertTrue(interaction.waits[-1].get("private"))
-        self.assertIn("could not be removed cleanly", interaction.edits[-1][0].lower())
+        self.assertIn("no se pudo eliminar el contador por completo", interaction.edits[-1][0].lower())
         self.assertEqual(len(_read_state()["counters"]), 1)
 
     def test_counter_type_is_a_native_choice_and_ready_refreshes_counters(self):
@@ -251,7 +251,7 @@ class RoleSetupTests(unittest.TestCase):
             item for item in self.bot._definitions if item["name"] == "counter-setup"
         )
         kind = next(option for option in counter["options"] if option["name"] == "kind")
-        self.assertEqual(kind["choices"], ["members", "channels", "roles"])
+        self.assertEqual(kind["choices"], ["miembros", "canales", "roles"])
 
         from bixie_matator.commands.role_setup import _change_state
         _change_state(lambda state: state["counters"].append({
@@ -264,7 +264,7 @@ class RoleSetupTests(unittest.TestCase):
         asyncio.run(ready({"servers": [{"id": "server-1"}]}))
         self.assertEqual(
             self.bot.channels.edited,
-            [("channel-1", {"name": "💬 Channels: 1"})],
+            [("channel-1", {"name": "💬 Canales: 1"})],
         )
 
     def test_role_setup_uses_dropdowns_and_chat_for_emoji_then_publishes_panel(self):
@@ -308,7 +308,7 @@ class RoleSetupTests(unittest.TestCase):
 
         self.assertEqual(
             self.bot.messages.sent[1][1],
-            "React with the emoji beside a role to receive it. Remove the reaction to remove the role.\n\n🎮  Members",
+            "Reacciona con el emoji junto al rol para recibirlo. Retira la reacción para perder el rol.\n\n🎮  Members",
         )
         self.assertEqual(
             self.bot.messages.reactions,
@@ -318,7 +318,7 @@ class RoleSetupTests(unittest.TestCase):
         self.assertEqual(panel_state["server_id"], "server-1")
         self.assertEqual(panel_state["roles"][0]["role_id"], "role-1")
         self.assertTrue(publish.edits)
-        self.assertIn("panel published", publish.edits[-1][0].lower())
+        self.assertIn("se publicó el panel de roles por reacción", publish.edits[-1][0].lower())
 
     def test_reaction_add_and_remove_apply_the_mapped_role(self):
         from bixie_matator.commands.role_setup import _change_state
@@ -408,7 +408,7 @@ class RoleSetupTests(unittest.TestCase):
         self.assertIn("configured", allowed.edits[-1][0].lower())
         self.assertEqual(
             self.bot.channels.edited,
-            [("channel-1", {"name": "💬 Channels: 1"})],
+            [("channel-1", {"name": "💬 Canales: 1"})],
         )
 
     def test_counters_use_cached_members_channels_and_roles(self):
