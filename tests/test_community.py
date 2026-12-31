@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 import os
 import tempfile
 import unittest
@@ -185,6 +186,23 @@ class FakeInteraction:
         self.updates.append((content, fields))
 
 
+class FakeChatSession:
+    def __init__(self, channel_id, user_id, answers):
+        self.channel_id = channel_id
+        self.user_id = user_id
+        self.answers = list(answers)
+        self.prompts = []
+
+    async def ask(self, prompt, **kwargs):
+        self.prompts.append(prompt)
+        if not self.answers:
+            raise AssertionError("No fake chat answer was configured for this test.")
+        return self.answers.pop(0)
+
+    async def say(self, content):
+        self.prompts.append(str(content))
+
+
 class CommunityTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -238,24 +256,38 @@ class CommunityTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("menu", "bixie_community_section")](choose))
         return session_token, choose
 
+    def chat_input(self, answers):
+        configured_answers = list(answers)
+
+        @asynccontextmanager
+        async def fake_chat_input_session(interaction, bot, intro, *, timeout=180, channel_id=None, announce=True):
+            target_channel = str(channel_id or interaction.channel_id)
+            session = FakeChatSession(target_channel, interaction.user["id"], configured_answers)
+            if announce:
+                await interaction.reply(intro)
+            else:
+                await bot.messages.send(target_channel, intro)
+            yield session
+
+        return patch.object(community, "chat_input_session", fake_chat_input_session)
+
     def configure_channel_section(self, section, channel_id, message=None):
-        session_token, choose = self.begin_section(section)
-        configure = self.interaction(argument=f"{session_token}:configure")
-        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](configure))
+        session_token, _ = self.begin_section(section)
+        configure = self.interaction(argument=session_token, values=["configure"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_navigation")](configure))
         draft_token = configure.updates[-1][1]["menus"][0]["id"].partition(":")[2]
         pick_channel = self.interaction(argument=draft_token, values=[channel_id])
-        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](pick_channel))
-        form_token = pick_channel.forms[-1]["id"].partition(":")[2]
         if message is not None:
-            submit = self.interaction(argument=form_token, options={"message": message})
-            asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
-            return submit
+            with self.chat_input([message]):
+                asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](pick_channel))
+            return pick_channel
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](pick_channel))
         return pick_channel
 
     def configure_verification_panel(self, *, method="code", name="Main gate", attempts="3"):
         session_token, _ = self.begin_section("verification")
-        create = self.interaction(argument=f"{session_token}:verification_new")
-        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        create = self.interaction(argument=session_token, values=["verification_new"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_navigation")](create))
         draft_token = create.updates[-1][1]["menus"][0]["id"].partition(":")[2]
 
         channel_pick = self.interaction(argument=draft_token, values=["rules"])
@@ -267,30 +299,30 @@ class CommunityTests(unittest.TestCase):
         method_token = role_pick.updates[-1][1]["menus"][0]["id"].partition(":")[2]
 
         method_pick = self.interaction(argument=method_token, values=[method])
-        asyncio.run(self.bot._handlers[("menu", "bixie_community_method")](method_pick))
-        form_token = method_pick.forms[-1]["id"].partition(":")[2]
-
-        submit = self.interaction(
-            argument=form_token,
-            options={
-                "name": name,
-                "title": f"{name} rules",
-                "rules": "Be kind. Respect other members and keep private information private.",
-                "expires": "300",
-                "attempts": attempts,
-            },
+        answers = [
+            name,
+            f"{name} rules",
+            "Be kind. Respect other members and keep private information private.",
+            "300",
+            attempts,
+        ]
+        with self.chat_input(answers):
+            asyncio.run(self.bot._handlers[("menu", "bixie_community_method")](method_pick))
+        published = next(
+            item for item in reversed(self.bot.messages.sent)
+            if item.get("channel_id") == "rules" and item.get("cards")
         )
-        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
-        self.assertIn("published", submit.edits[-1][0].lower())
-        return self.bot.messages.sent[-1]
+        self.assertTrue(published.get("menus"))
+        return published
 
     def start_captcha(self, panel, user_id="new-member"):
         verify = self.interaction(
             channel_id="rules",
             user_id=user_id,
             message={"id": panel["id"]},
+            values=["start"],
         )
-        asyncio.run(self.bot._handlers[("button", "bixie_community_verify")](verify))
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_verify")](verify))
         return verify
 
     def test_welcome_and_farewell_are_configured_from_the_single_dashboard(self):
