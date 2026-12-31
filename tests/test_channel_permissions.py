@@ -333,7 +333,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(int(restored_member["allow"]) & int(Permissions.VIEW_CHANNELS))
         self.assertIsNone(everyone)
         self.assertNotIn("channel-public", _read_state()["private_channels"])
-        self.assertIn("could not be updated", interaction.edits[-1][0].lower())
+        self.assertIn("could not finish", interaction.edits[-1][0].lower())
 
     async def test_allow_and_remove_role_update_private_access_list(self):
         start = FakeInteraction()
