@@ -484,7 +484,7 @@ def register_bridge_commands(bot: Bot) -> None:
             config = _config_for_server(server_id)
             if not config:
                 await interaction.reply(
-                    "Bixie Relay no está configurado en este servidor Matator. Ejecuta /bridge con la acción setup en el canal que quieras conectar.",
+                    "Bixie Relay no está configurado en este servidor Matator. Ejecuta /bridge con la acción configurar en el canal que quieras conectar.",
                     private=True,
                 )
                 return
