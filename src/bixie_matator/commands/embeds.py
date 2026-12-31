@@ -187,7 +187,7 @@ def register_embed_commands(bot: Bot) -> None:
         except ChatInputCancelled:
             await bot.messages.send(_channel_id(interaction), "Se canceló la configuración de la tarjeta.")
         except ChatInputBusy as error:
-            await interaction.reply(str(error), private=True)
+            await interaction.reply("Ya hay otra entrada de texto en curso. Termina la anterior e inténtalo de nuevo.", private=True)
         except ChatInputTimeout:
             await bot.messages.send(_channel_id(interaction), "La configuración de la tarjeta venció porque no se recibió una respuesta.")
         except (ChatInputError, ValueError) as error:
