@@ -20,6 +20,12 @@ class FakeInteraction:
         self.replies = []
         self.waits = []
         self.edits = []
+        self.updates = []
+        self.forms = []
+        self.values = []
+        self.options = {}
+        self.message = None
+        self.argument = ""
 
     async def reply(self, content=None, **fields):
         self.replies.append((content, fields))
@@ -29,6 +35,12 @@ class FakeInteraction:
 
     async def edit(self, content=None, **fields):
         self.edits.append((content, fields))
+
+    async def update(self, content=None, **fields):
+        self.updates.append((content, fields))
+
+    async def show_form(self, form_id, title, fields):
+        self.forms.append((form_id, title, fields))
 
 
 class FakeChannels:
@@ -54,10 +66,19 @@ class FakeChannels:
 class FakeMessages:
     def __init__(self):
         self.sent = []
+        self.edited = []
+        self.deleted = []
 
     async def send(self, channel_id, content=None, **fields):
         self.sent.append((channel_id, content, fields))
         return {"id": f"message-{len(self.sent)}"}
+
+    async def edit(self, channel_id, message_id, content=None, **fields):
+        self.edited.append((channel_id, message_id, content, fields))
+        return {"id": message_id}
+
+    async def delete(self, channel_id, message_id):
+        self.deleted.append((channel_id, message_id))
 
 
 class TicketCommandTests(unittest.TestCase):
@@ -74,11 +95,12 @@ class TicketCommandTests(unittest.TestCase):
             "servers": {
                 "server-1": {
                     "roles": [{"id": "server-1", "name": "@everyone"}, {"id": "support-role", "name": "Soporte"}],
-                    "channels": [],
+                    "channels": [{"id": "support-panel", "name": "tickets", "kind": "text"}],
                 }
             }
         })()
         tickets.register_ticket_commands(self.bot)
+        tickets.register_ticket_dashboard_handlers(self.bot)
         tickets._change("server-1", lambda cfg: cfg.update({"enabled": True, "staff_roles": ["support-role"]}))
 
     def tearDown(self):
@@ -103,6 +125,46 @@ class TicketCommandTests(unittest.TestCase):
         self.assertEqual(record["status"], "open")
         self.assertEqual(saved["open_by_member"]["member-1"], "ticket-channel-1")
         self.assertTrue(self.messages.sent)
+        self.assertEqual(self.messages.sent[0][2]["buttons"][0]["id"], "bixie_ticket_close:ticket-channel-1")
+        self.assertEqual(record["ticket_type"], "otro")
+
+    def test_public_ticket_panel_publishes_a_select_menu_and_persists_message_id(self):
+        tickets._change("server-1", lambda cfg: cfg.update({"panel_channel_id": "support-panel", "enabled": True}))
+        channel_id, message_id = asyncio.run(tickets._publish_public_ticket_panel(self.bot, "server-1"))
+        self.assertEqual(channel_id, "support-panel")
+        self.assertEqual(message_id, "message-1")
+        panel_payload = self.messages.sent[0][2]
+        self.assertIn("bixie_ticket_public_type", panel_payload["menus"][0]["id"])
+        self.assertIn("reportes", {item["value"] for item in panel_payload["menus"][0]["choices"]})
+        self.assertEqual(tickets._config("server-1")["panel_message_id"], "message-1")
+
+    def test_public_panel_selection_opens_a_form_and_submits_a_private_ticket(self):
+        tickets._change("server-1", lambda cfg: cfg.update({
+            "panel_channel_id": "support-panel", "panel_message_id": "panel-42", "enabled": True,
+        }))
+        selection = FakeInteraction(channel_id="support-panel")
+        selection.values = ["reportes"]
+        selection.message = {"id": "panel-42"}
+        asyncio.run(self.bot._handlers[("menu", "bixie_ticket_public_type")](selection))
+        self.assertEqual(selection.forms[0][0], "bixie_ticket_public_open:reportes")
+
+        submission = FakeInteraction()
+        submission.argument = "reportes"
+        submission.options = {"reason": "Quiero informar de un problema"}
+        asyncio.run(self.bot._handlers[("form", "bixie_ticket_public_open")](submission))
+        saved = tickets._config("server-1")["tickets"]["ticket-channel-1"]
+        self.assertEqual(saved["ticket_type"], "reportes")
+        self.assertIn("Ticket creado", submission.edits[-1][0])
+        self.assertTrue(submission.waits)
+
+    def test_public_ticket_close_button_allows_the_owner_to_close_the_ticket(self):
+        opener = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "ticket")](opener, "abrir", "Consulta"))
+        close = FakeInteraction(channel_id="ticket-channel-1")
+        close.argument = "ticket-channel-1"
+        asyncio.run(self.bot._handlers[("button", "bixie_ticket_close")](close))
+        self.assertEqual(tickets._config("server-1")["tickets"]["ticket-channel-1"]["status"], "closed")
+        self.assertIn("quedó cerrado", close.edits[-1][0])
 
     def test_failed_private_permission_setup_deletes_the_channel_and_saves_nothing(self):
         self.channels.fail_overwrite_at = 1

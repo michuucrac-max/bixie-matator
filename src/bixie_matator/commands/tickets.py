@@ -18,6 +18,13 @@ ADMIN = 1 << 0
 MANAGE_SERVER = 1 << 1
 MANAGE_CHANNELS = 1 << 3
 TICKET_ACCESS = Permissions.VIEW_CHANNELS | Permissions.SEND_MESSAGES | Permissions.READ_HISTORY | Permissions.ATTACH_FILES
+_DEFAULT_TICKET_TYPES = {
+    "afiliaciones": {"label": "Afiliaciones", "description": "Consultas sobre afiliaciones", "emoji": "🔗"},
+    "reportes": {"label": "Reportes", "description": "Reportar un usuario o una situación", "emoji": "🛡️"},
+    "otro": {"label": "Otro", "description": "Cualquier otra solicitud", "emoji": "📨"},
+    "pedir_rol": {"label": "Pedir rol", "description": "Solicitar un rol del servidor", "emoji": "🏷️"},
+    "reclamar_recompensa": {"label": "Reclamar recompensa", "description": "Reclamar una recompensa pendiente", "emoji": "🎁"},
+}
 _LOCK = threading.RLock()
 
 
@@ -30,7 +37,12 @@ def _path() -> Path:
 
 
 def _defaults() -> dict[str, Any]:
-    return {"enabled": False, "staff_roles": [], "log_channel_id": None, "tickets": {}, "open_by_member": {}}
+    return {
+        "enabled": False, "staff_roles": [], "log_channel_id": None,
+        "panel_channel_id": None, "panel_message_id": None,
+        "ticket_types": {key: dict(value) for key, value in _DEFAULT_TICKET_TYPES.items()},
+        "tickets": {}, "open_by_member": {},
+    }
 
 
 def _read_unlocked() -> dict[str, Any]:
@@ -63,6 +75,22 @@ def _normalise(config: dict[str, Any]) -> dict[str, Any]:
         config["tickets"] = {}
     if not isinstance(config.get("open_by_member"), dict):
         config["open_by_member"] = {}
+    if not isinstance(config.get("ticket_types"), dict):
+        config["ticket_types"] = {key: dict(value) for key, value in _DEFAULT_TICKET_TYPES.items()}
+    else:
+        merged_types = {key: dict(value) for key, value in _DEFAULT_TICKET_TYPES.items()}
+        for raw_key, raw_value in config["ticket_types"].items():
+            key = str(raw_key or "").strip().casefold()
+            if not re.fullmatch(r"[a-z0-9_-]{1,32}", key) or not isinstance(raw_value, Mapping):
+                continue
+            base = merged_types.get(key, {"label": key.replace("_", " ").title(), "description": "Solicita ayuda al equipo.", "emoji": "🎟️"})
+            base.update({
+                "label": (str(raw_value.get("label") or base["label"]).strip()[:80] or key),
+                "description": (str(raw_value.get("description") or base["description"]).strip()[:100] or "Solicita ayuda al equipo."),
+                "emoji": (str(raw_value.get("emoji") or base["emoji"]).strip()[:100] or "🎟️"),
+            })
+            merged_types[key] = base
+        config["ticket_types"] = dict(list(merged_types.items())[:25])
     return config
 
 
@@ -143,6 +171,63 @@ def _config(server_id: str) -> dict[str, Any]:
     return _normalise(dict(value)) if isinstance(value, Mapping) else _defaults()
 
 
+def _public_ticket_panel_payload(config: Mapping[str, Any]) -> dict[str, Any]:
+    choices = [
+        {"value": key, "label": f"{item.get('emoji') or '🎟️'} {item.get('label') or key}"[:100]}
+        for key, item in config.get("ticket_types", {}).items()
+        if isinstance(item, Mapping)
+    ][:25]
+    description = (
+        "Elige el motivo de tu solicitud. Bixie abrirá un canal privado para ti y el equipo de soporte."
+        if config.get("enabled") else
+        "El panel está publicado, pero la apertura de tickets está pausada. Un administrador puede activarla desde el dashboard."
+    )
+    return {
+        "cards": [{
+            "title": "🎟️ Centro de soporte",
+            "text": description + "\n\nNo compartas contraseñas, códigos de acceso ni datos privados.",
+            "color": "#7653c9",
+        }],
+        "menus": [{
+            "id": "bixie_ticket_public_type",
+            "hint": "Selecciona el motivo de tu solicitud",
+            "choices": choices or [{"value": "otro", "label": "📨 Otra consulta"}],
+        }],
+        "buttons": [],
+    }
+
+
+async def _publish_public_ticket_panel(bot: Any, server_id: str) -> tuple[str, str]:
+    config = _config(server_id)
+    channel_id = str(config.get("panel_channel_id") or "")
+    valid_channels = {str(item["id"]) for item in _text_channels(bot, server_id)}
+    if not channel_id or channel_id not in valid_channels:
+        raise TicketError("Selecciona un canal de texto válido para publicar el panel.")
+    payload = _public_ticket_panel_payload(config)
+    message_id = str(config.get("panel_message_id") or "")
+    message = None
+    if message_id:
+        try:
+            message = await bot.messages.edit(channel_id, message_id, **payload)
+        except ApiError as error:
+            if error.status != 404:
+                raise
+    if not message:
+        message = await bot.messages.send(channel_id, **payload)
+    new_message_id = str(message.get("id") or "") if isinstance(message, Mapping) else ""
+    if not new_message_id:
+        raise TicketError("Matator no devolvió el ID del panel publicado.")
+    try:
+        _change(server_id, lambda cfg: cfg.update({"panel_channel_id": channel_id, "panel_message_id": new_message_id}))
+    except Exception:
+        try:
+            await bot.messages.delete(channel_id, new_message_id)
+        except Exception:
+            pass
+        raise
+    return channel_id, new_message_id
+
+
 def _is_admin(ctx: Any, server_id: str) -> bool:
     if _server_id(ctx) != server_id:
         return False
@@ -176,13 +261,18 @@ def _slug(value: Any) -> str:
     return (re.sub(r"[^a-z0-9-]+", "-", str(value or "").casefold()).strip("-") or "miembro")[:16]
 
 
-async def _create_ticket(bot: Any, ctx: Any, server_id: str, reason: str) -> tuple[str, str]:
+async def _create_ticket(bot: Any, ctx: Any, server_id: str, reason: str, ticket_type: str = "otro") -> tuple[str, str]:
     user_id = _user_id(ctx)
     if not user_id:
         raise TicketError("No pude verificar tu cuenta de Matator.")
     config = _config(server_id)
     if not config["enabled"]:
         raise TicketError("Los tickets están pausados en este servidor.")
+    ticket_type = str(ticket_type or "otro").strip().casefold()
+    type_record = config["ticket_types"].get(ticket_type)
+    if not isinstance(type_record, Mapping):
+        raise TicketError("Ese tipo de solicitud ya no está disponible.")
+    type_label = str(type_record.get("label") or ticket_type)
     current = str(config["open_by_member"].get(user_id) or "")
     existing = config["tickets"].get(current)
     if isinstance(existing, Mapping) and existing.get("status") == "open":
@@ -210,8 +300,9 @@ async def _create_ticket(bot: Any, ctx: Any, server_id: str, reason: str) -> tup
         await bot.channels.set_overwrite(channel_id, user_id, member=True, allow=TICKET_ACCESS, deny=Permissions(0))
         await bot.messages.send(
             channel_id,
-            f"Ticket de soporte de {username}.\\nMotivo: {reason or 'No se indicó un motivo.'}\\n\\n"
+            f"Ticket de soporte · {type_label}\\nSolicitante: {username}\\nMotivo: {reason or 'No se indicó un motivo.'}\\n\\n"
             "El equipo responderá aquí. Cuando termines, usa /ticket action:cerrar.",
+            buttons=[{"id": f"bixie_ticket_close:{channel_id}", "label": "Cerrar ticket"}],
         )
         created_at = int(time.time())
         def save(cfg):
@@ -221,7 +312,8 @@ async def _create_ticket(bot: Any, ctx: Any, server_id: str, reason: str) -> tup
                 raise TicketError("Ya tienes otro ticket abierto.")
             cfg["tickets"][channel_id] = {
                 "channel_id": channel_id, "channel_name": channel_name, "member_id": user_id,
-                "status": "open", "reason": reason[:300], "created_at": created_at,
+                "status": "open", "reason": reason[:300], "ticket_type": ticket_type,
+                "ticket_type_label": type_label, "created_at": created_at,
                 "closed_at": None, "closed_by": None,
             }
             cfg["open_by_member"][user_id] = channel_id
@@ -355,6 +447,8 @@ async def _show_panel(ctx: Any, bot: Any, token: str, notice: str | None = None,
         f"Estado: {'Activado' if config['enabled'] else 'Pausado'}",
         f"Roles de soporte: {len(config['staff_roles'])}",
         f"Canal de registros: {config.get('log_channel_id') or 'No configurado'}",
+        f"Panel público: {config.get('panel_channel_id') or 'No configurado'}",
+        f"Tipos disponibles: {len(config.get('ticket_types', {}))}",
         f"Tickets abiertos: {len(opened)}",
         "",
         "Cada solicitud crea un canal privado. El acceso se concede al solicitante y a los roles de soporte.",
@@ -371,6 +465,8 @@ async def _show_panel(ctx: Any, bot: Any, token: str, notice: str | None = None,
             {"value": "enable", "label": "Activar tickets"}, {"value": "disable", "label": "Pausar tickets"},
             {"value": "roles", "label": "Configurar roles de soporte"}, {"value": "log", "label": "Elegir canal de registros"},
             {"value": "clear_log", "label": "Quitar canal de registros"},
+            {"value": "panel_channel", "label": "Elegir canal y publicar panel"},
+            {"value": "publish_panel", "label": "Actualizar panel público"},
             {"value": "close_picker", "label": "Cerrar un ticket abierto"},
         ])
         if session.get("ticket_choose_roles"):
@@ -384,6 +480,11 @@ async def _show_panel(ctx: Any, bot: Any, token: str, notice: str | None = None,
                 {"value": str(ch["id"]), "label": str(ch.get("name") or ch["id"])[:90]}
                 for ch in _text_channels(bot, server_id)[:25]
             ] or [{"value": "none", "label": "No hay canales de texto"}]})
+        if session.get("ticket_choose_panel"):
+            menus.insert(0, {"id": f"bixie_dashboard_ticket_panel_channel:{token}", "hint": "Canal donde se publicará el panel público", "choices": [
+                {"value": str(ch["id"]), "label": "#" + str(ch.get("name") or ch["id"])[:88]}
+                for ch in _text_channels(bot, server_id)[:25]
+            ] or [{"value": "none", "label": "No hay canales de texto disponibles"}]})
         if session.get("ticket_close_picker"):
             menus.insert(0, {"id": f"bixie_dashboard_ticket_close:{token}", "hint": "Selecciona el ticket que deseas cerrar", "choices": [
                 {"value": str(record.get("channel_id") or ""), "label": f"{record.get('channel_name') or 'ticket'} · {str(record.get('member_id') or '')[-12:]}"[:100]}
@@ -448,6 +549,19 @@ async def _dashboard_action(ctx: Any, bot: Any, token: str, action: str) -> None
     elif action == "clear_log":
         _change(server_id, lambda cfg: cfg.update({"log_channel_id": None}))
         await _show_panel(ctx, bot, token, "Se quitó el canal de registros.")
+    elif action == "panel_channel":
+        session["ticket_choose_panel"] = True
+        session.pop("ticket_choose_roles", None)
+        session.pop("ticket_choose_log", None)
+        await _show_panel(ctx, bot, token)
+    elif action == "publish_panel":
+        try:
+            channel_id, _message_id = await _publish_public_ticket_panel(bot, server_id)
+            await _show_panel(ctx, bot, token, f"Panel público publicado o actualizado en el canal {channel_id}.")
+        except ApiError as error:
+            await _show_panel(ctx, bot, token, f"Matator rechazó la publicación del panel (HTTP {error.status}). Revisa los permisos del bot en el canal.")
+        except Exception as error:
+            await _show_panel(ctx, bot, token, "No se pudo publicar el panel: " + str(error)[:160])
     elif action == "close_picker":
         session["ticket_close_picker"] = True
         session.pop("ticket_pending_close", None)
@@ -480,6 +594,29 @@ async def _dashboard_roles(ctx: Any, bot: Any, token: str) -> None:
         return "añadido"
     result = _change(server_id, toggle)
     await _show_panel(ctx, bot, token, "Rol añadido." if result == "añadido" else "Rol retirado." if result == "retirado" else "Máximo: 10 roles de soporte.")
+
+
+async def _dashboard_panel_channel(ctx: Any, bot: Any, token: str) -> None:
+    _nav, session_for = _dashboard_helpers()
+    session = session_for(ctx, token)
+    if not session:
+        await ctx.reply("Este panel venció.", private=True)
+        return
+    server_id = str(session["server_id"])
+    selected = str((getattr(ctx, "values", []) or [""])[0])
+    valid = {str(ch["id"]) for ch in _text_channels(bot, server_id)}
+    if not _is_admin(ctx, server_id) or not session.get("ticket_choose_panel") or selected not in valid:
+        await ctx.reply("Selecciona un canal de texto válido y verifica tus permisos.", private=True)
+        return
+    _change(server_id, lambda cfg: cfg.update({"panel_channel_id": selected, "panel_message_id": None}))
+    session.pop("ticket_choose_panel", None)
+    try:
+        await _publish_public_ticket_panel(bot, server_id)
+        await _show_panel(ctx, bot, token, f"Panel público publicado en el canal {selected}.")
+    except ApiError as error:
+        await _show_panel(ctx, bot, token, f"El canal quedó guardado, pero Matator rechazó la publicación (HTTP {error.status}). Revisa los permisos del bot.")
+    except Exception as error:
+        await _show_panel(ctx, bot, token, "El canal quedó guardado, pero no se publicó el panel: " + str(error)[:140])
 
 
 async def _dashboard_log(ctx: Any, bot: Any, token: str) -> None:
@@ -580,6 +717,70 @@ def register_ticket_dashboard_handlers(bot: Any) -> None:
     @bot.menu("bixie_dashboard_ticket_log")
     async def log(ctx):
         await _dashboard_log(ctx, bot, str(getattr(ctx, "argument", "") or ""))
+    @bot.menu("bixie_dashboard_ticket_panel_channel")
+    async def panel_channel(ctx):
+        await _dashboard_panel_channel(ctx, bot, str(getattr(ctx, "argument", "") or ""))
+    @bot.menu("bixie_ticket_public_type")
+    async def public_ticket_type(ctx):
+        server_id = _server_id(ctx)
+        config = _config(server_id) if server_id else _defaults()
+        message = getattr(ctx, "message", None)
+        message_id = str(message.get("id") or "") if isinstance(message, Mapping) else ""
+        channel_id = _channel_id(ctx)
+        selected = str((getattr(ctx, "values", []) or [""])[0]).casefold()
+        if not server_id or channel_id != str(config.get("panel_channel_id") or "") or message_id != str(config.get("panel_message_id") or ""):
+            await ctx.reply("Este panel ya no está activo. Pide a un administrador que publique el panel actual.", private=True)
+            return
+        type_record = config.get("ticket_types", {}).get(selected)
+        if not isinstance(type_record, Mapping):
+            await ctx.reply("Selecciona un tipo de solicitud válido.", private=True)
+            return
+        if not config.get("enabled"):
+            await ctx.reply("La apertura de tickets está pausada en este servidor.", private=True)
+            return
+        await ctx.show_form(
+            f"bixie_ticket_public_open:{selected}",
+            "Abrir · " + str(type_record.get("label") or selected),
+            [{"id": "reason", "label": "Describe tu solicitud", "long": True}],
+        )
+    @bot.form("bixie_ticket_public_open")
+    async def public_ticket_open(ctx):
+        server_id = _server_id(ctx)
+        selected = str(getattr(ctx, "argument", "") or "").casefold()
+        options = getattr(ctx, "options", None)
+        options = options if isinstance(options, Mapping) else {}
+        reason = str(options.get("reason") or "").strip()[:300]
+        await ctx.wait(content="Creando tu canal privado de soporte…", private=True)
+        try:
+            channel_id, name = await _create_ticket(bot, ctx, server_id, reason, selected)
+            await ctx.edit(f"Ticket creado: {name} · ID {channel_id}. Solo tú y soporte pueden verlo.")
+        except ApiError as error:
+            await ctx.edit(f"Matator rechazó la operación (HTTP {error.status}). Comprueba que Bixie pueda crear canales y gestionar permisos.")
+        except TicketError as error:
+            await ctx.edit(str(error))
+        except Exception:
+            await ctx.edit("No se pudo crear el ticket de forma segura. No se dejó un canal público como sustituto.")
+    @bot.button("bixie_ticket_close")
+    async def public_ticket_close(ctx):
+        server_id = _server_id(ctx)
+        channel_id = str(getattr(ctx, "argument", "") or "")
+        user_id = _user_id(ctx)
+        config = _config(server_id) if server_id else _defaults()
+        record = config["tickets"].get(channel_id)
+        if not isinstance(record, Mapping) or record.get("status") != "open":
+            await ctx.reply("Este ticket ya no está abierto.", private=True)
+            return
+        if user_id != str(record.get("member_id") or "") and not _staff(ctx, config):
+            await ctx.reply("Solo quien abrió el ticket o el equipo de soporte puede cerrarlo.", private=True)
+            return
+        await ctx.wait(content="Cerrando el ticket…", private=True)
+        try:
+            name = await _close_ticket(bot, server_id, channel_id, user_id, "Cerrado desde el ticket")
+            await ctx.edit(f"El ticket {name} quedó cerrado. El historial sigue disponible para lectura.")
+        except ApiError as error:
+            await ctx.edit(f"Matator rechazó el cierre (HTTP {error.status}).")
+        except Exception:
+            await ctx.edit("No se pudo cerrar el ticket; no se actualizó su estado guardado.")
     @bot.form("bixie_dashboard_ticket_open")
     async def open_form(ctx):
         await _dashboard_open_form(ctx, bot)

@@ -128,6 +128,10 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_dashboard_ticket_action"),
             ("menu", "bixie_dashboard_ticket_roles"),
             ("menu", "bixie_dashboard_ticket_log"),
+            ("menu", "bixie_dashboard_ticket_panel_channel"),
+            ("menu", "bixie_ticket_public_type"),
+            ("form", "bixie_ticket_public_open"),
+            ("button", "bixie_ticket_close"),
             ("menu", "bixie_dashboard_ticket_close"),
             ("menu", "bixie_dashboard_ticket_confirm"),
             ("form", "bixie_dashboard_ticket_open"),
@@ -165,10 +169,10 @@ class CommandRegistryTests(unittest.TestCase):
         }
         self.assertEqual(set(self.bot._handlers), expected)
         self.assertEqual(len(self.bot._handlers), len(expected))
-        self.assertFalse(any(kind == "button" for kind, _ in self.bot._handlers))
+        self.assertEqual({kind for kind, _ in self.bot._handlers if kind == "button"}, {"button"})
         self.assertEqual(
             sum(kind == "form" for kind, _ in self.bot._handlers),
-            12,
+            13,
         )
 
     def test_status_is_a_matator_native_command(self):
