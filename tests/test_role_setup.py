@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import asynccontextmanager
 import os
 import tempfile
 import unittest
@@ -166,7 +167,7 @@ class RoleSetupTests(unittest.TestCase):
         labels = [choice["label"] for choice in start.replies[0][1]["menus"][0]["choices"]]
         self.assertEqual(labels, ["Members", "Games"])
         
-    def test_counter_setup_wizard_creates_a_real_text_channel(self):
+    def test_counter_setup_uses_dropdowns_and_chat_to_create_a_real_text_channel(self):
         start = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "counter-setup")](start))
         kind_menu = start.replies[0][1]["menus"][0]
@@ -178,14 +179,32 @@ class RoleSetupTests(unittest.TestCase):
 
         choose_kind = FakeInteraction(argument=token, values=["channels"])
         asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_kind")](choose_kind))
-        self.assertEqual(len(choose_kind.updates[0][1]["buttons"]), 2)
+        mode_menu = choose_kind.updates[0][1]["menus"][0]
+        self.assertEqual(
+            [item["value"] for item in mode_menu["choices"]],
+            ["existing", "create", "cancel"],
+        )
+        self.assertEqual(choose_kind.updates[0][1]["buttons"], [])
 
-        choose_mode = FakeInteraction(argument=f"{token}:create")
-        asyncio.run(self.bot._handlers[("button", "bixie_counter_setup_mode")](choose_mode))
-        self.assertEqual(choose_mode.forms[0]["fields"][0]["id"], "name")
+        choose_mode = FakeInteraction(argument=token, values=["create"])
 
-        create = FakeInteraction(argument=token, options={"name": "channel-count"})
-        asyncio.run(self.bot._handlers[("form", "bixie_counter_setup_new_channel")](create))
+        class Session:
+            channel_id = "roles-channel"
+
+            async def ask(self, prompt, **kwargs):
+                return "channel-count"
+
+            async def say(self, content):
+                return None
+
+        @asynccontextmanager
+        async def fake_chat_session(interaction, bot, intro, **kwargs):
+            await interaction.reply(intro)
+            yield Session()
+
+        with patch("bixie_matator.commands.role_setup.chat_input_session", fake_chat_session):
+            asyncio.run(self.bot._handlers[("menu", "bixie_counter_setup_mode")](choose_mode))
+
         self.assertEqual(
             self.bot.channels.created,
             [("server-1", {"name": "channel-count", "kind": "text"})],
@@ -248,7 +267,7 @@ class RoleSetupTests(unittest.TestCase):
             [("channel-1", {"name": "💬 Channels: 1"})],
         )
 
-    def test_role_setup_builds_a_real_emoji_reaction_panel(self):
+    def test_role_setup_uses_dropdowns_and_chat_for_emoji_then_publishes_panel(self):
         start = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "role-setup")](start))
 
@@ -256,25 +275,40 @@ class RoleSetupTests(unittest.TestCase):
         self.assertEqual(menu["choices"][0]["value"], "role-1")
         token = menu["id"].partition(":")[2]
         self.assertTrue(token)
+        self.assertGreaterEqual(len(start.replies[0][1]["menus"]), 2)
 
         pick = FakeInteraction(argument=token, values=["role-1"])
-        asyncio.run(self.bot._handlers[("menu", "bixie_role_setup_pick")](pick))
-        self.assertEqual(pick.forms[0]["fields"][0]["id"], "emoji")
 
-        emoji = FakeInteraction(options={"emoji": "🎮"}, argument=token)
-        asyncio.run(self.bot._handlers[("form", "bixie_role_setup_emoji")](emoji))
-        self.assertIn("🎮  Members", emoji.replies[0][0])
+        class Session:
+            channel_id = "roles-channel"
 
-        publish = FakeInteraction(argument=f"{token}:publish")
-        asyncio.run(self.bot._handlers[("button", "bixie_role_setup_action")](publish))
+            async def ask(self, prompt, **kwargs):
+                return "🎮"
+
+            async def say(self, content):
+                return None
+
+        @asynccontextmanager
+        async def fake_chat_session(interaction, bot, intro, **kwargs):
+            await interaction.reply(intro)
+            yield Session()
+
+        with patch("bixie_matator.commands.role_setup.chat_input_session", fake_chat_session):
+            asyncio.run(self.bot._handlers[("menu", "bixie_role_setup_pick")](pick))
+
+        self.assertIn("🎮  Members", self.bot.messages.sent[0][1])
+        action_menu = self.bot.messages.sent[0][2]["menus"][0]
+        self.assertEqual(
+            [item["value"] for item in action_menu["choices"]],
+            ["add", "publish", "cancel"],
+        )
+
+        publish = FakeInteraction(argument=token, values=["publish"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_role_setup_action")](publish))
 
         self.assertEqual(
-            self.bot.messages.sent,
-            [(
-                "roles-channel",
-                "React with the emoji beside a role to receive it. Remove your reaction to remove the role.\n\n🎮  Members",
-                {},
-            )],
+            self.bot.messages.sent[1][1],
+            "React with the emoji beside a role to receive it. Remove the reaction to remove the role.\n\n🎮  Members",
         )
         self.assertEqual(
             self.bot.messages.reactions,
