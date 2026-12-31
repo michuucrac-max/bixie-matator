@@ -14,6 +14,7 @@ from matador import ApiError, Bot
 
 from .roles import ADMIN_PERMISSION, extract_permission_mask, extract_server_id
 from ..discord_import import DiscordImportError, fetch_discord_snapshot, import_discord_structure
+from ..chat_input import ChatInputBusy, ChatInputCancelled, ChatInputError, ChatInputTimeout, chat_input_session
 
 
 log = logging.getLogger("bixie_matator.imports")
@@ -147,7 +148,15 @@ def _snapshot_counts(snapshot: Mapping[str, Any]) -> dict[str, int]:
 
 
 def register_import_commands(bot: Bot) -> None:
-    """Register the Discord-to-Matator import form and its confirmation buttons."""
+    """Register Discord import with chat prompts and a dropdown confirmation."""
+
+    def _read(value: Any, key: str, default: Any = None) -> Any:
+        if isinstance(value, Mapping):
+            return value.get(key, default)
+        try:
+            return getattr(value, key)
+        except (AttributeError, TypeError):
+            return default
 
     @bot.command(
         "import",
@@ -157,90 +166,85 @@ def register_import_commands(bot: Bot) -> None:
         destination_id = await _destination_server(interaction)
         if not destination_id:
             return
-        await interaction.show_form(
-            "bixie_discord_import_form",
-            "Import a Discord server",
-            [
-                {
-                    "id": "invite_url",
-                    "label": "Discord server invite link",
-                },
-                {
-                    "id": "guild_id",
-                    "label": "Discord server ID",
-                },
-            ],
-        )
-
-    @bot.form("bixie_discord_import_form")
-    async def inspect_source_server(interaction):
-        destination_id = await _destination_server(interaction)
-        if not destination_id:
-            return
-
-        options = interaction.options if isinstance(interaction.options, Mapping) else {}
-        invite_url = str(options.get("invite_url") or "").strip()
-        source_guild_id = str(options.get("guild_id") or "").strip()
-        if not invite_url or not source_guild_id or len(invite_url) > 300 or len(source_guild_id) > 30:
-            await interaction.reply(
-                "Enter both a Discord invite link and the matching server ID.",
-                private=True,
-            )
-            return
-
-        await interaction.wait(
-            content="Checking the Discord invite and Bixie's access to the source server…",
-            private=True,
-        )
+        channel_id = str(_read(interaction, "channel_id", "") or "")
         try:
-            snapshot = await fetch_discord_snapshot(invite_url, source_guild_id)
-        except DiscordImportError as error:
-            await interaction.edit(str(error))
-            return
+            async with chat_input_session(
+                interaction,
+                bot,
+                "Bixie · Discord server import\nI will ask for the invite link and server ID, verify the source, then show an import preview.",
+                timeout=240,
+            ) as session:
+                invite_url = await session.ask(
+                    "1/2 · Paste the Discord server invite link.",
+                    max_length=300,
+                )
+                source_guild_id = await session.ask(
+                    "2/2 · Enter the matching Discord server ID.",
+                    max_length=30,
+                )
+                if not invite_url or not source_guild_id:
+                    raise ValueError("Both the Discord invite link and server ID are required.")
 
-        _prune_pending_imports()
-        token = secrets.token_urlsafe(9)
-        _PENDING_IMPORTS[token] = {
-            "created_at": time.monotonic(),
-            "destination_server_id": destination_id,
-            "invite_url": invite_url,
-            "source_guild_id": source_guild_id,
-            "snapshot_digest": _snapshot_digest(snapshot),
-        }
-        counts = _snapshot_counts(snapshot)
-        source_name = str(snapshot["guild"].get("name") or "Discord server")
-        preview = (
-            f"**Source:** {source_name}\n"
-            f"**Discord server ID:** {source_guild_id}\n"
-            "**Destination:** this Matador server\n\n"
-            "**Import preview**\n"
-            f"• {counts['categories']} categories\n"
-            f"• {counts['channels'] - counts['categories']} channels\n"
-            f"• {counts['roles']} roles\n"
-            f"• {counts['colours']} role colours to translate\n"
-            "• Channel permissions: not imported (Matador defaults apply)\n\n"
-            "Bixie has verified that it is a member of the Discord server and has Administrator there. "
-            "Role permissions are translated, but channel-specific permission overwrites are intentionally not copied. Newly created channels and categories use Matador's own default access; review them in the destination before opening the server. No members, messages or threads will be copied. "
-            "The importer remembers the Matator IDs it creates. Re-running /import updates and reorders those resources instead of creating a second set. "
-            "Review the destination before confirming; unrelated Matator resources will be retained."
-        )
-        await interaction.edit(
-            preview,
-            buttons=[
-                {"id": f"bixie_import_confirm:{token}", "label": "Import structure", "main": True},
-                {"id": f"bixie_import_cancel:{token}", "label": "Cancel"},
-            ],
-        )
+                await session.say("Checking the Discord invite and Bixie's access to the source server…")
+                snapshot = await fetch_discord_snapshot(invite_url, source_guild_id)
+                _prune_pending_imports()
+                token = secrets.token_urlsafe(9)
+                user_id = str(_read(_read(interaction, "user", {}), "id", "") or "")
+                _PENDING_IMPORTS[token] = {
+                    "created_at": time.monotonic(),
+                    "destination_server_id": destination_id,
+                    "invite_url": invite_url,
+                    "source_guild_id": source_guild_id,
+                    "snapshot_digest": _snapshot_digest(snapshot),
+                    "user_id": user_id,
+                    "channel_id": session.channel_id,
+                }
+                counts = _snapshot_counts(snapshot)
+                source_name = str(snapshot["guild"].get("name") or "Discord server")
+                preview = (
+                    f"**Source:** {source_name}\n"
+                    f"**Discord server ID:** {source_guild_id}\n"
+                    "**Destination:** this Matator server\n\n"
+                    "**Import preview**\n"
+                    f"• {counts['categories']} categories\n"
+                    f"• {counts['channels'] - counts['categories']} channels\n"
+                    f"• {counts['roles']} roles\n"
+                    f"• {counts['colours']} role colours to translate\n"
+                    "• Channel permissions: not imported (Matator defaults apply)\n\n"
+                    "Bixie has verified that it is a member of the Discord server and has Administrator there. "
+                    "Role permissions are translated, but channel-specific permission overwrites are intentionally not copied. "
+                    "Newly created channels and categories use Matator's own default access; review them before opening the server. "
+                    "No members, messages or threads will be copied. The importer remembers the Matator IDs it creates, "
+                    "so re-running /import updates and reorders those resources instead of creating a second set. "
+                    "Unrelated Matator resources will be retained."
+                )
+                await bot.messages.send(
+                    session.channel_id,
+                    preview,
+                    menus=[{
+                        "id": f"bixie_import_decision:{token}",
+                        "hint": "Confirm or cancel this import",
+                        "choices": [
+                            {"value": "confirm", "label": "Import structure"},
+                            {"value": "cancel", "label": "Cancel import"},
+                        ],
+                    }],
+                )
+        except ChatInputCancelled:
+            await bot.messages.send(channel_id, "Discord import cancelled.")
+        except ChatInputBusy as error:
+            await interaction.reply(str(error), private=True)
+        except ChatInputTimeout:
+            await bot.messages.send(channel_id, "Discord import setup expired because no answer was received.")
+        except (ChatInputError, ValueError, DiscordImportError) as error:
+            await bot.messages.send(channel_id, "Discord import could not continue: " + str(error)[:500])
+        except Exception:
+            log.exception("Could not prepare the Discord server import.")
+            await bot.messages.send(channel_id, "The Discord import preview could not be prepared. Check the Matator process log.")
 
-    @bot.button("bixie_import_cancel")
-    async def cancel_import(interaction):
-        token = str(interaction.argument or "")
-        _PENDING_IMPORTS.pop(token, None)
-        await interaction.update("Discord server import cancelled.")
-
-    @bot.button("bixie_import_confirm")
-    async def confirm_import(interaction):
-        token = str(interaction.argument or "")
+    @bot.menu("bixie_import_decision")
+    async def decide_import(interaction):
+        token = str(getattr(interaction, "argument", "") or "")
         _prune_pending_imports()
         pending = _PENDING_IMPORTS.get(token)
         if not pending:
@@ -248,6 +252,22 @@ def register_import_commands(bot: Bot) -> None:
                 "This import preview has expired. Run /import again to create a new one.",
                 private=True,
             )
+            return
+        user_id = str(_read(_read(interaction, "user", {}), "id", "") or "")
+        channel_id = str(_read(interaction, "channel_id", "") or "")
+        if pending.get("user_id") != user_id or pending.get("channel_id") != channel_id:
+            await interaction.reply(
+                "Only the member who created this preview can confirm or cancel it in the original channel.",
+                private=True,
+            )
+            return
+        action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
+        if action == "cancel":
+            _PENDING_IMPORTS.pop(token, None)
+            await interaction.update("Discord server import cancelled.")
+            return
+        if action != "confirm":
+            await interaction.reply("Choose Import structure or Cancel import from the dropdown.", private=True)
             return
 
         destination_id = await _destination_server(interaction)
@@ -260,7 +280,7 @@ def register_import_commands(bot: Bot) -> None:
             )
             return
 
-        # Consume the confirmation before making API calls, preventing double-click duplicates.
+        # Consume the confirmation before making API calls, preventing duplicate imports.
         _PENDING_IMPORTS.pop(token, None)
         log.info(
             "Import confirmation accepted: Matador destination server ID=%s; Discord source server ID=%s.",
@@ -289,6 +309,7 @@ def register_import_commands(bot: Bot) -> None:
             )
             return
         except Exception:
+            log.exception("The Discord import stopped unexpectedly.")
             await interaction.edit(
                 "The import stopped because of an unexpected error. Check the Matator process log before retrying."
             )
@@ -311,7 +332,7 @@ def register_import_commands(bot: Bot) -> None:
             f"Unsupported role permission bits omitted: {report['unsupported_permissions']}\n"
             f"Channels without their source category: {report['channels_without_parent']}\n"
             f"Resources skipped or failed: {report['failed_resources']}\n\n"
-            "Existing destination channel permissions were left unchanged. Newly created channels and categories use Matador's default access settings. Review them before opening the server. "
-            "No Discord members, messages or threads were imported."
+            "Existing destination channel permissions were left unchanged. Newly created channels and categories use Matador's default access settings. "
+            "Review them before opening the server. No Discord members, messages or threads were imported."
         )
         await interaction.edit(summary)
