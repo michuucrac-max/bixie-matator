@@ -171,7 +171,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.bot = Bot("test-token", app="test-application", test_server="test-server")
         self.bot.cache = FakeCache()
         self.bot.channels = FakeChannels(self.bot.cache)
-        register_channel_permission_commands(self.bot)
+        register_channel_permission_commands(self.bot, expose_legacy_command=True)
 
     def tearDown(self):
         self.environment.stop()
@@ -190,6 +190,12 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
             ),
             None,
         )
+
+    async def test_standard_registration_keeps_permission_management_inside_dashboard(self):
+        bot = Bot("test-token", app="test-application", test_server="test-server")
+        register_channel_permission_commands(bot)
+        self.assertNotIn(("command", "channel-permissions"), bot._handlers)
+        self.assertIn(("channel", "CHANNEL_CREATE"), bot._handlers)
 
     async def test_permission_table_matches_matador_channel_settings_not_server_role_table(self):
         expected = {
@@ -516,7 +522,7 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Ver canal: **PERMITIR**", status.replies[0][0])
         self.assertIn("Enviar mensajes: **PERMITIR**", status.replies[0][0])
 
-    def test_module_registers_one_command_and_one_channel_change_listener(self):
+    def test_legacy_compatibility_command_registers_only_when_requested(self):
         self.assertEqual([item["name"] for item in self.bot._definitions], ["channel-permissions"])
         self.assertIn(("command", "channel-permissions"), self.bot._handlers)
         self.assertEqual(len(self.bot._events["CHANNEL_CREATE"]), 1)
