@@ -1113,7 +1113,7 @@ def register_role_setup_commands(bot: Bot) -> None:
                 await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador venció porque no se recibió una respuesta.")
             except ChatInputError as error:
                 _COUNTER_DRAFTS.pop(token, None)
-                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador se detuvo: " + str(error)[:350])
+                await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador se detuvo. Revisa los datos e inténtalo de nuevo.")
             return
         if mode != "existing":
             await interaction.reply("Selecciona un canal existente, crea uno nuevo o cancela.", private=True)
