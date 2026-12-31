@@ -253,7 +253,7 @@ def register_birthday_commands(bot: Bot) -> None:
                 await interaction.reply("No se pudo guardar la configuración de tu cumpleaños.", private=True)
                 return
             await interaction.reply(
-                f"Tu cumpleaños quedó guardado como **{month_day}** en este servidor. Solo se guarda el mes y el día; usa /birthday action:remove para eliminarlo.",
+                f"Tu cumpleaños quedó guardado como **{month_day}** en este servidor. Solo se guarda el mes y el día; usa /birthday action:eliminar para eliminarlo.",
                 private=True,
             )
             return
@@ -288,7 +288,7 @@ def register_birthday_commands(bot: Bot) -> None:
             await interaction.reply(
                 f"Tu fecha guardada: **{date_value or 'sin configurar'}**. "
                 f"Canal de avisos: **{'configurado' if channel_id else 'desactivado'}**. "
-                f"Server time zone: **{timezone_value}**.",
+                f"Zona horaria del servidor: **{timezone_value}**.",
                 private=True,
             )
             return
@@ -347,7 +347,7 @@ def register_birthday_commands(bot: Bot) -> None:
             try:
                 ZoneInfo(zone_name)
             except (ZoneInfoNotFoundError, ValueError):
-                await interaction.reply("That time zone is not available. Use an Zona horaria IANA, por ejemplo America/Bogota or UTC.", private=True)
+                await interaction.reply("Esa zona horaria no está disponible. Usa una zona horaria IANA, por ejemplo America/Bogota o UTC.", private=True)
                 return
             try:
                 _change_server(server_id, lambda config: config.update({"timezone": zone_name}))
