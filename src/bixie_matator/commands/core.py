@@ -43,6 +43,7 @@ def register_core_commands(bot: Bot) -> None:
             "/status — Consulta el estado y tiempo activo del proceso.\n"
             "/server — Muestra un resumen del servidor Matator.\n"
             "/placeholders — Lista variables de plantillas comunitarias.\n"
+            "/upload-file — Comparte adjuntos recibidos por mensaje privado.\n"
             "/invite — Crea una invitación nativa de Matator.\n"
             "/invites — Lista las invitaciones del servidor.\n"
             "/community-setup — Configura bienvenida, despedida, verificación y comunidad.\n"
