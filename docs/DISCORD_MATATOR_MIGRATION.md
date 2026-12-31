@@ -122,4 +122,4 @@ No debe enrutar las operaciones normales de Bixie Matator a través de la facade
 7. Social, perfiles e interacciones no dependientes de funciones no disponibles.
 8. Funciones de voz, archivos, emojis, directorio y cualquier otra capacidad que supere pruebas de API reales.
 
-No se trasladarán mecánicas de apuestas ni funciones que dependan de apuestas con moneda virtual. Las partes que no tengan API nativa verificada se etiquetarán como no disponibles, no se publicarán como si funcionaran.
+No se trasladarán mecánicas de apuestas ni funciones que dependan de apuestas con moneda virtual. Las partes que no tengan API nativa verificada se etiquetarán como no disponibles, no se publicarán como si funcionaran. La autorreacción de Matator usa `MESSAGE_CREATE` y `bot.messages.react`, con hasta 100 reglas por servidor y máximo tres reacciones por mensaje.
