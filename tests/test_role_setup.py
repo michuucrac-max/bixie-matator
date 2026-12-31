@@ -117,9 +117,6 @@ class FakeInteraction:
     async def update(self, content=None, **fields):
         self.updates.append((content, fields))
 
-    async def show_form(self, form_id, title, fields):
-        self.forms.append({"id": form_id, "title": title, "fields": fields})
-
     async def wait(self, **fields):
         self.waits.append(fields)
 
