@@ -220,7 +220,10 @@ async def _run_due_once(bot: Any, *, now: float | None = None) -> dict[str, int]
                 record["last_error"] = reason
 
         _change_state(update)
-        result[outcome] += 1
+        reported_outcome = outcome
+        if outcome == "retry" and int(item.get("attempts") or 0) + 1 >= _MAX_ATTEMPTS:
+            reported_outcome = "failed"
+        result[reported_outcome] += 1
 
     return result
 
