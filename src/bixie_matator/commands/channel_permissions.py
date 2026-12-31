@@ -423,15 +423,24 @@ async def _apply_private_channel(
     }
     updates: dict[str, dict[str, Any]] = {}
 
-    def preserve_and_queue(target: str, member: bool, allow: int, deny: int, existed: bool) -> None:
+    def preserve_and_queue(
+        target: str,
+        member: bool,
+        allow: int,
+        deny: int,
+        existed: bool,
+        *,
+        original_allow: int | None = None,
+        original_deny: int | None = None,
+    ) -> None:
         key = _key(target, member)
         if key not in backups_by_key:
             snapshot = _private_backup_item(
                 target,
                 member=member,
                 existed=existed,
-                allow=allow,
-                deny=deny,
+                allow=allow if original_allow is None else original_allow,
+                deny=deny if original_deny is None else original_deny,
             )
             backups_by_key[key] = snapshot
         updates[key] = {
@@ -449,6 +458,7 @@ async def _apply_private_channel(
         member = item["member"]
         allow = item["allow"]
         deny = item["deny"]
+        original_allow, original_deny = allow, deny
         if member:
             allow &= ~VIEW_CHANNEL_BIT
             deny &= ~VIEW_CHANNEL_BIT
@@ -463,7 +473,15 @@ async def _apply_private_channel(
             deny |= VIEW_CHANNEL_BIT
         else:
             continue
-        preserve_and_queue(target, member, allow, deny, True)
+        preserve_and_queue(
+            target,
+            member,
+            allow,
+            deny,
+            True,
+            original_allow=original_allow,
+            original_deny=original_deny,
+        )
 
     # The server ID is Matador's @everyone role target.
     everyone_key = _key(server_id, False)
