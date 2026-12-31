@@ -67,7 +67,7 @@ class InviteCommandTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "invite")](interaction)
 
         self.assertIn("ABCD1234", interaction.edits[0][0])
-        self.assertIn("has not guessed one", interaction.edits[0][0])
+        self.assertIn("no ha supuesto ninguna", interaction.edits[0][0])
         self.assertNotIn("https://", interaction.edits[0][0])
 
     async def test_invites_list_uses_only_values_returned_by_api(self):
@@ -90,7 +90,7 @@ class InviteCommandTests(unittest.IsolatedAsyncioTestCase):
 
         await bot._handlers[("command", "invite")](interaction)
 
-        self.assertIn("Create invites permission", interaction.replies[0][0])
+        self.assertIn("Crear invitaciones", interaction.replies[0][0])
         self.assertFalse(interaction.waits)
 
     def test_module_registers_two_native_invite_commands(self):
