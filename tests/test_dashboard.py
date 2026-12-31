@@ -89,6 +89,20 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("/leaderboard", card["text"])
         self.assertIn("60 segundos", card["text"])
 
+    def test_section_menu_displays_native_member_profile_coverage(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+
+        select = FakeInteraction(values=["social"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](select))
+
+        card = select.updates[0][1]["cards"][0]
+        self.assertEqual(card["title"], "Social y perfiles")
+        self.assertIn("Disponible parcialmente", card["text"])
+        self.assertIn("/profile", card["text"])
+        self.assertIn("seguidores", card["text"])
+
     def test_dashboard_session_cannot_be_used_by_another_user(self):
         start = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "dashboard")](start))
