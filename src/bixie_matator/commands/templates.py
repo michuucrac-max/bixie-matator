@@ -140,7 +140,8 @@ def register_template_commands(bot: Bot) -> None:
         if not server_id:
             await _reply_failure(interaction, "No pude verificar el servidor actual de Matator.")
             return
-        action_value = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action_value = {"consultar": "list", "listar": "list", "aplicar": "apply"}.get(action_raw, action_raw)
         if action_value == "list":
             await interaction.reply(
                 "**Plantillas de canales**\n"
@@ -159,7 +160,8 @@ def register_template_commands(bot: Bot) -> None:
         if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_CHANNELS_PERMISSION):
             await _reply_failure(interaction, "Necesitas los permisos Administrador o Gestionar canales de Matator para aplicar una plantilla de canales.")
             return
-        template_name = str(template or "").strip().casefold()
+        template_raw = str(template or "").strip().casefold()
+        template_name = {"básico": "minimal", "basico": "minimal", "comunidad": "community", "videojuegos": "gaming", "soporte público": "support-public", "soporte-publico": "support-public", "creador": "creator"}.get(template_raw, template_raw)
         items = _CHANNEL_TEMPLATES.get(template_name)
         if not items:
             await _reply_failure(interaction, "Choose básico, comunidad, videojuegos o soporte público.")
