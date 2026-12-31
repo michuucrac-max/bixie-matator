@@ -323,7 +323,7 @@ def register_experience_commands(bot: Bot) -> None:
         await interaction.edit(
             f"La experiencia está **{'activada' if config.get('enabled') else 'pausada'}**. "
             f"Miembros registrados: **{count}**. "
-            f"Level-up announcements: **{'configured' if announce else 'off'}**."
+            f"Avisos de subida de nivel: **{'configurados' if announce else 'desactivados'}**."
         )
 
     @bot.command(
