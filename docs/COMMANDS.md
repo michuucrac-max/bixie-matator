@@ -6,6 +6,12 @@ This document describes commands currently registered in this repository; it is 
 
 For copyable command examples, form walkthroughs, Spanish explanations and troubleshooting, see [EXAMPLES.md](EXAMPLES.md). The slash-command identifiers themselves remain in English; the Spanish entries are translations of their meaning, not aliases.
 
+## Interaction behaviour and troubleshooting
+
+Matator sends chat commands and component actions through the Gateway `INTERACTION` event. Bixie uses native Matator handlers for commands, menus and other components; a Discord-style payload or event is not interchangeable. The SDK requires the first acknowledgement within five seconds. Slow operations must call `interaction.wait(...)` first, then complete with `interaction.edit(...)` within fifteen minutes. For menus/buttons that update the original card, defer with `update=True` and finish with `edit`; do not call `reply` or `update` again after deferring. The PATCH response only supports content, cards, buttons and menus. Forms require every field to be filled in.
+
+Read [MATATOR_INTERACTIONS.md](MATATOR_INTERACTIONS.md) for the current `matador-chat` 0.5.x contract, form and menu examples, command-replacement behaviour, Gateway settings and diagnostic log messages. Enable **Message content** in the Matator developer portal for Bixie's guided chat-input questions, and **Server members** for complete member caches, role checks and member counters. A registered command alone does not prove that its handler can perform the requested API operation.
+
 ## External platform and SDK references
 
 - [Python package on PyPI](https://pypi.org/project/matador-chat/)
@@ -21,6 +27,12 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 ## Quick command examples
 
 ```text
+/dashboard
+/security
+/security-config action:enable
+/mod action:warnings member:@ExampleMember
+/report reason:Please review this behaviour
+/autoreact action:add channel:#general emoji:🌸 keyword:hello
 /ping
 /status
 /help
@@ -78,7 +90,13 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/ping` | Check whether the bot responds. | Private reply. |
 | `/about` | Describe this Matator instance. | Confirms that its runtime, commands and data are separate from the Discord bot. |
 | `/help` | List the registered commands. | Updated with the central command registry. |
-| `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |\n| `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |\n| `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |\n| `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |\n| `/mod` | Manage warnings, timeouts, kick/ban, reports and bounded message cleanup. | Checks the Matator permission needed for each action. Kick, ban, clear-warnings and purge require `confirm:true`; purge is limited to 50 messages. |\n| `/report` | Save a private report for moderator review. | Reports are scoped to the current Matator server and are not published in public chat. |\n| `/autoreact` | Add, list or remove automatic reactions in a text channel. | Requires Matator Admin or Manage server. Rules are stored per server, support optional keyword matching and add at most three configured reactions to one message. |
+| `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
+| `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
+| `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
+| `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |
+| `/mod` | Manage warnings, timeouts, kick/ban, reports and bounded message cleanup. | Checks the Matator permission needed for each action. Kick, ban, clear-warnings and purge require `confirm:true`; purge is limited to 50 messages. |
+| `/report` | Save a private report for moderator review. | Reports are scoped to the current Matator server and are not published in public chat. |
+| `/autoreact` | Add, list or remove automatic reactions in a text channel. | Requires Matator Admin or Manage server. Rules are stored per server, support optional keyword matching and add at most three configured reactions to one message. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
 | \`/community-setup\` | Open the private, section-based community setup panel. | Requires Matador Admin or Manage server. It configures welcome/farewell messages, CAPTCHA verification, suggestions, introductions, polls, events and announcements through menus and short forms. |
 | \`/community-test\` | Exercise one configured community feature, or run the full diagnostic when no feature is selected. | Requires Matador Admin or Manage server. Feature tests send welcome/farewell previews and embed cards privately, run test-only CAPTCHA challenges, publish and delete temporary suggestion/introduction cards, test the reaction API without changing member roles, and refresh then restore counter channel names. |
