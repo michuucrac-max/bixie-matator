@@ -53,7 +53,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Roles",
         "status": "Disponible parcialmente",
         "text": (
-            "Lista de roles: /roles\nCrear: /role-create\nRenombrar: /role-rename\n"
+            "Lista de roles: /roles\nPlantillas seguras: /role-template action:list/apply\nCrear: /role-create\nRenombrar: /role-rename\n"
             "Asignar: /role-assign\nRetirar: /role-remove\n"
             "Eliminar: /role-delete\nPanel por reacción: /role-setup\n"
             "Autoroles: /autorole-add, /autorole-remove, /autorole-list\n"
@@ -102,10 +102,11 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "status": "Disponible parcialmente",
         "text": (
             "Tarjetas nativas: /embed\n"
+            "Plantillas públicas de canales: /channel-template action:list/apply\n"
             "Contadores: /counter-setup y /counter-remove\n"
             "Diagnóstico de contadores: /community-test feature:counters\n\n"
             "Autorreacciones nativas: /autoreact. Variables de plantillas comunitarias: /placeholders. "
-            "Las plantillas de canales/roles, emojis y cargas de archivos aún requieren migración y verificación de API."
+            "Las plantillas básicas de canales y roles ya están disponibles. Emojis y cargas de archivos aún requieren un flujo de adjuntos verificado."
         ),
     },
     "economy": {
