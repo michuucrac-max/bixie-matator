@@ -287,7 +287,7 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
         return
     page = min(int(draft.get("role_page", 0)), max(0, (len(roles) - 1) // _MENU_PAGE_SIZE))
     draft["role_page"] = page
-    menus, buttons = _picker_components(token, roles, page)
+    menus = _picker_components(token, roles, page)
     content = (
         "Choose the role to pair with an emoji. The panel will add the role when someone reacts "
         "and remove it when they remove their reaction."
