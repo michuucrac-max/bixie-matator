@@ -28,8 +28,8 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Sugerencias: /suggest\n"
             "Presentaciones: /introduce\n\n"
             "Incluye bienvenida, despedida, CAPTCHA, sugerencias, presentaciones, "
-            "encuestas, eventos y anuncios. Cumpleaños, sorteos, invitaciones y "
-            "automatizaciones adicionales siguen pendientes."
+            "encuestas, eventos y anuncios. Las invitaciones nativas usan /invite y /invites. "
+            "Cumpleaños, sorteos y automatizaciones adicionales siguen pendientes."
         ),
     },
     "security": {
@@ -88,7 +88,8 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "text": (
             "Resumen de caché del servidor: /server\n"
             "Importar estructura desde Discord: /import\n"
-            "Conectar canales entre plataformas: /bridge\n\n"
+            "Conectar canales entre plataformas: /bridge\n"
+            "Invitaciones nativas: /invite y /invites\n\n"
             "El directorio público, los bumps globales y la identidad avanzada "
             "del perfil todavía no tienen equivalencia local confirmada."
         ),
