@@ -18,6 +18,7 @@ from .role_setup import register_role_setup_commands
 from .role_schedule import register_role_schedule_commands
 from .templates import register_template_commands
 from .utility import register_utility_commands
+from .uploads import register_upload_commands
 from .invites import register_invite_commands
 from .experience import register_experience_commands
 from .profile import register_profile_commands
@@ -33,6 +34,7 @@ _COMMAND_MODULES = (
     register_community_commands,
     register_birthday_commands,
     register_utility_commands,
+    register_upload_commands,
     register_invite_commands,
     register_embed_commands,
     register_role_commands,
