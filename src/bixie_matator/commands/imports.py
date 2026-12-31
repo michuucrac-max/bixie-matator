@@ -112,13 +112,13 @@ async def _destination_server(interaction) -> str | None:
 
     if not server_id:
         await interaction.reply(
-            "Run /import inside the Matador server that should receive the imported structure.",
+            "Ejecuta /import dentro del servidor Matator que recibirá la estructura importada.",
             private=True,
         )
         return None
     if permission_mask is None or not (permission_mask & ADMIN_PERMISSION):
         await interaction.reply(
-            "You need the Matator Admin permission in this destination server to import its structure.",
+            "Necesitas el permiso Administrador de Matator en el servidor de destino para importar su estructura.",
             private=True,
         )
         return None
@@ -160,7 +160,7 @@ def register_import_commands(bot: Bot) -> None:
 
     @bot.command(
         "import",
-        "Import roles, channels and categories from Discord without channel permission overwrites",
+        "Importa roles, canales y categorías de Discord sin copiar permisos específicos de los canales",
     )
     async def import_server(interaction):
         destination_id = await _destination_server(interaction)
@@ -223,24 +223,24 @@ def register_import_commands(bot: Bot) -> None:
                     preview,
                     menus=[{
                         "id": f"bixie_import_decision:{token}",
-                        "hint": "Confirm or cancel this import",
+                        "hint": "Confirma o cancela esta importación",
                         "choices": [
-                            {"value": "confirm", "label": "Import structure"},
-                            {"value": "cancel", "label": "Cancel import"},
+                            {"value": "confirm", "label": "Importar estructura"},
+                            {"value": "cancel", "label": "Cancelar importación"},
                         ],
                     }],
                 )
         except ChatInputCancelled:
-            await bot.messages.send(channel_id, "Discord import cancelled.")
+            await bot.messages.send(channel_id, "Se canceló la importación de Discord.")
         except ChatInputBusy as error:
             await interaction.reply(str(error), private=True)
         except ChatInputTimeout:
-            await bot.messages.send(channel_id, "Discord import setup expired because no answer was received.")
+            await bot.messages.send(channel_id, "La configuración de importación de Discord venció porque no se recibió una respuesta.")
         except (ChatInputError, ValueError, DiscordImportError) as error:
-            await bot.messages.send(channel_id, "Discord import could not continue: " + str(error)[:500])
+            await bot.messages.send(channel_id, "No se pudo continuar con la importación de Discord: " + str(error)[:500])
         except Exception:
-            log.exception("Could not prepare the Discord server import.")
-            await bot.messages.send(channel_id, "The Discord import preview could not be prepared. Check the Matator process log.")
+            log.exception("No se pudo preparar la importación del servidor de Discord.")
+            await bot.messages.send(channel_id, "No se pudo preparar la vista previa de la importación de Discord. Revisa el registro del proceso de Matator.")
 
     @bot.menu("bixie_import_decision")
     async def decide_import(interaction):
@@ -249,7 +249,7 @@ def register_import_commands(bot: Bot) -> None:
         pending = _PENDING_IMPORTS.get(token)
         if not pending:
             await interaction.reply(
-                "This import preview has expired. Run /import again to create a new one.",
+                "La vista previa de esta importación venció. Ejecuta /import otra vez para crear una nueva.",
                 private=True,
             )
             return
@@ -257,7 +257,7 @@ def register_import_commands(bot: Bot) -> None:
         channel_id = str(_read(interaction, "channel_id", "") or "")
         if pending.get("user_id") != user_id or pending.get("channel_id") != channel_id:
             await interaction.reply(
-                "Only the member who created this preview can confirm or cancel it in the original channel.",
+                "Solo la persona que creó esta vista previa puede confirmarla o cancelarla en el canal original.",
                 private=True,
             )
             return
@@ -267,7 +267,7 @@ def register_import_commands(bot: Bot) -> None:
             await interaction.update("Discord server import cancelled.")
             return
         if action != "confirm":
-            await interaction.reply("Choose Import structure or Cancel import from the dropdown.", private=True)
+            await interaction.reply("Choose Importar estructura or Cancelar importación from the dropdown.", private=True)
             return
 
         destination_id = await _destination_server(interaction)
@@ -275,7 +275,7 @@ def register_import_commands(bot: Bot) -> None:
             return
         if destination_id != pending["destination_server_id"]:
             await interaction.reply(
-                "This import preview belongs to a different Matador server. Run /import in the intended destination.",
+                "Esta vista previa pertenece a otro servidor Matator. Ejecuta /import en el servidor de destino correcto.",
                 private=True,
             )
             return
@@ -287,7 +287,7 @@ def register_import_commands(bot: Bot) -> None:
             destination_id,
             pending["source_guild_id"],
         )
-        await interaction.wait(content="Rechecking the Discord source before importing…", private=True)
+        await interaction.wait(content="Comprobando de nuevo el origen de Discord antes de importar…", private=True)
         try:
             latest_snapshot = await fetch_discord_snapshot(
                 pending["invite_url"],
@@ -295,7 +295,7 @@ def register_import_commands(bot: Bot) -> None:
             )
             if _snapshot_digest(latest_snapshot) != pending["snapshot_digest"]:
                 await interaction.edit(
-                    "The importable Discord structure changed after the preview was created. Nothing was imported. Run /import again to review the latest structure."
+                    "La estructura de Discord cambió después de crear la vista previa. No se importó nada. Ejecuta /import otra vez para revisar la versión actual."
                 )
                 return
             report = await import_discord_structure(
@@ -305,13 +305,13 @@ def register_import_commands(bot: Bot) -> None:
             )
         except (DiscordImportError, ApiError) as error:
             await interaction.edit(
-                f"The import stopped: {str(getattr(error, 'message', error))[:500]}"
+                f"La importación se detuvo: {str(getattr(error, 'message', error))[:500]}"
             )
             return
         except Exception:
             log.exception("The Discord import stopped unexpectedly.")
             await interaction.edit(
-                "The import stopped because of an unexpected error. Check the Matator process log before retrying."
+                "La importación se detuvo por un error inesperado. Revisa el registro del proceso de Matator antes de volver a intentarlo."
             )
             return
 
