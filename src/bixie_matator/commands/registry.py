@@ -15,6 +15,7 @@ from .imports import register_import_commands
 from .bridge import register_bridge_commands
 from .roles import register_role_commands
 from .role_setup import register_role_setup_commands
+from .channel_permissions import register_channel_permission_commands
 from .role_schedule import register_role_schedule_commands
 from .templates import register_template_commands
 from .utility import register_utility_commands
@@ -41,6 +42,7 @@ _COMMAND_MODULES = (
     register_embed_commands,
     register_role_commands,
     register_role_setup_commands,
+    register_channel_permission_commands,
     register_role_schedule_commands,
     register_template_commands,
     register_import_commands,
