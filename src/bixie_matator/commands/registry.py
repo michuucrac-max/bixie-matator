@@ -5,6 +5,7 @@ from __future__ import annotations
 from matador import Bot
 
 from .core import register_core_commands
+from .dashboard import register_dashboard_commands
 from .community import register_community_commands
 from .embeds import register_embed_commands
 from .imports import register_import_commands
@@ -16,6 +17,7 @@ from .utility import register_utility_commands
 
 _COMMAND_MODULES = (
     register_core_commands,
+    register_dashboard_commands,
     register_community_commands,
     register_utility_commands,
     register_embed_commands,
