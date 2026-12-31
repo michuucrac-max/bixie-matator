@@ -129,8 +129,26 @@ class SecurityTests(TestCase):
 
     def test_registers_native_security_moderation_and_report_commands(self):
         names = [item["name"] for item in self.bot._definitions]
-        self.assertEqual(names, ["security", "security-config", "mod", "report"])
+        self.assertEqual(names, ["security", "security-config", "security-toggle", "mod", "report"])
         self.assertIn("MESSAGE_CREATE", self.bot._events)
+
+    def test_all_registered_command_choice_lists_respect_matator_limit(self):
+        for definition in self.bot._definitions:
+            for option in definition.get("options", []):
+                choices = option.get("choices", [])
+                self.assertLessEqual(
+                    len(choices),
+                    25,
+                    f"{definition['name']}.{option.get('name')} has {len(choices)} choices",
+                )
+
+    def test_security_toggle_command_preserves_enable_and_disable_actions(self):
+        handler = self.bot._handlers[("command", "security-toggle")]
+        interaction = FakeInteraction()
+        asyncio.run(handler(interaction, action="activar"))
+        self.assertTrue(security_module._server_config("server-1")["enabled"])
+        asyncio.run(handler(interaction, action="desactivar"))
+        self.assertFalse(security_module._server_config("server-1")["enabled"])
 
     def test_security_configuration_requires_manage_server(self):
         interaction = FakeInteraction(permissions="0")

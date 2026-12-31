@@ -98,7 +98,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "status": "Disponible parcialmente",
         "text": (
             "Verificación CAPTCHA: /community-setup y /community-test feature:verificación.\n"
-            "Filtros nativos: /security y /security-config.\n"
+            "Filtros nativos: /security y /security-config. Estado general: /security-toggle action:activar/desactivar.\n"
             "Moderación: /mod. Reportes de miembros: /report.\n\n"
             "El motor nativo incluye anti-spam, filtros configurables de enlaces, "
             "invitaciones, mayúsculas, menciones, palabras bloqueadas y canal Honeypot. "

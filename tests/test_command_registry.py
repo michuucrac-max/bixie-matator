@@ -20,7 +20,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(
             names,
             [
-                "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "security", "security-config", "mod", "report", "autoreact",
+                "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "security", "security-config", "security-toggle", "mod", "report", "autoreact",
                 "community-setup", "community-test", "suggest", "introduce", "birthday",
                 "status", "server", "placeholders", "upload-file", "emoji", "invite", "invites", "embed",
                 "role-create", "role-rename", "role-delete",
@@ -30,6 +30,16 @@ class CommandRegistryTests(unittest.TestCase):
             ],
         )
         self.assertEqual(len(names), len(set(names)))
+
+    def test_registered_command_choice_lists_never_exceed_matator_limit(self):
+        for definition in self.bot._definitions:
+            for option in definition.get("options", []):
+                choices = option.get("choices", [])
+                self.assertLessEqual(
+                    len(choices),
+                    25,
+                    f"{definition['name']}.{option.get('name')} has {len(choices)} choices",
+                )
 
     def test_every_command_and_component_has_one_handler(self):
         expected = {
@@ -44,6 +54,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "dashboard"),
             ("command", "security"),
             ("command", "security-config"),
+            ("command", "security-toggle"),
             ("command", "mod"),
             ("command", "report"),
             ("command", "autoreact"),

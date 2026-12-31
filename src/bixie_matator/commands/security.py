@@ -453,7 +453,7 @@ def register_security_commands(bot: Bot) -> None:
             cards=[{
                 "title": "Bixie · Centro de seguridad",
                 "text": _security_summary(config)
-                    + "\n\nConfigura las reglas con /security-config. "
+                    + "\n\nConfigura los filtros con /security-config y activa o pausa el sistema con /security-toggle. "
                     "El modo automático solo elimina el mensaje detectado y registra el motivo; "
                     "no expulsa ni bloquea miembros automáticamente.",
                 "color": "#7653c9",
@@ -469,7 +469,7 @@ def register_security_commands(bot: Bot) -> None:
                 "name": "action", "about": "Acción de configuración",
                 "kind": "text", "required": True,
                 "choices": [
-                    "activar", "desactivar", "spam-activar", "spam-desactivar",
+                    "spam-activar", "spam-desactivar",
                     "enlaces-activar", "enlaces-desactivar", "invitaciones-activar", "invitaciones-desactivar",
                     "mayúsculas-activar", "mayúsculas-desactivar", "menciones-activar", "menciones-desactivar",
                     "palabras-bloqueadas-activar", "palabras-bloqueadas-desactivar",
@@ -586,6 +586,20 @@ def register_security_commands(bot: Bot) -> None:
             "Configuración de seguridad actualizada. Consulta /security para ver el estado.",
             private=True,
         )
+
+    @bot.command(
+        "security-toggle",
+        "Activa o desactiva todo el sistema de seguridad",
+        options=[{
+            "name": "action",
+            "about": "Estado general del sistema de seguridad",
+            "kind": "text",
+            "required": True,
+            "choices": ["activar", "desactivar"],
+        }],
+    )
+    async def security_toggle(interaction, action):
+        await security_config(interaction, action)
 
     @bot.command(
         "mod",
