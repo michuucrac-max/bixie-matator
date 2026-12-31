@@ -225,7 +225,9 @@ class RoleSetupTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "counter-setup")](
             interaction, channel={"id": "channel-1"}, kind="channels"
         ))
-        self.assertIn("could not configure", interaction.replies[-1][0].lower())
+        self.assertTrue(interaction.waits)
+        self.assertTrue(interaction.waits[-1].get("private"))
+        self.assertIn("could not configure", interaction.edits[-1][0].lower())
         self.assertEqual(_read_state()["counters"], [])
 
     def test_counter_remove_keeps_configuration_when_restore_fails(self):
@@ -239,7 +241,9 @@ class RoleSetupTests(unittest.TestCase):
         self.bot.channels.fail_edits = True
         interaction = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "counter-remove")](interaction, channel={"id": "channel-1"}))
-        self.assertIn("could not be removed cleanly", interaction.replies[-1][0].lower())
+        self.assertTrue(interaction.waits)
+        self.assertTrue(interaction.waits[-1].get("private"))
+        self.assertIn("could not be removed cleanly", interaction.edits[-1][0].lower())
         self.assertEqual(len(_read_state()["counters"]), 1)
 
     def test_counter_type_is_a_native_choice_and_ready_refreshes_counters(self):
