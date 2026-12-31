@@ -30,13 +30,13 @@ def build_embed_card(options: Mapping[str, Any]) -> dict[str, Any]:
     colour = str(options.get("colour") or DEFAULT_COLOUR).strip()
 
     if not title:
-        raise ValueError("A title is required.")
+        raise ValueError("El título es obligatorio.")
     if len(title) > 256:
-        raise ValueError("The title must be 256 characters or fewer.")
+        raise ValueError("El título no puede superar los 256 caracteres.")
     if len(description) > 4_000:
-        raise ValueError("The description must be 4,000 characters or fewer.")
+        raise ValueError("La descripción no puede superar los 4.000 caracteres.")
     if not _HEX_COLOUR.fullmatch(colour):
-        raise ValueError("Use a six-digit hexadecimal colour, for example #8b5cf6.")
+        raise ValueError("Usa un color hexadecimal de seis dígitos, por ejemplo #8b5cf6.")
 
     card: dict[str, Any] = {
         "title": title,
@@ -48,16 +48,16 @@ def build_embed_card(options: Mapping[str, Any]) -> dict[str, Any]:
     field_name = str(options.get("field_name") or "").strip()
     field_value = str(options.get("field_value") or "").strip()
     if bool(field_name) != bool(field_value):
-        raise ValueError("Complete both field name and field value, or leave both empty.")
+        raise ValueError("Completa el nombre y el valor del campo, o deja ambos vacíos.")
     if field_name:
         if len(field_name) > 256:
-            raise ValueError("The field name must be 256 characters or fewer.")
+            raise ValueError("El nombre del campo no puede superar los 256 caracteres.")
         if len(field_value) > 1_000:
-            raise ValueError("The field value must be 1,000 characters or fewer.")
+            raise ValueError("El valor del campo no puede superar los 1.000 caracteres.")
         card["fields"] = [{"name": field_name, "value": field_value}]
 
     if "text" not in card and "fields" not in card:
-        raise ValueError("Add a description or at least one field.")
+        raise ValueError("Añade una descripción o al menos un campo.")
     return card
 
 
@@ -108,11 +108,11 @@ def _draft_for(interaction: Any, token: str) -> dict[str, Any] | None:
 def register_embed_commands(bot: Bot) -> None:
     """Register /embed using public chat prompts and a final dropdown."""
 
-    @bot.command("embed", "Create an embed card by answering a few chat questions")
+    @bot.command("embed", "Crea una tarjeta enriquecida respondiendo unas preguntas en el chat")
     async def create_embed(interaction):
         if not _channel_id(interaction) or not _user_id(interaction):
             await interaction.reply(
-                "Run /embed in a server text channel so I know where to create the card.",
+                "Ejecuta /embed en un canal de texto del servidor para saber dónde crear la tarjeta.",
                 private=True,
             )
             return
@@ -121,36 +121,36 @@ def register_embed_commands(bot: Bot) -> None:
             async with chat_input_session(
                 interaction,
                 bot,
-                "Bixie · Embed builder\nI will ask for the title, description, colour and an optional field.",
+                "Bixie · Creador de tarjetas\nTe preguntaré el título, la descripción, el color y un campo opcional.",
                 timeout=180,
             ) as session:
                 title = await session.ask(
-                    "1/4 · What should the card title be?",
+                    "1/4 · ¿Qué título tendrá la tarjeta?",
                     max_length=256,
                 )
                 description = await session.ask(
-                    "2/4 · Write the card description. Send `skip` to leave it empty.",
+                    "2/4 · Escribe la descripción de la tarjeta. Envía `omitir` para dejarla vacía.",
                     max_length=4_000,
                     allow_empty=True,
                 )
                 if description.casefold() == "skip":
                     description = ""
                 colour = await session.ask(
-                    f"3/4 · Enter a six-digit hexadecimal colour (for example {DEFAULT_COLOUR}), or send `skip` for the default.",
+                    f"3/4 · Escribe un color hexadecimal de seis dígitos (por ejemplo {DEFAULT_COLOUR}) o envía `omitir` para usar el predeterminado.",
                     max_length=7,
                     allow_empty=True,
                 )
                 if not colour or colour.casefold() == "skip":
                     colour = DEFAULT_COLOUR
                 field_name = await session.ask(
-                    "4/4 · Optional field name. Send `skip` to finish without a field.",
+                    "4/4 · Nombre del campo opcional. Envía `omitir` para terminar sin añadirlo.",
                     max_length=256,
                     allow_empty=True,
                 )
                 field_value = ""
                 if field_name and field_name.casefold() != "skip":
                     field_value = await session.ask(
-                        "Write the value for that field.",
+                        "Escribe el valor de ese campo.",
                         max_length=1_000,
                     )
                 else:
@@ -173,29 +173,29 @@ def register_embed_commands(bot: Bot) -> None:
                 }
                 await bot.messages.send(
                     session.channel_id,
-                    "Review your card. Choose **Publish** or **Cancel** from the dropdown.",
+                    "Revisa la tarjeta. Selecciona **Publicar** o **Cancelar** en el menú.",
                     cards=[card],
                     menus=[{
                         "id": f"bixie_embed_publish:{token}",
-                        "hint": "Choose what to do with this card",
+                        "hint": "Elige qué hacer con esta tarjeta",
                         "choices": [
-                            {"value": "publish", "label": "Publish card"},
+                            {"value": "publish", "label": "Publicar tarjeta"},
                             {"value": "cancel", "label": "Cancel draft"},
                         ],
                     }],
                 )
         except ChatInputCancelled:
-            await bot.messages.send(_channel_id(interaction), "Embed setup cancelled.")
+            await bot.messages.send(_channel_id(interaction), "Se canceló la configuración de la tarjeta.")
         except ChatInputBusy as error:
             await interaction.reply(str(error), private=True)
         except ChatInputTimeout:
-            await bot.messages.send(_channel_id(interaction), "Embed setup expired because no answer was received.")
+            await bot.messages.send(_channel_id(interaction), "La configuración de la tarjeta venció porque no se recibió una respuesta.")
         except (ChatInputError, ValueError) as error:
-            await bot.messages.send(_channel_id(interaction), "Embed setup stopped: " + str(error)[:500])
+            await bot.messages.send(_channel_id(interaction), "La configuración de la tarjeta se detuvo: " + str(error)[:500])
         except Exception:
             import logging
             logging.getLogger("bixie_matator.embeds").exception("Chat-based embed setup failed.")
-            await bot.messages.send(_channel_id(interaction), "I could not finish the embed setup. Check the Matator process log and try again.")
+            await bot.messages.send(_channel_id(interaction), "No pude terminar la configuración de la tarjeta. Revisa el registro del proceso de Matator e inténtalo de nuevo.")
 
 
     @bot.menu("bixie_embed_publish")
@@ -204,7 +204,7 @@ def register_embed_commands(bot: Bot) -> None:
         draft = _draft_for(interaction, token)
         if not draft:
             await interaction.reply(
-                "This embed draft expired or belongs to someone else. Run /embed again.",
+                "Este borrador de tarjeta venció o pertenece a otra persona. Ejecuta /embed otra vez.",
                 private=True,
             )
             return
@@ -214,7 +214,7 @@ def register_embed_commands(bot: Bot) -> None:
             await interaction.update("Embed draft cancelled.", cards=[], menus=[])
             return
         if action != "publish":
-            await interaction.reply("Choose Publish card or Cancel draft from the dropdown.", private=True)
+            await interaction.reply("Choose Publicar tarjeta or Cancel draft from the dropdown.", private=True)
             return
         await interaction.wait(
             content="Publicando la tarjeta…",
@@ -229,11 +229,11 @@ def register_embed_commands(bot: Bot) -> None:
             import logging
             logging.getLogger("bixie_matator.embeds").exception("Could not publish an embed card.")
             await interaction.edit(
-                "I could not publish the card. Check that Bixie can send messages in this channel.",
+                "No pude publicar la tarjeta. Comprueba que Bixie pueda enviar mensajes en este canal.",
                 cards=[],
                 menus=[],
                 buttons=[],
             )
             return
         _DRAFTS.pop(token, None)
-        await interaction.edit("Your card has been published.", cards=[], menus=[], buttons=[])
+        await interaction.edit("Tu tarjeta se publicó.", cards=[], menus=[], buttons=[])
