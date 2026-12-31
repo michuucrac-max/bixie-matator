@@ -25,9 +25,9 @@ class UtilityCommandTests(unittest.TestCase):
 
         self.assertEqual(
             [definition["name"] for definition in bot._definitions],
-            ["status"],
+            ["status", "server", "placeholders"],
         )
-        self.assertEqual(set(bot._handlers), {("command", "status")})
+        self.assertEqual(set(bot._handlers), {("command", "status"), ("command", "server"), ("command", "placeholders")})
 
 
 if __name__ == "__main__":
