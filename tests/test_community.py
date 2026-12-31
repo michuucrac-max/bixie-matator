@@ -322,11 +322,15 @@ class CommunityTests(unittest.TestCase):
         return verify
 
     def test_welcome_and_farewell_are_configured_from_the_single_dashboard(self):
-        welcome = self.configure_channel_section("welcome", "welcome", "Welcome {user} to {server}!")
-        farewell = self.configure_channel_section("farewell", "farewell", "{user_id} left {server}.")
-        self.assertIn("enabled", welcome.replies[-1][0].lower())
-        self.assertIn("enabled", farewell.replies[-1][0].lower())
+        self.configure_channel_section("welcome", "welcome", "Welcome {user} to {server}!")
+        self.configure_channel_section("farewell", "farewell", "{user_id} left {server}.")
+        saved = _read_state()["servers"]["server-1"]
+        self.assertEqual(saved["welcome"]["channel_id"], "welcome")
+        self.assertEqual(saved["welcome"]["message"], "Welcome {user} to {server}!")
+        self.assertEqual(saved["farewell"]["channel_id"], "farewell")
+        self.assertEqual(saved["farewell"]["message"], "{user_id} left {server}.")
 
+        before = len(self.bot.messages.sent)
         join = self.bot._events["MEMBER_JOIN"][0]
         asyncio.run(join({
             "server_id": "server-1",
@@ -335,8 +339,9 @@ class CommunityTests(unittest.TestCase):
         leave = self.bot._events["MEMBER_LEAVE"][0]
         asyncio.run(leave({"server_id": "server-1", "user_id": "former-member"}))
 
-        self.assertEqual(self.bot.messages.sent[0]["content"], "Welcome New Member to Bixie's Community!")
-        self.assertEqual(self.bot.messages.sent[1]["content"], "former-member left Bixie's Community.")
+        published = self.bot.messages.sent[before:]
+        self.assertEqual(published[0]["content"], "Welcome New Member to Bixie's Community!")
+        self.assertEqual(published[1]["content"], "former-member left Bixie's Community.")
 
     def test_captcha_code_is_sent_by_dm_and_only_success_assigns_the_role(self):
         panel = self.configure_verification_panel(method="code")
