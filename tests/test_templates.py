@@ -20,7 +20,7 @@ class FakeCache:
             ],
             "roles": [
                 {"id": "role-1", "name": "@everyone"},
-                {"id": "role-2", "name": "Member"},
+                {"id": "role-2", "name": "Miembro"},
             ],
         }
 
@@ -80,23 +80,23 @@ class TemplateCommandTests(unittest.IsolatedAsyncioTestCase):
         )
 
         created_names = [fields["name"] for _, fields in bot.channels.created]
-        self.assertEqual(created_names, ["announcements", "voice-chat"])
+        self.assertEqual(created_names, ["anuncios", "chat-voz"])
         self.assertEqual(bot.channels.created[0][1]["kind"], "announcement")
         self.assertEqual(bot.channels.created[1][1]["kind"], "voice")
         self.assertTrue(interaction.waits)
-        self.assertIn("Skipped existing: general", interaction.edits[0][0])
+        self.assertIn("Ya existían y se omitieron: general", interaction.edits[0][0])
 
     async def test_channel_template_prefix_is_normalised_and_failure_stops_batch(self):
         bot = self.make_bot()
-        bot.channels.fail_on = "team-announcements"
+        bot.channels.fail_on = "team-anuncios"
         interaction = FakeInteraction(ADMIN_PERMISSION | MANAGE_CHANNELS_PERMISSION)
         await bot._handlers[("command", "channel-template")](
             interaction, action="apply", template="minimal", prefix="Team!"
         )
 
         self.assertEqual([fields["name"] for _, fields in bot.channels.created], ["team-general"])
-        self.assertIn("Stopped:", interaction.edits[0][0])
-        self.assertIn("default permissions", interaction.edits[0][0])
+        self.assertIn("Detenido:", interaction.edits[0][0])
+        self.assertIn("permisos predeterminados", interaction.edits[0][0])
 
     async def test_channel_template_requires_manage_channels(self):
         bot = self.make_bot()
@@ -104,7 +104,7 @@ class TemplateCommandTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "channel-template")](
             interaction, action="apply", template="gaming"
         )
-        self.assertIn("Manage channels", interaction.replies[0][0])
+        self.assertIn("Gestionar canales", interaction.replies[0][0])
         self.assertFalse(bot.channels.created)
 
     async def test_role_template_creates_only_safe_permissions_and_skips_duplicates(self):
@@ -113,11 +113,11 @@ class TemplateCommandTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "role-template")](
             interaction, action="apply", template="community"
         )
-        self.assertEqual([fields["name"] for _, fields in bot.roles.created], ["Community Helper"])
+        self.assertEqual([fields["name"] for _, fields in bot.roles.created], ["Ayudante de comunidad"])
         mask = int(bot.roles.created[0][1]["permissions"])
         self.assertTrue(mask & SAFE_ROLE_PERMISSIONS == mask)
         self.assertFalse(mask & ((1 << 0) | (1 << 1) | (1 << 2) | (1 << 3)))
-        self.assertIn("Skipped existing: Member", interaction.edits[0][0])
+        self.assertIn("Ya existían y se omitieron: Miembro", interaction.edits[0][0])
 
     async def test_role_template_requires_manage_roles(self):
         bot = self.make_bot()
@@ -125,7 +125,7 @@ class TemplateCommandTests(unittest.IsolatedAsyncioTestCase):
         await bot._handlers[("command", "role-template")](
             interaction, action="apply", template="creator"
         )
-        self.assertIn("Manage roles", interaction.replies[0][0])
+        self.assertIn("Gestionar roles", interaction.replies[0][0])
         self.assertFalse(bot.roles.created)
 
     async def test_list_actions_are_read_only(self):
@@ -134,8 +134,8 @@ class TemplateCommandTests(unittest.IsolatedAsyncioTestCase):
         roles = FakeInteraction()
         await bot._handlers[("command", "channel-template")](channels, action="list")
         await bot._handlers[("command", "role-template")](roles, action="list")
-        self.assertIn("support-public", channels.replies[0][0])
-        self.assertIn("Creator", roles.replies[0][0])
+        self.assertIn("soporte-publico", channels.replies[0][0])
+        self.assertIn("Creador", roles.replies[0][0])
         self.assertFalse(bot.channels.created)
         self.assertFalse(bot.roles.created)
 
