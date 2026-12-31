@@ -103,7 +103,7 @@ class ImportCommandTests(unittest.TestCase):
         self.assertEqual(server_id, "1578155596480249927")
         self.assertEqual(interaction.replies, [])
 
-    def test_registers_import_form_and_private_confirmation_buttons(self):
+    def test_registers_chat_based_import_and_dropdown_decision(self):
         bot = Bot("test-token", app="test-application", test_server="test-server")
         register_import_commands(bot)
 
@@ -112,11 +112,10 @@ class ImportCommandTests(unittest.TestCase):
             set(bot._handlers),
             {
                 ("command", "import"),
-                ("form", "bixie_discord_import_form"),
-                ("button", "bixie_import_confirm"),
-                ("button", "bixie_import_cancel"),
+                ("menu", "bixie_import_decision"),
             },
         )
+        self.assertFalse(any(kind in {"button", "form"} for kind, _ in bot._handlers))
 
 
 if __name__ == "__main__":
