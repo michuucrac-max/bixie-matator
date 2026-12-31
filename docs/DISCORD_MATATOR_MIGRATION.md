@@ -77,7 +77,7 @@ La implementación Matator actual registra un catálogo propio desde `src/bixie_
 | Embeds | `/embed`, editor por pasos y publicación de tarjetas nativas | Adaptado |
 | Comunidad | `/community-setup`, `/community-test`, `/suggest`, `/introduce`; mensajes de bienvenida/despedida, CAPTCHA, encuestas, eventos y anuncios | Parcial |
 | Seguridad | `/security`, `/security-config`, `/mod`, `/report` más CAPTCHA de Community Setup | Parcial; ya hay filtros nativos anti-spam, enlaces, invitaciones, mayúsculas, menciones, palabras bloqueadas, Honeypot, advertencias, timeouts, kick/ban/unban, purge limitado y reportes. Faltan detección avanzada de raids, medidas coordinadas y controles de riesgo adicionales |
-| Roles | `/role-create`, `/role-rename`, `/role-delete`, `/role-assign`, `/role-remove`, `/role-setup`, `/autorole-add`, `/autorole-remove`, `/autorole-list` | Parcial; faltan reglas basadas en etiquetas y roles programados |
+| Roles | `/role-create`, `/role-rename`, `/role-delete`, `/role-assign`, `/role-remove`, `/role-setup`, `/autorole-add`, `/autorole-remove`, `/autorole-list`, `/role-schedule` | Parcial; falta la asignación basada en etiquetas; las tareas programadas admiten roles no privilegiados y se revalidan antes de ejecutarse |
 | Contadores | `/counter-setup`, `/counter-remove`; miembros, canales y roles | Adaptado con límites de caché documentados |
 | Importación y relay | `/import`, `/bridge` | Adaptado a la arquitectura de dos procesos |
 | Experiencia y niveles | `/experience`, `/rankup`, `/rank`, `/leaderboard`; XP desde `MESSAGE_CREATE` con cooldown, niveles por servidor y anuncios opcionales | Parcial; faltan recompensas y roles automáticos por nivel |
