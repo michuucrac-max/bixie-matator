@@ -12,7 +12,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any, Mapping
 
-from matador import ApiError, Bot
+from matador import ApiError, Bot, Permissions
 
 from ..chat_input import ChatInputBusy, ChatInputCancelled, ChatInputError, ChatInputTimeout, chat_input_session
 
@@ -36,8 +36,11 @@ _STATE_LOCK = threading.RLock()
 
 _COUNTERS = {
     "members": ("👥", "Miembros"),
+    "humans": ("🧑", "Personas"),
+    "bots": ("🤖", "Bots"),
     "channels": ("💬", "Canales"),
     "roles": ("🎭", "Roles"),
+    "role": ("🏷️", "Miembros del rol"),
 }
 # Reaction and autoroles must never grant administrator or server/role management.
 _PRIVILEGED_ROLE_BITS = (1 << 0) | (1 << 1) | (1 << 2)
@@ -444,25 +447,54 @@ async def _assign_autoroles(bot: Any, event: Mapping[str, Any]) -> None:
             log.exception("Could not assign autorole %s after MEMBER_JOIN.", role_id)
 
 
-def _counter_value(bot: Any, server_id: str, kind: str) -> int | None:
+def _counter_members(server: Mapping[str, Any], bot: Any) -> list[Mapping[str, Any]] | None:
+    members = server.get("members")
+    if not isinstance(members, list):
+        return None
+    me = getattr(getattr(bot, "cache", None), "me", None)
+    bot_id = str(me.get("id") or "") if isinstance(me, Mapping) else ""
+    visible = [
+        item for item in members
+        if isinstance(item, Mapping)
+        and str((item.get("user") or {}).get("id") or "") != bot_id
+    ]
+    if not visible:
+        return None
+    total = server.get("member_count")
+    if total is not None:
+        try:
+            if len(members) < int(total):
+                return None
+        except (TypeError, ValueError):
+            return None
+    return [item for item in members if isinstance(item, Mapping)]
+
+
+def _counter_value(bot: Any, server_id: str, kind: str, role_id: str | None = None) -> int | None:
     server = _cached_server(bot, server_id)
     if not isinstance(server, Mapping):
         return None
-    if kind == "members":
-        members = server.get("members")
-        if not isinstance(members, list):
+    if kind in {"members", "humans", "bots", "role"}:
+        members = _counter_members(server, bot)
+        if members is None:
             return None
-        me = getattr(getattr(bot, "cache", None), "me", None)
-        bot_id = str(me.get("id") or "") if isinstance(me, Mapping) else ""
-        visible_people = [
-            item for item in members
-            if isinstance(item, Mapping)
-            and str((item.get("user") or {}).get("id") or "") != bot_id
-        ]
-        # Without the Server members setting, the cache contains only the bot.
-        if not visible_people:
+        if kind == "members":
+            return len(members)
+        if kind == "humans":
+            return sum(1 for item in members if not bool((item.get("user") or {}).get("bot") or (item.get("user") or {}).get("is_bot")))
+        if kind == "bots":
+            return sum(1 for item in members if bool((item.get("user") or {}).get("bot") or (item.get("user") or {}).get("is_bot")))
+        if not role_id:
             return None
-        return len(members)
+        count = 0
+        for item in members:
+            raw_roles = item.get("roles", [])
+            role_ids = {
+                str(role.get("id") or role.get("role_id") or "") if isinstance(role, Mapping) else str(role)
+                for role in raw_roles if role is not None
+            } if isinstance(raw_roles, list) else set()
+            count += int(role_id in role_ids)
+        return count
     if kind == "channels":
         channels = server.get("channels")
         if not isinstance(channels, list):
@@ -527,8 +559,11 @@ async def _apply_counter(
     selected: Mapping[str, Any],
     *,
     created_by_bixie: bool = False,
+    label: str | None = None,
+    role_id: str | None = None,
+    channel_kind: str | None = None,
 ) -> tuple[bool, str]:
-    value = _counter_value(bot, server_id, kind)
+    value = _counter_value(bot, server_id, kind, role_id)
     if value is not None and created_by_bixie and kind == "channels":
         server = _cached_server(bot, server_id)
         cached_channels = server.get("channels", []) if isinstance(server, Mapping) else []
@@ -559,8 +594,9 @@ async def _apply_counter(
         str(existing.get("original_name") or selected.get("name") or "counter")
         if existing else str(selected.get("name") or "counter")
     )
-    symbol, label = _COUNTERS[kind]
-    desired_name = f"{symbol} {label}: {value}"[:100]
+    symbol, default_label = _COUNTERS[kind]
+    counter_label = str(label or (existing or {}).get("label") or default_label).replace(":", "").strip()[:70] or default_label
+    desired_name = f"{symbol} {counter_label}: {value}"[:100]
 
     try:
         await bot.channels.edit(channel_id, name=desired_name)
@@ -585,6 +621,9 @@ async def _apply_counter(
             "server_id": server_id,
             "channel_id": channel_id,
             "kind": kind,
+            "label": counter_label,
+            "role_id": role_id if kind == "role" else None,
+            "channel_kind": channel_kind or (existing or {}).get("channel_kind") or str(selected.get("kind") or selected.get("type") or "text"),
             "original_name": original_name,
             "created_by_bixie": bool(created_by_bixie or (existing or {}).get("created_by_bixie", False)),
         })
@@ -601,7 +640,55 @@ async def _apply_counter(
         except Exception:
             log.exception("Could not roll back a counter channel after storage failed.")
         return False, "El canal cambió, pero no se pudo guardar la configuración del contador. Se intentó restaurar el estado anterior."
-    return True, f"Live {label.casefold()} counter configured: **{desired_name}**."
+    return True, f"Contador actualizado: **{desired_name}**."
+
+
+async def _create_counter_channel(
+    bot: Any,
+    server_id: str,
+    kind: str,
+    label: str,
+    channel_kind: str = "text",
+    role_id: str | None = None,
+) -> tuple[bool, str, str | None]:
+    label = str(label or "").replace(":", "").strip()[:70]
+    if not label:
+        return False, "Escribe una etiqueta válida para el contador.", None
+    if kind not in _COUNTERS:
+        return False, "Ese tipo de contador no está disponible en Matator.", None
+    if kind == "role" and not role_id:
+        return False, "Selecciona el rol que quieres contar.", None
+    if _counter_value(bot, server_id, kind, role_id) is None:
+        return False, (
+            "No puedo obtener una cifra completa desde la caché de Matator. "
+            "Para miembros, personas, bots o miembros por rol, activa el acceso a miembros y comprueba que el Gateway entregue la lista."
+        ), None
+    if channel_kind not in {"text", "voice", "forum"}:
+        return False, "El tipo de canal debe ser text, voice o forum.", None
+    created = await bot.channels.create(server_id, name=f"{label}:0"[:100], kind=channel_kind)
+    channel_id = str(created.get("id") or created.get("channel_id") or "") if isinstance(created, Mapping) else ""
+    if not channel_id:
+        raise RuntimeError("Matator no devolvió el ID del nuevo canal.")
+    try:
+        denied = Permissions.SEND_MESSAGES | Permissions.READ_HISTORY
+        if channel_kind == "voice":
+            denied |= Permissions.CONNECT
+        await bot.channels.set_overwrite(
+            channel_id, server_id, member=False,
+            allow=Permissions.VIEW_CHANNELS, deny=denied,
+        )
+        selected = {"id": channel_id, "name": str(created.get("name") or f"{label}:0"), "kind": channel_kind}
+        ok, message = await _apply_counter(
+            bot, server_id, channel_id, kind, selected,
+            created_by_bixie=True, label=label, role_id=role_id, channel_kind=channel_kind,
+        )
+        return ok, message, channel_id if ok else None
+    except Exception:
+        try:
+            await bot.channels.delete(channel_id)
+        except Exception:
+            log.exception("Could not delete a counter channel after its setup failed.")
+        raise
 
 
 async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, Any]:
@@ -628,8 +715,10 @@ async def _refresh_server_counters(bot: Any, server_id: str) -> dict[str, Any]:
     for counter in counters:
         channel_id = str(counter.get("channel_id") or "")
         kind = str(counter.get("kind") or "")
-        symbol, label = _COUNTERS.get(kind, ("", kind.title()))
-        value = _counter_value(bot, server_id, kind)
+        symbol, default_label = _COUNTERS.get(kind, ("", kind.title()))
+        label = str(counter.get("label") or default_label)
+        role_id = str(counter.get("role_id") or "") or None
+        value = _counter_value(bot, server_id, kind, role_id)
         channel = by_id.get(channel_id)
         if value is None or not channel:
             result["unavailable"] += 1
@@ -943,6 +1032,167 @@ def register_role_setup_commands(bot: Bot) -> None:
             await _assign_autoroles(bot, event)
 
     @bot.command(
+        "counter",
+        "Crea y administra canales de estadísticas del servidor",
+        options=[
+            {"name": "action", "about": "Crear, editar, listar, eliminar o actualizar contadores", "kind": "text", "required": True,
+             "choices": ["crear", "editar", "listar", "eliminar", "actualizar"]},
+            {"name": "kind", "about": "Dato que mostrará el contador", "kind": "text", "required": False,
+             "choices": ["miembros", "personas", "bots", "canales", "roles", "rol"]},
+            {"name": "label", "about": "Etiqueta que aparecerá antes de la cifra", "kind": "text", "required": False},
+            {"name": "channel_type", "about": "Tipo de canal nuevo", "kind": "text", "required": False,
+             "choices": ["text", "voice", "forum"]},
+            {"name": "channel", "about": "Canal de contador que quieres editar o eliminar", "kind": "channel", "required": False},
+            {"name": "role", "about": "Rol cuyos miembros contará el canal", "kind": "role", "required": False},
+        ],
+    )
+    async def counter(interaction, action, kind=None, label=None, channel_type=None, channel=None, role=None):
+        server_id = await _authorise_counter(interaction)
+        if not server_id:
+            return
+        action = str(action or "").strip().casefold()
+        kind_map = {
+            "miembros": "members", "personas": "humans", "bots": "bots",
+            "canales": "channels", "roles": "roles", "rol": "role",
+        }
+        state = _read_state()
+        records = [
+            item for item in state["counters"]
+            if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
+        ]
+        if action == "listar":
+            if not records:
+                await interaction.reply("Este servidor todavía no tiene contadores configurados.", private=True)
+                return
+            server = _cached_server(bot, server_id)
+            channel_names = {
+                str(item.get("id")): str(item.get("name") or item.get("id"))
+                for item in (server.get("channels", []) if isinstance(server, Mapping) else [])
+                if isinstance(item, Mapping) and item.get("id")
+            }
+            lines = [
+                f"• {channel_names.get(str(item.get('channel_id')), str(item.get('channel_id')))} · "
+                f"{item.get('label') or _COUNTERS.get(str(item.get('kind')), ('', 'Contador'))[1]} · {item.get('kind')}"
+                for item in records
+            ]
+            await interaction.reply("**Contadores activos**\n" + "\n".join(lines), private=True)
+            return
+        if action == "actualizar":
+            await interaction.wait(content="Actualizando las cifras de los contadores…", private=True)
+            result = await _refresh_server_counters(bot, server_id)
+            await interaction.edit(
+                f"Actualización completada: {result['updated']} actualizados, {result['unchanged']} sin cambios, "
+                f"{result['unavailable']} sin datos y {result['failed']} errores."
+            )
+            return
+
+        channel_id = extract_option_id(channel)
+        if action == "crear":
+            kind_value = kind_map.get(str(kind or "").strip().casefold())
+            label_value = str(label or "").replace(":", "").strip()[:70]
+            channel_kind = str(channel_type or "text").strip().casefold()
+            role_id = extract_option_id(role)
+            if not kind_value or not label_value:
+                await interaction.reply("Para crear un contador indica el tipo de dato y la etiqueta. El canal se creará automáticamente.", private=True)
+                return
+            if channel_kind not in {"text", "voice", "forum"}:
+                await interaction.reply("El tipo de canal debe ser text, voice o forum.", private=True)
+                return
+            if kind_value == "role":
+                server = _cached_server(bot, server_id)
+                role_ids = {
+                    str(item.get("id")) for item in (server.get("roles", []) if isinstance(server, Mapping) else [])
+                    if isinstance(item, Mapping) and item.get("id")
+                }
+                if not role_id or role_id not in role_ids or role_id == server_id:
+                    await interaction.reply("Para el contador por rol selecciona un rol válido de este servidor.", private=True)
+                    return
+            elif role_id:
+                await interaction.reply("El campo de rol solo se utiliza cuando el tipo de contador es «rol».", private=True)
+                return
+            await interaction.wait(content="Creando un canal nuevo para el contador…", private=True)
+            try:
+                _ok, message, _new_channel_id = await _create_counter_channel(
+                    bot, server_id, kind_value, label_value, channel_kind, role_id
+                )
+                await interaction.edit(message)
+            except ApiError as error:
+                await interaction.edit(f"Matator rechazó la creación del canal (HTTP {error.status}). Comprueba que Bixie tenga Gestionar canales.")
+            except Exception:
+                log.exception("Could not create a new counter channel.")
+                await interaction.edit("No se pudo crear el canal contador. No se guardó ninguna configuración.")
+            return
+        if action == "editar":
+            existing = next((item for item in records if str(item.get("channel_id")) == channel_id), None)
+            if not existing or not channel_id:
+                await interaction.reply("Selecciona un canal que ya esté registrado como contador.", private=True)
+                return
+            next_kind = kind_map.get(str(kind or "").strip().casefold()) if kind else str(existing.get("kind") or "")
+            next_role = extract_option_id(role) or (str(existing.get("role_id") or "") or None)
+            if next_kind == "role" and not next_role:
+                await interaction.reply("Selecciona el rol que quieres contar.", private=True)
+                return
+            next_label = str(label or existing.get("label") or _COUNTERS.get(next_kind, ("", "Contador"))[1]).replace(":", "").strip()[:70]
+            server = _cached_server(bot, server_id)
+            selected = next((
+                item for item in (server.get("channels", []) if isinstance(server, Mapping) else [])
+                if isinstance(item, Mapping) and str(item.get("id")) == channel_id
+            ), None)
+            if not selected:
+                await interaction.reply("No encuentro ese canal en la caché actual de Matator.", private=True)
+                return
+            await interaction.wait(content="Actualizando la configuración del contador…", private=True)
+            try:
+                _ok, message = await _apply_counter(
+                    bot, server_id, channel_id, next_kind, selected,
+                    created_by_bixie=bool(existing.get("created_by_bixie")),
+                    label=next_label, role_id=next_role,
+                    channel_kind=str(existing.get("channel_kind") or selected.get("kind") or "text"),
+                )
+                await interaction.edit(message)
+            except ApiError as error:
+                await interaction.edit(f"Matator rechazó la actualización (HTTP {error.status}).")
+            except Exception:
+                log.exception("Could not edit counter configuration.")
+                await interaction.edit("No se pudo actualizar el contador; se conservaron los ajustes anteriores.")
+            return
+        if action == "eliminar":
+            existing = next((item for item in records if str(item.get("channel_id")) == channel_id), None)
+            if not existing or not channel_id:
+                await interaction.reply("Selecciona un canal registrado como contador.", private=True)
+                return
+            original_name = str(existing.get("original_name") or "counter")
+            server = _cached_server(bot, server_id)
+            channel_record = next((
+                item for item in (server.get("channels", []) if isinstance(server, Mapping) else [])
+                if isinstance(item, Mapping) and str(item.get("id")) == channel_id
+            ), None)
+            active_name = str(channel_record.get("name") or "") if isinstance(channel_record, Mapping) else ""
+            await interaction.wait(content="Retirando el contador y restaurando el nombre anterior…", private=True)
+            try:
+                if channel_record:
+                    await bot.channels.edit(channel_id, name=original_name)
+                try:
+                    _change_state(lambda current: current.update({
+                        "counters": [
+                            item for item in current["counters"]
+                            if not (str(item.get("server_id")) == server_id and str(item.get("channel_id")) == channel_id)
+                        ]
+                    }))
+                except Exception:
+                    if active_name:
+                        await bot.channels.edit(channel_id, name=active_name)
+                    raise
+                await interaction.edit("Contador retirado. El canal se conservó y recuperó su nombre anterior.")
+            except ApiError as error:
+                await interaction.edit(f"Matator rechazó la restauración del canal (HTTP {error.status}); el contador sigue registrado.")
+            except Exception:
+                log.exception("Could not remove a counter.")
+                await interaction.edit("No se pudo retirar el contador. Se conservó la configuración anterior.")
+            return
+        await interaction.reply("Acción no válida. Usa crear, editar, listar, eliminar o actualizar.", private=True)
+
+    @bot.command(
         "counter-setup",
         "Crea un contador activo usando un canal de texto nuevo o existente",
         options=[
@@ -1028,19 +1278,36 @@ def register_role_setup_commands(bot: Bot) -> None:
             return
         draft["kind"] = kind
         draft["created_at"] = time.monotonic()
-        await interaction.update(
-            f"Tipo de contador: **{_COUNTERS[kind][1]}**\nSelecciona un canal existente o crea un canal nuevo para el contador.",
-            menus=[{
-                "id": f"bixie_counter_setup_mode:{token}",
-                "hint": "Elige cómo configurar el contador",
-                "choices": [
-                    {"value": "existing", "label": "Usar un canal existente"},
-                    {"value": "create", "label": "Crear un canal nuevo"},
-                    {"value": "cancel", "label": "Cancelar configuración"},
-                ],
-            }],
-            buttons=[],
-        )
+        try:
+            async with chat_input_session(interaction, bot, "Bixie · Crear contador", timeout=120) as session:
+                label = await session.ask(
+                    f"¿Qué etiqueta debe mostrar el contador de {_COUNTERS[kind][1].casefold()}? El canal se creará automáticamente.",
+                    max_length=70,
+                )
+                await session.say("Creando el canal contador…")
+                _ok, message, _channel_id = await _create_counter_channel(
+                    bot, str(draft["server_id"]), kind, label, "text"
+                )
+                _COUNTER_DRAFTS.pop(token, None)
+                await bot.messages.send(session.channel_id, message)
+        except ChatInputCancelled:
+            _COUNTER_DRAFTS.pop(token, None)
+            await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "Se canceló la configuración del contador.")
+        except ChatInputBusy:
+            await interaction.reply("Ya hay otra entrada de texto en curso. Termina la anterior e inténtalo de nuevo.", private=True)
+        except ChatInputTimeout:
+            _COUNTER_DRAFTS.pop(token, None)
+            await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "La configuración del contador venció.")
+        except ChatInputError:
+            _COUNTER_DRAFTS.pop(token, None)
+            await bot.messages.send(str(getattr(interaction, "channel_id", "") or ""), "No se pudo completar la configuración del contador.")
+        except ApiError as error:
+            _COUNTER_DRAFTS.pop(token, None)
+            await interaction.reply(f"Matator rechazó la creación del canal (HTTP {error.status}). Revisa los permisos de Bixie.", private=True)
+        except Exception:
+            _COUNTER_DRAFTS.pop(token, None)
+            log.exception("Could not create a counter from the setup wizard.")
+            await interaction.reply("No se pudo crear el canal contador.", private=True)
 
     @bot.menu("bixie_counter_setup_mode")
     async def choose_counter_mode(interaction):
@@ -1215,9 +1482,9 @@ def register_role_setup_commands(bot: Bot) -> None:
 
         original_name = str(existing.get("original_name") or "counter")
         counter_kind = str(existing.get("kind") or "members")
-        value = _counter_value(bot, server_id, counter_kind)
+        value = _counter_value(bot, server_id, counter_kind, str(existing.get("role_id") or "") or None)
         old_label = (
-            f"{_COUNTERS[counter_kind][0]} {_COUNTERS[counter_kind][1]}: {value}"[:100]
+            f"{_COUNTERS[counter_kind][0]} {existing.get('label') or _COUNTERS[counter_kind][1]}: {value}"[:100]
             if counter_kind in _COUNTERS and value is not None else None
         )
         await interaction.wait(

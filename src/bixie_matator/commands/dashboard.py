@@ -164,7 +164,8 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "status": "Disponible parcialmente",
         "text": (
             "Tarjetas enriquecidas, emojis nativos, transferencia de archivos y contadores "
-            "se pueden abrir desde el panel de Herramientas. Los comandos existentes se "
+            "se pueden abrir desde el panel de Herramientas. Usa /counter action:crear para crear "
+            "un canal contador nuevo y /counter action:listar para consultarlos. Los comandos existentes se "
             "reutilizan y mantienen sus validaciones de permisos y tamaño.\n\n"
             "Las herramientas avanzadas y otras utilidades todavía pendientes se mostrarán "
             "como no disponibles hasta que tengan una implementación nativa."
