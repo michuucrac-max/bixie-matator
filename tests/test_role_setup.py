@@ -207,7 +207,7 @@ class RoleSetupTests(unittest.TestCase):
         )
         self.assertEqual(
             self.bot.channels.edited[-1],
-            ("new-channel-1", {"name": "💬 Channels: 2"}),
+            ("new-channel-1", {"name": "💬 Canales: 2"}),
         )
         counter = _read_state()["counters"][0]
         self.assertEqual(counter["channel_id"], "new-channel-1")
@@ -227,7 +227,7 @@ class RoleSetupTests(unittest.TestCase):
         ))
         self.assertTrue(interaction.waits)
         self.assertTrue(interaction.waits[-1].get("private"))
-        self.assertIn("could not configure", interaction.edits[-1][0].lower())
+        self.assertIn("no se pudo configurar", interaction.edits[-1][0].lower())
         self.assertEqual(_read_state()["counters"], [])
 
     def test_counter_remove_keeps_configuration_when_restore_fails(self):
@@ -397,7 +397,7 @@ class RoleSetupTests(unittest.TestCase):
         denied = FakeInteraction()
         denied.data["permissions"] = "4"  # Manage roles only
         asyncio.run(setup(denied, channel={"id": "channel-1"}, kind="channels"))
-        self.assertIn("Manage server", denied.replies[0][0])
+        self.assertIn("Gestionar servidor", denied.replies[0][0])
         self.assertEqual(self.bot.channels.edited, [])
 
         allowed = FakeInteraction()
