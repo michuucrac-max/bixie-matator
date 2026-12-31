@@ -79,6 +79,11 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "import"),
             ("command", "bridge"),
             ("menu", "bixie_dashboard_section"),
+            ("menu", "bixie_channel_pick"),
+            ("menu", "bixie_channel_target"),
+            ("menu", "bixie_channel_action"),
+            ("menu", "bixie_channel_permission"),
+            ("menu", "bixie_channel_mode"),
             ("menu", "bixie_counter_setup_kind"),
             ("menu", "bixie_counter_setup_mode"),
             ("menu", "bixie_counter_setup_channel"),
@@ -109,7 +114,7 @@ class CommandRegistryTests(unittest.TestCase):
             definition for definition in self.bot._definitions
             if definition["name"] == "status"
         )
-        self.assertIn("Matador", status["about"])
+        self.assertIn("Matator", status["about"])
 
 
 if __name__ == "__main__":
