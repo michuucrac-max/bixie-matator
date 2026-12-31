@@ -231,7 +231,7 @@ async def _on_message_create(bot: Any, message: Mapping[str, Any]) -> None:
         name = _member_name(bot, awarded["server_id"], awarded["user_id"])
         await bot.messages.send(
             str(channel_id),
-            f"✨ {name} reached level {awarded['new_level']}! "
+            f"✨ ¡{name} alcanzó el nivel {awarded['new_level']}! "
             f"They now have {awarded['xp']} XP.",
         )
     except ApiError as error:
@@ -252,8 +252,8 @@ async def _show_rank(interaction: Any, bot: Any, server_id: str, user_id: str) -
     needed = max(0, next_level - xp)
     name = _member_name(bot, server_id, user_id)
     await interaction.reply(
-        f"**{name} · Level {level}**\n"
-        f"XP: **{xp}** · {needed} XP to level {level + 1}\n"
+        f"**{name} · Nivel {level}**\n"
+        f"Experiencia: **{xp}** · Faltan {needed} XP para el nivel {level + 1}\n"
         f"Messages counted: **{messages}**",
         private=True,
     )
@@ -264,37 +264,37 @@ def register_experience_commands(bot: Bot) -> None:
 
     @bot.command(
         "experience",
-        "Configure server experience, level-up announcements and XP status",
+        "Configura la experiencia del servidor, los avisos de subida de nivel y el estado de XP",
         options=[
-            {"name": "action", "about": "status, enable, disable, set-channel or clear-channel", "kind": "text"},
-            {"name": "announcement_channel", "about": "Text channel for level-up announcements", "kind": "channel"},
+            {"name": "action", "about": "estado, activar, pausar, configurar-canal o borrar-canal", "kind": "text"},
+            {"name": "announcement_channel", "about": "Canal de texto para los avisos de subida de nivel", "kind": "channel"},
         ],
     )
     async def experience(interaction, action="status", announcement_channel=None):
         server_id = _authorise_manage_server(interaction)
         if not server_id:
             await interaction.reply(
-                "You need a verifiable Matator server context and Admin or Manage server permission.",
+                "Necesitas un servidor Matator verificable y el permiso Administrador o Gestionar servidor.",
                 private=True,
             )
             return
         action_value = str(action or "status").strip().casefold()
         if action_value not in {"status", "enable", "disable", "set-channel", "clear-channel"}:
-            await interaction.reply("Choose status, enable, disable, set-channel or clear-channel.", private=True)
+            await interaction.reply("Choose estado, activar, pausar, configurar-canal o borrar-canal.", private=True)
             return
         channel_id = extract_option_id(announcement_channel) if announcement_channel is not None else None
         if action_value == "set-channel":
             if not channel_id or not _channel_belongs_to_server(bot, server_id, channel_id):
-                await interaction.reply("Choose a text channel from this Matator server.", private=True)
+                await interaction.reply("Selecciona un canal de texto de este servidor Matator.", private=True)
                 return
         if action_value == "set-channel" and not channel_id:
-            await interaction.reply("Choose the announcement channel to save.", private=True)
+            await interaction.reply("Selecciona el canal de avisos que quieres guardar.", private=True)
             return
         if action_value == "clear-channel" and announcement_channel is not None:
-            await interaction.reply("Do not supply a channel when clearing announcements.", private=True)
+            await interaction.reply("No indiques un canal al borrar los avisos.", private=True)
             return
 
-        await interaction.wait(content="Updating experience settings…", private=True)
+        await interaction.wait(content="Actualizando la configuración de experiencia…", private=True)
         def change(config):
             if action_value == "enable":
                 config["enabled"] = True
@@ -309,21 +309,21 @@ def register_experience_commands(bot: Bot) -> None:
             config = _change_server(server_id, change)
         except Exception:
             log.exception("Could not update Matator experience settings.")
-            await interaction.edit("The experience settings could not be saved.")
+            await interaction.edit("No se pudo guardar la configuración de experiencia.")
             return
         announce = config.get("announce_channel_id")
         count = len(config.get("members", {}))
         await interaction.edit(
-            f"Experience is **{'enabled' if config.get('enabled') else 'disabled'}**. "
-            f"Tracked members: **{count}**. "
+            f"La experiencia está **{'activada' if config.get('enabled') else 'pausada'}**. "
+            f"Miembros registrados: **{count}**. "
             f"Level-up announcements: **{'configured' if announce else 'off'}**."
         )
 
     @bot.command(
         "rankup",
-        "Enable, disable or inspect the server's experience and level system",
+        "Activa, pausa o consulta el sistema de experiencia y niveles del servidor",
         options=[
-            {"name": "action", "about": "enable, disable or status", "kind": "text"},
+            {"name": "action", "about": "activar, pausar o estado", "kind": "text"},
         ],
     )
     async def rankup(interaction, action="status"):
@@ -331,26 +331,26 @@ def register_experience_commands(bot: Bot) -> None:
         if action_value == "status":
             server_id = extract_server_id(interaction.data if isinstance(interaction.data, Mapping) else {})
             if not server_id:
-                await interaction.reply("I could not verify the Matator server context.", private=True)
+                await interaction.reply("No pude verificar el servidor Matator.", private=True)
                 return
             config = _read_state()["servers"].get(server_id, {})
             await interaction.reply(
-                f"Experience is **{'enabled' if config.get('enabled') else 'disabled'}** "
-                "in this server.",
+                f"La experiencia está **{'activada' if config.get('enabled') else 'pausada'}** "
+                "en este servidor.",
                 private=True,
             )
             return
         if action_value not in {"enable", "disable"}:
-            await interaction.reply("Choose enable, disable or status.", private=True)
+            await interaction.reply("Choose activar, pausar o estado.", private=True)
             return
         server_id = _authorise_manage_server(interaction)
         if not server_id:
             await interaction.reply(
-                "You need a verifiable Matator server context and Admin or Manage server permission.",
+                "Necesitas un servidor Matator verificable y el permiso Administrador o Gestionar servidor.",
                 private=True,
             )
             return
-        await interaction.wait(content="Updating the level system…", private=True)
+        await interaction.wait(content="Actualizando el sistema de niveles…", private=True)
         try:
             _change_server(
                 server_id,
@@ -358,15 +358,15 @@ def register_experience_commands(bot: Bot) -> None:
             )
         except Exception:
             log.exception("Could not update Matator rank settings.")
-            await interaction.edit("The level settings could not be saved.")
+            await interaction.edit("No se pudo guardar la configuración de niveles.")
             return
-        await interaction.edit(f"The experience system is now **{action_value}d**.")
+        await interaction.edit(f"El sistema de experiencia quedó **{'activado' if action_value == 'enable' else 'pausado'}**.")
 
     @bot.command(
         "rank",
-        "View your own or another member's Matator experience rank",
+        "Consulta tu rango o el de otro miembro en Matator",
         options=[
-            {"name": "user", "about": "Member whose rank you want to see", "kind": "person"},
+            {"name": "user", "about": "Miembro cuyo rango quieres consultar", "kind": "person"},
         ],
     )
     async def rank(interaction, user=None):
@@ -376,22 +376,22 @@ def register_experience_commands(bot: Bot) -> None:
         actor_id = str(actor.get("id") or "") if isinstance(actor, Mapping) else ""
         target_id = extract_option_id(user) if user is not None else actor_id
         if not server_id or not target_id:
-            await interaction.reply("A Matator server and member context are required.", private=True)
+            await interaction.reply("Se necesita un servidor Matator y un contexto de miembro.", private=True)
             return
         await _show_rank(interaction, bot, server_id, target_id)
 
     @bot.command(
         "leaderboard",
-        "Show the top members by Matator experience",
+        "Muestra los miembros con más experiencia en Matator",
         options=[
-            {"name": "limit", "about": "Number of members to show (1–10)", "kind": "number"},
+            {"name": "limit", "about": "Cantidad de miembros que quieres mostrar (1–10)", "kind": "number"},
         ],
     )
     async def leaderboard(interaction, limit=10):
         data = interaction.data if isinstance(interaction.data, Mapping) else {}
         server_id = extract_server_id(data)
         if not server_id:
-            await interaction.reply("A Matator server context is required.", private=True)
+            await interaction.reply("Se necesita un contexto de servidor Matator.", private=True)
             return
         try:
             amount = int(limit if limit is not None else 10)
@@ -409,13 +409,13 @@ def register_experience_commands(bot: Bot) -> None:
             key=lambda item: (-item[1], item[0]),
         )[:amount]
         if not ranked:
-            await interaction.reply("There are no experience records yet in this server.", private=True)
+            await interaction.reply("There are no experience records yet en este servidor.", private=True)
             return
         lines = []
         for position, (user_id, xp) in enumerate(ranked, start=1):
             name = _member_name(bot, server_id, user_id)
             lines.append(f"**{position}. {name}** — Level {level_for_xp(xp)} · {xp} XP")
-        await interaction.reply("**Matator experience leaderboard**\n" + "\n".join(lines), private=True)
+        await interaction.reply("**Clasificación de experiencia de Matator**\n" + "\n".join(lines), private=True)
 
     @bot.on("MESSAGE_CREATE")
     async def on_message_create(message):
