@@ -225,7 +225,7 @@ def register_auto_react_commands(bot: Bot) -> None:
                 "about": "Añadir, retirar o consultar reglas",
                 "kind": "text",
                 "required": True,
-                "choices": ["add", "remove", "list"],
+                "choices": ["añadir", "retirar", "consultar"],
             },
             {"name": "channel", "about": "Canal donde se aplicará la regla", "kind": "channel"},
             {"name": "emoji", "about": "Emoji Unicode que Bixie añadirá", "kind": "text"},
@@ -240,7 +240,8 @@ def register_auto_react_commands(bot: Bot) -> None:
                 private=True,
             )
             return
-        selected_action = str(action or "").strip().casefold()
+        selected_raw = str(action or "").strip().casefold()
+        selected_action = {"añadir": "add", "retirar": "remove", "consultar": "list"}.get(selected_raw, selected_raw)
         channel_id = str(channel.get("id") or "") if isinstance(channel, Mapping) else str(channel or "")
         emoji_value = str(emoji or "").strip()
         keyword_value = str(keyword or "").strip()[:100]
