@@ -403,7 +403,9 @@ class RoleSetupTests(unittest.TestCase):
         allowed = FakeInteraction()
         allowed.data["permissions"] = "2"  # Manage server
         asyncio.run(setup(allowed, channel={"id": "channel-1"}, kind="channels"))
-        self.assertIn("configured", allowed.replies[0][0].lower())
+        self.assertTrue(allowed.waits)
+        self.assertTrue(allowed.waits[-1].get("private"))
+        self.assertIn("configured", allowed.edits[-1][0].lower())
         self.assertEqual(
             self.bot.channels.edited,
             [("channel-1", {"name": "💬 Channels: 1"})],
