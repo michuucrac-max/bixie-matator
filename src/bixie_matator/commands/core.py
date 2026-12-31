@@ -31,6 +31,7 @@ def register_core_commands(bot: Bot) -> None:
             "/rankup — Activa, pausa o consulta el sistema de niveles.\n"
             "/rank — Consulta el rango de un miembro.\n"
             "/leaderboard — Muestra el top de experiencia del servidor.\n"
+            "/profile — Muestra el perfil local de un miembro.\n"
             "/dashboard — Abre el panel central de administración.\n"
             "/security — Consulta el estado de seguridad del servidor.\n"
             "/security-config — Configura filtros y canales de seguridad.\n"
