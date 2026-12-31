@@ -1,4 +1,4 @@
-"""Unique starter commands for Bixie on Matador."""
+"""Unique starter commands for Bixie on Matator."""
 
 from __future__ import annotations
 
@@ -8,46 +8,47 @@ from matador import Bot
 def register_core_commands(bot: Bot) -> None:
     """Register the starter command catalogue without duplicate names."""
 
-    @bot.command("ping", "Check whether Bixie is responding on Matador")
+    @bot.command("ping", "Comprueba si Bixie responde en Matator")
     async def ping(interaction):
         await interaction.reply(
-            "Pong! Bixie is responding on Matador.",
+            "¡Pong! Bixie está respondiendo en Matator.",
             private=True,
         )
 
-    @bot.command("about", "About Bixie on Matador")
+    @bot.command("about", "Información sobre Bixie en Matator")
     async def about(interaction):
         await interaction.reply(
-            "Bixie on Matador is an independent bot implementation. "
-            "Its commands, events and data are separate from the Discord bot.",
+            "Bixie para Matator es una implementación comunitaria independiente. "
+            "Sus comandos, eventos y datos están separados de los del bot de Discord.",
             private=True,
         )
 
-    @bot.command("help", "Show the available commands")
+    @bot.command("help", "Muestra los comandos disponibles")
     async def help_command(interaction):
         await interaction.reply(
-            "Bixie · Matador commands\n"
-            "/ping — Check that the bot is responding.\n"
-            "/about — Information about this Matator instance.\n"
-            "/status — Show Bixie's current runtime status.\n"
-            "/community-setup — Open the private community configuration panel.\n"
-            "/community-test — Run read-only diagnostics on community settings.\n"
-            "/suggest — Submit a community suggestion.\n"
-            "/introduce — Publish a member introduction.\n"
-            "/embed — Open the embed-card editor.\n"
-            "/role-create — Create a role with safe permissions.\n"
-            "/role-rename — Rename a role.\n"
-            "/role-delete — Delete a role after confirmation.\n"
-            "/role-assign — Assign a role to a member.\n"
-            "/role-remove — Remove a role from a member.\n"
-            "/role-setup — Create an emoji reaction-role panel.\n"
-            "/autorole-add — Assign a role automatically to new members.\n"
-            "/autorole-remove — Remove an automatic join role.\n"
-            "/autorole-list — List automatic join roles.\n"
-            "/counter-setup — Create a live counter in a new or existing text channel.\n"
-            "/counter-remove — Stop a live counter and restore the channel name.\n"
-            "/import — Import Discord channels, categories and roles.\n"
-            "/bridge — Connect a Matator channel with a Discord channel.\n"
-            "/help — Show this command list.",
+            "Bixie · Comandos de Matator\n"
+            "/dashboard — Abre el panel central de administración.\n"
+            "/ping — Comprueba que Bixie responde.\n"
+            "/about — Información sobre esta instancia de Matator.\n"
+            "/status — Consulta el estado y tiempo activo del proceso.\n"
+            "/community-setup — Configura bienvenida, despedida, verificación y comunidad.\n"
+            "/community-test — Prueba funciones comunitarias y ejecuta diagnósticos.\n"
+            "/suggest — Envía una sugerencia.\n"
+            "/introduce — Publica una presentación.\n"
+            "/embed — Abre el editor de tarjetas nativas.\n"
+            "/role-create — Crea un rol con permisos seguros.\n"
+            "/role-rename — Cambia el nombre de un rol.\n"
+            "/role-delete — Elimina un rol después de confirmarlo.\n"
+            "/role-assign — Asigna un rol a un miembro.\n"
+            "/role-remove — Retira un rol de un miembro.\n"
+            "/role-setup — Crea un panel de roles por reacciones.\n"
+            "/autorole-add — Configura un rol automático para nuevos miembros.\n"
+            "/autorole-remove — Retira un rol de la lista de autoroles.\n"
+            "/autorole-list — Consulta los autoroles configurados.\n"
+            "/counter-setup — Crea un contador en un canal existente o nuevo.\n"
+            "/counter-remove — Detiene un contador y restaura el nombre anterior.\n"
+            "/import — Importa canales, categorías y roles desde Discord.\n"
+            "/bridge — Conecta un canal de Matator con uno de Discord.\n"
+            "/help — Muestra esta lista de comandos.",
             private=True,
         )
