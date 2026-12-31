@@ -795,10 +795,19 @@ async def _set_channel_permission(
     _change_state(persist)
 
 
-def register_channel_permission_commands(bot: Bot) -> None:
-    """Register the channel permission table, private channels and category sync."""
+def register_channel_permission_commands(bot: Bot, *, expose_legacy_command: bool = False) -> None:
+    """Register category-sync events; channel management is exposed in /dashboard.
 
-    @bot.command(
+    The standalone slash command is retained only as an explicit compatibility
+    opt-in for migration tests or deployments that still need the old interface.
+    """
+    command_decorator = (
+        bot.command
+        if expose_legacy_command
+        else lambda *args, **kwargs: (lambda handler: handler)
+    )
+
+    @command_decorator(
         "channel-permissions",
         "Consulta y cambia permisos por canal, acceso privado por roles y herencia de categorías",
         options=[
