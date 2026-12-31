@@ -1118,7 +1118,6 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         challenge["answer"] = answer
         await interaction.wait(content="Abriendo una prueba CAPTCHA privada…", private=True)
         dm_id = ""
-        dm_id = ""
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
@@ -1134,7 +1133,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             await interaction.edit("No pude enviarte la prueba CAPTCHA por mensaje directo. Revisa la configuración de mensajes directos de Matator.")
             return
         await interaction.edit(
-            f"La prueba CAPTCHA de tipo **{method}** para **{panel.get('name') or 'el primer panel activo'}** se envió por mensaje directo. "
+            f"La prueba CAPTCHA de tipo **{ {'buttons': 'secuencia de palabras', 'code': 'código privado', 'math': 'prueba matemática'}.get(method, 'no disponible') }** para **{panel.get('name') or 'el primer panel activo'}** se envió por mensaje directo. "
             "Responde allí para completarla; no se asignará ningún rol."
         )
         return
@@ -1158,7 +1157,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 "text": "Tarjeta de presentación temporal. No se guarda como presentación de un miembro.",
                 "color": _DEFAULT_CARD_COLOUR,
             }
-        await interaction.wait(content=f"Probando la publicación de {feature} en el canal…", private=True)
+        await interaction.wait(content=f"Probando la publicación de { {'suggestions': 'sugerencias', 'introductions': 'presentaciones'}.get(feature, feature) } en el canal…", private=True)
         try:
             message = await bot.messages.send(channel_id, cards=[card])
             message_id = _message_id(message)
@@ -1166,20 +1165,20 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 raise RuntimeError("Matator no devolvió el ID del mensaje de prueba.")
         except Exception:
             log.exception("La prueba comunitaria no pudo publicar una tarjeta temporal de %s.", feature)
-            await interaction.edit(f"No se pudo publicar la tarjeta de prueba de {feature}. Revisa el canal configurado y el permiso del bot para enviar mensajes.")
+            await interaction.edit(f"No se pudo publicar la tarjeta de prueba de { {'suggestions': 'sugerencias', 'introductions': 'presentaciones'}.get(feature, feature) }. Revisa el canal configurado y el permiso del bot para enviar mensajes.")
             return
         try:
             await bot.messages.delete(channel_id, message_id)
         except Exception:
             log.exception("Prueba comunitaria published but could not remove its temporary %s card.", feature)
             await interaction.edit(
-                f"La tarjeta de prueba de {feature} se publicó, así que el envío funciona, pero Matator no permitió eliminarla. "
+                f"La tarjeta de prueba de { {'suggestions': 'sugerencias', 'introductions': 'presentaciones'}.get(feature, feature) } se publicó, así que el envío funciona, pero Matator no permitió eliminarla. "
                 f"La tarjeta de prueba, claramente identificada, permanece en el canal {channel_id} (mensaje {message_id})."
             )
             return
         await interaction.edit(
-            f"El canal de {feature} aceptó una tarjeta de prueba temporal y Bixie la eliminó correctamente. "
-            "No suggestion or introduction record was created."
+            f"El canal de { {'suggestions': 'sugerencias', 'introductions': 'presentaciones'}.get(feature, feature) } aceptó una tarjeta de prueba temporal y Bixie la eliminó correctamente. "
+            "No se creó ningún registro de sugerencia ni de presentación."
         )
         return
 
@@ -1192,7 +1191,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 if isinstance(item, Mapping) and str(item.get("server_id")) == server_id
             ]
             if not panels:
-                await interaction.reply("No reaction-role panel is configured in this server.", private=True)
+                await interaction.reply("Este servidor no tiene ningún panel de roles por reacción configurado.", private=True)
                 return
             panel = panels[0]
             channel_id = str(panel.get("channel_id") or "")
@@ -1205,31 +1204,31 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 None,
             )
             if not _valid_channel(bot, server_id, channel_id) or not message_id or not entry:
-                await interaction.reply("The first reaction-role panel is missing its channel, message or a safe role mapping.", private=True)
+                await interaction.reply("Al primer panel de roles por reacción le falta el canal, el mensaje o una asociación con un rol seguro.", private=True)
                 return
             messages = await bot.messages.list(channel_id, around=message_id)
             if not any(_message_id(item) == message_id for item in (messages or [])):
                 await interaction.reply("No se encontró el mensaje configurado de roles por reacción. Vuelve a crear el panel con /role-setup.", private=True)
                 return
             emoji = str(entry["emoji"])
-            await interaction.wait(content="Checking reaction access on the configured panel…", private=True)
+            await interaction.wait(content="Comprobando el acceso a las reacciones del panel configurado…", private=True)
             await bot.messages.react(channel_id, message_id, emoji)
             try:
                 await bot.messages.unreact(channel_id, message_id, emoji)
             except Exception:
                 log.exception("The reaction-role test could not remove its temporary bot reaction.")
                 await interaction.edit(
-                    f"Matador accepted the test reaction **{emoji}**, but Bixie could not remove it. "
-                    "The bot reaction may remain on the panel. No member role was changed."
+                    f"Matator aceptó la reacción de prueba **{emoji}**, pero Bixie no pudo retirarla. "
+                    "La reacción del bot puede permanecer en el panel. No se modificó ningún rol de miembro."
                 )
                 return
             await interaction.edit(
                 f"El mensaje configurado de roles por reacción aceptó y eliminó una reacción de prueba (**{emoji}**). "
-                "This checks the panel and reaction API; it does not grant or remove a member role."
+                "Esta prueba comprueba el panel y la API de reacciones; no asigna ni retira roles de miembros."
             )
         except Exception:
             log.exception("Prueba comunitaria could not exercise the reaction-role panel.")
-            await interaction.edit("The reaction-role test failed. Check the saved panel, channel access and Matator reaction permissions.")
+            await interaction.edit("La prueba de roles por reacción falló. Revisa el panel guardado, el acceso al canal y los permisos de reacciones de Matator.")
         return
 
     if feature == "counters":
@@ -1251,7 +1250,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
                 for channel in channels
                 if isinstance(channel, Mapping) and channel.get("id")
             }
-            await interaction.wait(content="Testing the live counter refresh…", private=True)
+            await interaction.wait(content="Probando la actualización de los contadores…", private=True)
             deferred = True
             result = await _refresh_server_counters(bot, server_id)
             restored = 0
@@ -1276,17 +1275,17 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             failed = int(result.get("failed", 0))
             unavailable = int(result.get("unavailable", 0))
             summary = (
-                f"Counter test finished: **{updated}** channel name(s) refreshed, **{unchanged}** already current, "
-                f"**{failed}** update(s) rejected and **{unavailable}** counter(s) unavailable. "
-                f"Original names restored: **{restored}**; restore failures: **{restore_failed}**. "
-                f"Checked **{total}** configured counter(s)."
+                f"Prueba de contadores finalizada: se actualizaron los nombres de **{updated}** canales, **{unchanged}** ya estaban al día, "
+                f"**{failed}** actualizaciones fueron rechazadas y **{unavailable}** contadores no estaban disponibles. "
+                f"Nombres originales restaurados: **{restored}**; errores al restaurar: **{restore_failed}**. "
+                f"Contadores configurados comprobados: **{total}**."
             )
             if restore_failed:
-                summary += " Check the affected channel names manually."
+                summary += " Revisa manualmente los nombres de los canales afectados."
             await interaction.edit(summary)
         except Exception:
             log.exception("Prueba comunitaria could not refresh live counters.")
-            message = "The counter test failed. Check the counter state, Gateway cache and channel permissions."
+            message = "La prueba de contadores falló. Revisa el estado de los contadores, la caché de Gateway y los permisos de los canales."
             if deferred:
                 await interaction.edit(message)
             else:
@@ -1297,19 +1296,19 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         try:
             from .embeds import build_embed_card
             card = build_embed_card({
-                "title": "Bixie · Embed test",
-                "description": "This private test checks the Matator card builder and message endpoint.",
+                "title": "Bixie · Prueba de tarjetas",
+                "description": "Esta prueba privada comprueba el creador de tarjetas y el envío de mensajes de Matator.",
                 "colour": _DEFAULT_CARD_COLOUR,
-                "field_name": "Result",
+                "field_name": "Resultado",
                 "field_value": "No se publicó ninguna tarjeta en un canal del servidor.",
             })
-            await interaction.wait(content="Sending a private embed-card test…", private=True)
+            await interaction.wait(content="Enviando una prueba privada de tarjeta enriquecida…", private=True)
             await _send_test_dm(bot, user_id, cards=[card])
         except Exception:
             log.exception("Prueba comunitaria could not send an embed-card test.")
-            await interaction.edit("The embed-card test failed. Check the card builder and direct-message access.")
+            await interaction.edit("La prueba de tarjetas enriquecidas falló. Revisa el creador de tarjetas y el acceso a mensajes directos.")
             return
-        await interaction.edit("The embed card was built and sent to your direct messages. Nothing was published in a server channel.")
+        await interaction.edit("La tarjeta enriquecida se creó y se envió por mensaje directo. No se publicó nada en un canal del servidor.")
         return
 
     await interaction.reply(
@@ -1324,7 +1323,7 @@ def register_community_commands(bot: Bot) -> None:
 
     # ── One private setup dashboard ────────────────────────────────────────
 
-    @bot.command("community-setup", "Abierta the private community configuration panel")
+    @bot.command("community-setup", "Abre el panel privado de configuración de comunidad")
     async def community_setup(interaction):
         server_id = await _authorise_manage_server(interaction)
         if not server_id:
@@ -1654,7 +1653,7 @@ def register_community_commands(bot: Bot) -> None:
                             str(panel["message_id"]),
                         )
                 if len(verification_panels) > 20:
-                    add_check("Panel CAPTCHA list", False, "Se encontraron más de 20 registros activos; revisa los datos guardados.")
+                    add_check("Lista de paneles CAPTCHA", False, "Se encontraron más de 20 registros activos; revisa los datos guardados.")
 
             suggestions = config.get("suggestions", [])
             if isinstance(suggestions, list) and suggestions:
@@ -1671,7 +1670,7 @@ def register_community_commands(bot: Bot) -> None:
                     if checked_suggestions >= 3:
                         break
             else:
-                add_check("Suggestion cards", None, "No hay tarjetas de sugerencias guardadas que se puedan revisar.")
+                add_check("Tarjetas de sugerencias", None, "No hay tarjetas de sugerencias guardadas que se puedan revisar.")
 
             try:
                 _read_state()
@@ -1725,7 +1724,7 @@ def register_community_commands(bot: Bot) -> None:
                                 message_id,
                             )
                     if len(reaction_panels) > 10:
-                        add_check("Reaction-role panel scan", None, "Solo se comprobaron los primeros 10 paneles para limitar el diagnóstico.")
+                        add_check("Revisión de paneles de roles por reacción", None, "Solo se comprobaron los primeros 10 paneles para limitar el diagnóstico.")
             except Exception:
                 log.exception("Prueba comunitaria could not inspect reaction-role state.")
                 add_check("Estado de los roles por reacción", False, "No se pudo leer la configuración de roles por reacción.")
@@ -1778,7 +1777,7 @@ def register_community_commands(bot: Bot) -> None:
                             f"name: {'actualizado' if current else 'desactualizado o no válido'}.",
                         )
                     if len(counters) > 10:
-                        add_check("Counter scan", None, "Solo se comprobaron los primeros 10 contadores para limitar el diagnóstico.")
+                        add_check("Revisión de contadores", None, "Solo se comprobaron los primeros 10 contadores para limitar el diagnóstico.")
             except Exception:
                 log.exception("Prueba comunitaria could not inspect counter state.")
                 add_check("Estado de los contadores", False, "No se pudo leer la configuración guardada de contadores.")
