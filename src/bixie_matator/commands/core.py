@@ -40,6 +40,8 @@ def register_core_commands(bot: Bot) -> None:
             "/ping — Comprueba que Bixie responde.\n"
             "/about — Información sobre esta instancia de Matator.\n"
             "/status — Consulta el estado y tiempo activo del proceso.\n"
+            "/server — Muestra un resumen del servidor Matator.\n"
+            "/placeholders — Lista variables de plantillas comunitarias.\n"
             "/community-setup — Configura bienvenida, despedida, verificación y comunidad.\n"
             "/community-test — Prueba funciones comunitarias y ejecuta diagnósticos.\n"
             "/suggest — Envía una sugerencia.\n"
