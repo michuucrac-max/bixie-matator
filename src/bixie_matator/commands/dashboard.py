@@ -103,10 +103,11 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "text": (
             "Tarjetas nativas: /embed\n"
             "Plantillas públicas de canales: /channel-template action:list/apply\n"
+            "Emojis del servidor: /emoji action:list/add/delete\n"
             "Contadores: /counter-setup y /counter-remove\n"
             "Diagnóstico de contadores: /community-test feature:counters\n\n"
             "Autorreacciones nativas: /autoreact. Variables de plantillas comunitarias: /placeholders. "
-            "Las plantillas básicas de canales y roles y la transferencia privada /upload-file ya están disponibles. La gestión de emojis aún requiere terminar y probar el flujo de imágenes."
+            "Las plantillas básicas de canales y roles, /upload-file y la gestión nativa de emojis ya están disponibles. Los emojis aceptan PNG, JPEG, WebP y GIF por DM."
         ),
     },
     "economy": {
