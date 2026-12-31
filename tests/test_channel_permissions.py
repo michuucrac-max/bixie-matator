@@ -276,7 +276,8 @@ class ChannelPermissionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(member)
         saved = _read_state()["private_channels"]["channel-public"]
         self.assertEqual(saved["allowed_roles"], ["role-allowed"])
-        self.assertIn("previous", interaction.edits[-1][0].lower())
+        self.assertIn("private", interaction.edits[-1][0].lower())
+        self.assertIn("only the allowed role list", interaction.edits[-1][0].lower())
 
     async def test_private_channel_converts_old_role_allow_and_restores_previous_visibility(self):
         interaction = FakeInteraction()
