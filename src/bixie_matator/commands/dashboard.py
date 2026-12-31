@@ -281,11 +281,11 @@ async def _show_home(interaction: Any, bot: Any, token: str, *, update: bool) ->
 
 
 _CHANNEL_PERMISSION_ACTIONS = [
-    {"value": "configure", "label": "Cambiar un permiso"},
+    {"value": "configure", "label": "Modificar un permiso"},
     {"value": "private", "label": "Hacer privado (rol seleccionado)"},
     {"value": "allow_role", "label": "Dar acceso al rol seleccionado"},
     {"value": "remove_role", "label": "Quitar acceso al rol seleccionado"},
-    {"value": "public", "label": "Restaurar visibilidad anterior"},
+    {"value": "public", "label": "Restaurar la visibilidad anterior"},
     {"value": "sync", "label": "Sincronizar con la categoría"},
     {"value": "unsync", "label": "Dejar de sincronizar"},
 ]
@@ -352,7 +352,7 @@ async def _show_channel_permission_panel(
     menus: list[dict[str, Any]] = [{
         "id": f"bixie_channel_pick:{token}",
         "hint": "Selecciona un canal o una categoría",
-        "choices": channel_choices or [{"value": "none", "label": "No hay canales en caché"}],
+        "choices": channel_choices or [{"value": "none", "label": "No hay canales disponibles en la caché"}],
     }, _channel_permission_navigation(token)]
     title = "Canales y permisos"
     if not channel_record:
