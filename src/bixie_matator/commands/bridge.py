@@ -444,7 +444,7 @@ def register_bridge_commands(bot: Bot) -> None:
         server_id = _authorise(interaction)
         if not server_id:
             await interaction.reply(
-                "You need Matador Admin or Manage server permission to configure Bixie Relay.",
+                "Necesitas el permiso Administrador o Gestionar servidor de Matator para configurar Bixie Relay.",
                 private=True,
             )
             return
