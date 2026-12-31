@@ -63,6 +63,11 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /community-test feature:counters
 /suggest
 /introduce
+/birthday action:set date:05-21
+/birthday action:status
+/birthday action:remove
+/birthday action:set-channel channel:#birthdays
+/birthday action:set-timezone timezone:America/Bogota
 /import
 /bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 ```
@@ -411,3 +416,12 @@ Keep command registration scoped to `MATADOR_TEST_SERVER_ID` while developing. T
 ## Related toolkit: Bixie Bridge
 
 [Bixie Bridge](/matador?doc=bridge) is a separate open-source toolkit for bot portability and API compatibility. It is not the same feature as the `/bridge` command above. The command relays messages between already-running Discord and Matator channels; the toolkit inspects bot projects and provides partial compatibility facades. See the [Bixie Bridge usage guide](BIXIE_BRIDGE.md) for install steps, examples, CLI use, current limits and external links.
+
+
+## Birthday announcements
+
+Run `/birthday action:set date:05-21` to opt in for this Matator server. Only month and day are saved; Bixie does not collect or store a birth year. Use `/birthday action:status` to inspect your own setting privately, and `/birthday action:remove` to opt out and delete it.
+
+A server administrator can configure an announcement channel with `/birthday action:set-channel channel:#birthdays`, disable it with `/birthday action:clear-channel`, and set the local time zone with `/birthday action:set-timezone timezone:America/Bogota`. The default time zone is UTC. Bixie groups opt-in members with the same birthday into one server message and marks each local date as announced to avoid repeating it every minute. If the message send fails, the date is not marked as announced and the next worker cycle retries it.
+
+Birthday data is separate from Discord and is stored under `$MATADOR_HOME/.state/birthdays.json`. Only administrators may configure the announcement channel or time zone; members can add or remove their own birthday.
