@@ -15,10 +15,12 @@ from .bridge import register_bridge_commands
 from .roles import register_role_commands
 from .role_setup import register_role_setup_commands
 from .utility import register_utility_commands
+from .experience import register_experience_commands
 
 
 _COMMAND_MODULES = (
     register_core_commands,
+    register_experience_commands,
     register_dashboard_commands,
     register_security_commands,
     register_auto_react_commands,
