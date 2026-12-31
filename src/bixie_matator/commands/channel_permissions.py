@@ -44,15 +44,15 @@ CHANNEL_PERMISSION_TABLE: dict[str, tuple[str, int]] = {
 }
 
 _ACTIONS = [
-    "list",
-    "status",
-    "set",
-    "private",
-    "allow-role",
-    "remove-role",
-    "public",
-    "sync-category",
-    "unsync-category",
+    "consultar",
+    "estado",
+    "cambiar",
+    "privatizar",
+    "autorizar-rol",
+    "retirar-rol",
+    "hacer-publico",
+    "sincronizar-categoria",
+    "dejar-de-sincronizar",
 ]
 _STATE_LOCK = threading.RLock()
 
@@ -818,13 +818,17 @@ def register_channel_permission_commands(bot: Bot) -> None:
                 "name": "permission",
                 "about": "Permiso que quieres modificar",
                 "kind": "text",
-                "choices": list(CHANNEL_PERMISSION_TABLE),
+                "choices": [
+                    "ver_canal", "enviar_mensajes", "leer_historial", "adjuntar_archivos",
+                    "anadir_reacciones", "mencionar_a_todos", "gestionar_mensajes",
+                    "gestionar_canal", "crear_invitaciones",
+                ],
             },
             {
                 "name": "mode",
                 "about": "Permitir, denegar o heredar este permiso",
                 "kind": "text",
-                "choices": ["allow", "deny", "inherit"],
+                "choices": ["permitir", "denegar", "heredar"],
             },
         ],
     )
@@ -844,7 +848,14 @@ def register_channel_permission_commands(bot: Bot) -> None:
         if not channel_record:
             await interaction.reply("Ese canal no pertenece a la caché actual de este servidor de Matator.", private=True)
             return
-        action_value = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action_value = {
+            "consultar": "list", "estado": "status", "cambiar": "set",
+            "privatizar": "private", "autorizar-rol": "allow-role",
+            "retirar-rol": "remove-role", "hacer-publico": "public",
+            "sincronizar-categoria": "sync-category",
+            "dejar-de-sincronizar": "unsync-category",
+        }.get(action_raw, action_raw)
         if action_value not in _ACTIONS:
             await interaction.reply("Selecciona una acción válida para los permisos del canal.", private=True)
             return
@@ -897,8 +908,16 @@ def register_channel_permission_commands(bot: Bot) -> None:
             if role_id != server_id and not _role_record(bot, server_id, role_id):
                 await interaction.reply("Selecciona un rol que exista en este servidor de Matator.", private=True)
                 return
-            permission_key = str(permission or "").strip().casefold()
-            mode_value = str(mode or "").strip().casefold()
+            permission_raw = str(permission or "").strip().casefold()
+            permission_key = {
+                "ver_canal": "view_channel", "enviar_mensajes": "send_messages",
+                "leer_historial": "read_history", "adjuntar_archivos": "attach_files",
+                "anadir_reacciones": "add_reactions", "añadir_reacciones": "add_reactions",
+                "mencionar_a_todos": "mention_everyone", "gestionar_mensajes": "manage_messages",
+                "gestionar_canal": "manage_channel", "crear_invitaciones": "create_invites",
+            }.get(permission_raw, permission_raw)
+            mode_raw = str(mode or "").strip().casefold()
+            mode_value = {"permitir": "allow", "denegar": "deny", "heredar": "inherit"}.get(mode_raw, mode_raw)
             if permission_key not in CHANNEL_PERMISSION_TABLE or mode_value not in {"allow", "deny", "inherit"}:
                 await interaction.reply(
                     "Selecciona un permiso de la lista y elige permitir, denegar o heredar.",
