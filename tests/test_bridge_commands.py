@@ -58,7 +58,7 @@ class BridgeCommandTests(unittest.TestCase):
             data={"server_id": "another-server"},
             channel=SimpleNamespace(server_id="another-server", kind="text"),
         )
-        with self.assertRaisesRegex(ValueError, "different server"):
+        with self.assertRaisesRegex(ValueError, "servidor diferente"):
             _resolve_interaction_channel_id(interaction, "131752838555500544")
 
     def test_rejects_non_text_interaction_channel(self):
@@ -67,7 +67,7 @@ class BridgeCommandTests(unittest.TestCase):
             data={"server_id": "131752838555500544"},
             channel=SimpleNamespace(server_id="131752838555500544", kind="voice"),
         )
-        with self.assertRaisesRegex(ValueError, "regular text channel"):
+        with self.assertRaisesRegex(ValueError, "canal de texto normal"):
             _resolve_interaction_channel_id(interaction, "131752838555500544")
 
     def test_requires_bridge_setup_to_run_inside_a_channel(self):
