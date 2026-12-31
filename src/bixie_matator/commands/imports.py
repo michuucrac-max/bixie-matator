@@ -175,11 +175,11 @@ def register_import_commands(bot: Bot) -> None:
                 timeout=240,
             ) as session:
                 invite_url = await session.ask(
-                    "1/2 · Paste the Servidor de Discord invite link.",
+                    "1/2 · Pega el enlace de invitación del servidor de Discord.",
                     max_length=300,
                 )
                 source_guild_id = await session.ask(
-                    "2/2 · Enter the matching Servidor de Discord ID.",
+                    "2/2 · Escribe el ID correspondiente del servidor de Discord.",
                     max_length=30,
                 )
                 if not invite_url or not source_guild_id:
@@ -202,21 +202,21 @@ def register_import_commands(bot: Bot) -> None:
                 counts = _snapshot_counts(snapshot)
                 source_name = str(snapshot["guild"].get("name") or "Servidor de Discord")
                 preview = (
-                    f"**Source:** {source_name}\n"
-                    f"**Servidor de Discord ID:** {source_guild_id}\n"
-                    "**Destination:** this Matator server\n\n"
-                    "**Import preview**\n"
-                    f"• {counts['categories']} categories\n"
-                    f"• {counts['channels'] - counts['categories']} channels\n"
+                    f"**Origen:** {source_name}\n"
+                    f"**ID del servidor de Discord:** {source_guild_id}\n"
+                    "**Destino:** este servidor Matator\n\n"
+                    "**Vista previa de la importación**\n"
+                    f"• {counts['categories']} categorías\n"
+                    f"• {counts['channels'] - counts['categories']} canales\n"
                     f"• {counts['roles']} roles\n"
-                    f"• {counts['colours']} role colours to translate\n"
-                    "• Channel permissions: not imported (Matator defaults apply)\n\n"
-                    "Bixie has verified that it is a member of the Servidor de Discord and has Administrator there. "
+                    f"• {counts['colours']} colores de roles por traducir\n"
+                    "• Permisos por canal: no se importan (se aplican los valores predeterminados de Matator)\n\n"
+                    "Bixie verificó que forma parte del servidor de Discord y que tiene permisos de Administrador. "
                     "Los permisos de roles se traducen, pero no se copian las excepciones de permisos específicas de cada canal. "
                     "Los canales y categorías nuevos utilizan los permisos predeterminados de Matator; revísalos antes de abrir el servidor. "
                     "No se copiarán miembros, mensajes ni hilos. El importador recuerda los ID de Matator que crea, "
-                    "so re-running /import updates and reorders those resources instead of creating a second set. "
-                    "Unrelated Matator resources will be retained."
+                    "por lo que volver a ejecutar /import actualiza y reordena esos recursos en lugar de crear un segundo conjunto. "
+                    "Los recursos de Matator que no estén relacionados se conservarán."
                 )
                 await bot.messages.send(
                     session.channel_id,
@@ -316,19 +316,19 @@ def register_import_commands(bot: Bot) -> None:
             return
 
         summary = (
-            "**Discord import finished**\n"
-            f"Roles created: {report['roles_created']}\n"
-            f"Existing roles updated: {report['roles_updated']}\n"
-            f"Source roles not matched (not recreated): {report['roles_missing']}\n"
+            "**Importación de Discord finalizada**\n"
+            f"Roles creados: {report['roles_created']}\n"
+            f"Roles existentes actualizados: {report['roles_updated']}\n"
+            f"Roles de origen sin correspondencia (no recreados): {report['roles_missing']}\n"
             f"Orden de roles corregido: {'Sí' if report['roles_reordered'] else 'No'}\n"
-            f"Channels created: {report['channels_created']} "
-            f"(including {report['categories_created']} categories)\n"
-            f"Existing channels updated: {report['channels_updated']} "
-            f"(including {report['categories_updated']} categories)\n"
+            f"Canales creados: {report['channels_created']} "
+            f"(incluidas {report['categories_created']} categorías)\n"
+            f"Canales existentes actualizados: {report['channels_updated']} "
+            f"(incluidas {report['categories_updated']} categorías)\n"
             f"Jerarquía y orden de canales corregidos: {'Sí' if report['channels_reordered'] else 'No'}\n"
             "Excepciones de permisos por canal copiadas: No (se aplican los valores predeterminados de Matator)\n"
-            f"Role colour values sent to Matador: {report['role_colours_sent']}\n"
-            f"Role colours skipped by Matador: {report['role_colours_skipped']}\n"
+            f"Colores de roles enviados a Matator: {report['role_colours_sent']}\n"
+            f"Colores de roles omitidos por Matator: {report['role_colours_skipped']}\n"
             f"Bits de permisos de roles no compatibles omitidos: {report['unsupported_permissions']}\n"
             f"Canales sin su categoría de origen: {report['channels_without_parent']}\n"
             f"Recursos omitidos o fallidos: {report['failed_resources']}\n\n"
