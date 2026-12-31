@@ -2186,9 +2186,9 @@ def register_community_commands(bot: Bot) -> None:
                 await bot.messages.send(dm_id, f"Se canceló la configuración de {label}.")
         except ChatInputBusy as error:
             if dm_id:
-                await bot.messages.send(dm_id, str(error))
+                await bot.messages.send(dm_id, "Ya hay otra entrada de texto en curso. Termina la anterior e inténtalo de nuevo.")
             else:
-                await interaction.edit(str(error))
+                await interaction.edit("No se pudo continuar con el envío privado. Inténtalo de nuevo.")
         except ChatInputTimeout:
             if dm_id:
                 await bot.messages.send(dm_id, f"La configuración de {label} venció porque no se recibió una respuesta.")
