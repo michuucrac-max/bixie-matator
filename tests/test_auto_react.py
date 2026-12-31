@@ -117,6 +117,22 @@ class AutoReactTests(unittest.TestCase):
             asyncio.run(event(message))
         self.assertEqual(self.bot.messages.reactions, [])
 
+    def test_event_resolves_server_from_cached_channel_when_server_id_is_omitted(self):
+        self.bot.cache.servers["server-1"]["channels"][0].pop("server_id", None)
+        auto_react_module._change_server("server-1", lambda rules: rules.append({
+            "channel_id": "general",
+            "emoji": "💜",
+            "keyword": "",
+        }))
+        event = self.bot._events["MESSAGE_CREATE"][0]
+        asyncio.run(event({
+            "id": "message-cache-fallback",
+            "channel_id": "general",
+            "content": "hello",
+            "author": {"id": "member-1"},
+        }))
+        self.assertEqual(self.bot.messages.reactions, [("general", "message-cache-fallback", "💜")])
+
     def test_remove_rule_and_list_are_functional(self):
         auto_react_module._change_server("server-1", lambda rules: rules.append({
             "channel_id": "general",
