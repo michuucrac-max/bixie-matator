@@ -233,11 +233,11 @@ def register_import_commands(bot: Bot) -> None:
         except ChatInputCancelled:
             await bot.messages.send(channel_id, "Se canceló la importación de Discord.")
         except ChatInputBusy as error:
-            await interaction.reply(str(error), private=True)
+            await interaction.reply("Ya hay otra entrada de texto en curso. Termina la anterior e inténtalo de nuevo.", private=True)
         except ChatInputTimeout:
             await bot.messages.send(channel_id, "La configuración de importación de Discord venció porque no se recibió una respuesta.")
         except (ChatInputError, ValueError, DiscordImportError) as error:
-            await bot.messages.send(channel_id, "No se pudo continuar con la importación de Discord: " + str(error)[:500])
+            await bot.messages.send(channel_id, "No se pudo continuar con la importación de Discord. Revisa la invitación, el ID y los permisos del servidor.")
         except Exception:
             log.exception("No se pudo preparar la importación del servidor de Discord.")
             await bot.messages.send(channel_id, "No se pudo preparar la vista previa de la importación de Discord. Revisa el registro del proceso de Matator.")
