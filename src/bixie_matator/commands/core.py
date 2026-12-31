@@ -59,6 +59,8 @@ def register_core_commands(bot: Bot) -> None:
             "/roles — Lista los roles del servidor.\n"
             "/role-setup — Crea un panel de roles por reacciones.\n"
             "/role-schedule — Programa altas o bajas de roles seguros.\n"
+            "/channel-template — Crea conjuntos de canales predefinidos.\n"
+            "/role-template — Crea conjuntos de roles con permisos seguros.\n"
             "/autorole-add — Configura un rol automático para nuevos miembros.\n"
             "/autorole-remove — Retira un rol de la lista de autoroles.\n"
             "/autorole-list — Consulta los autoroles configurados.\n"
