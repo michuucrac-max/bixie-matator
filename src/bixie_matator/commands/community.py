@@ -478,7 +478,7 @@ def _schedule_button_word_hide(interaction: Any, nonce: str) -> None:
             return
         try:
             await interaction.edit(
-                "The word is hidden. Select its letters in the original order.",
+                "The word is hidden. Select its letters from the dropdown in the original order.",
                 menus=_captcha_menu(nonce, current.get("choices", [])),
                 buttons=[],
             )
@@ -1081,7 +1081,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
             await interaction.reply(
                 f"**CAPTCHA TEST · {panel.get('name') or 'Verification panel'}**\n"
-                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; rebuild it using the buttons.\n"
+                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; rebuild it using the dropdown.\n"
                 "Passing this test will not assign a role.",
                 menus=_captcha_menu(nonce, challenge["choices"]),
                 buttons=[],
@@ -1385,8 +1385,8 @@ def register_community_commands(bot: Bot) -> None:
             _change_server(server_id, clear_verification)
             await interaction.update(
                 cards=_community_card("CAPTCHA verification disabled", "All active verification panels have been disabled. Their old messages no longer grant roles."),
-                buttons=[{"id": f"bixie_community_navigation:{token}:back", "label": "Back"}],
-                menus=[],
+                menus=_community_navigation_menu(token, [("back", "Back to community setup")]),
+                buttons=[],
             )
             return
         if action == "activity_event":
@@ -1949,7 +1949,7 @@ def register_community_commands(bot: Bot) -> None:
             _ACTIVE_CAPTCHAS[nonce] = challenge
             _ACTIVE_CAPTCHA_KEYS[key] = nonce
             await interaction.reply(
-                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; then rebuild it using the buttons in the correct order.",
+                f"Memorise this word: **{challenge['word']}**. It will disappear shortly; then rebuild it using the dropdown in the correct order.",
                 menus=_captcha_menu(nonce, challenge["choices"]),
                 buttons=[],
                 private=True,
@@ -2002,7 +2002,7 @@ def register_community_commands(bot: Bot) -> None:
         try:
             index = int(choice_raw)
         except ValueError:
-            await interaction.reply("That CAPTCHA button is not valid.", private=True)
+            await interaction.reply("That CAPTCHA dropdown choice is not valid.", private=True)
             return
         choices = challenge.get("choices", [])
         sequence = challenge.get("sequence", [])
