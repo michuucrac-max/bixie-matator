@@ -49,6 +49,7 @@ def register_core_commands(bot: Bot) -> None:
             "/community-test — Prueba funciones comunitarias y ejecuta diagnósticos.\n"
             "/suggest — Envía una sugerencia.\n"
             "/introduce — Publica una presentación.\n"
+            "/birthday — Guarda o elimina tu cumpleaños y configura avisos.\n"
             "/embed — Abre el editor de tarjetas nativas.\n"
             "/role-create — Crea un rol con permisos seguros.\n"
             "/role-rename — Cambia el nombre de un rol.\n"
