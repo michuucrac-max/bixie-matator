@@ -596,31 +596,33 @@ async def _show_dashboard(interaction: Any, token: str, *, update: bool = True) 
         await interaction.reply(cards=cards, menus=menu, private=True)
 
 
+def _community_navigation_menu(token: str, choices: list[tuple[str, str]]) -> list[dict[str, Any]]:
+    return [{
+        "id": f"bixie_community_navigation:{token}",
+        "hint": "Choose a community setup action",
+        "choices": [{"value": value, "label": label} for value, label in choices],
+    }]
+
+
 async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -> None:
     section = str(session.get("section") or "")
     config = _server_config(str(session["server_id"]))
-    navigation_id = f"bixie_community_navigation:{token}"
-
     if section == "verification":
         panels = _verification_panels(config)
-        summary = "\n".join(
+        summary = "\\n".join(
             f"• {item.get('name') or 'CAPTCHA panel'} — {item.get('method', 'buttons')} — "
             f"{item.get('role_name') or 'verified role'}"
             for item in panels
         ) or "No CAPTCHA panels are configured yet."
-        menus = [{
-            "id": navigation_id,
-            "hint": "Choose a verification action",
-            "choices": [
-                {"value": "verification_new", "label": "Create CAPTCHA panel"},
-                {"value": "verification_disable_all", "label": "Disable all panels"},
-                {"value": "back", "label": "Back to sections"},
-            ],
-        }]
+        menus = _community_navigation_menu(token, [
+            ("verification_new", "Create CAPTCHA panel"),
+            ("verification_disable_all", "Disable all panels"),
+            ("back", "Back to community setup"),
+        ])
         if panels:
             menus.append({
                 "id": f"bixie_community_panel_manage:{token}",
-                "hint": "Manage an existing panel",
+                "hint": "Choose a CAPTCHA panel to manage",
                 "choices": [
                     {"value": str(item.get("id")), "label": str(item.get("name") or "CAPTCHA panel")[:80]}
                     for item in panels[:25]
@@ -630,7 +632,7 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
             cards=_community_card(
                 "Community Setup · CAPTCHA verification",
                 "Each panel has its own channel, safe role, challenge method, expiry and attempt limit. "
-                "Members must complete the challenge before Bixie assigns the verified role.\n\n" + summary,
+                "Members must complete the challenge before Bixie assigns the verified role.\\n\\n" + summary,
             ),
             menus=menus,
             buttons=[],
@@ -640,8 +642,8 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
     descriptions = {
         "welcome": "Send an automatic message when a member joins. Placeholders: {user}, {user_id}, {server}.",
         "farewell": "Send an automatic message when a member leaves. The leave event reliably provides {user_id} and {server}.",
-        "suggestions": "Choose where members can submit suggestions. Submissions are published in the configured community channel.",
-        "introductions": "Choose where members can publish an introduction after writing it in chat.",
+        "suggestions": "Choose where members can submit private suggestions. Voting and moderator decisions are handled on each suggestion card.",
+        "introductions": "Choose where members can publish an introduction. Their answers are collected privately in a direct message.",
         "activities": "Create a native Matator poll, schedule a server event or publish an announcement.",
     }
     labels = {
@@ -654,16 +656,12 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
     if section == "activities":
         await interaction.update(
             cards=_community_card(labels[section], descriptions[section]),
-            menus=[{
-                "id": navigation_id,
-                "hint": "Choose a community activity",
-                "choices": [
-                    {"value": "activity_poll", "label": "Create poll"},
-                    {"value": "activity_event", "label": "Create server event"},
-                    {"value": "activity_announce", "label": "Publish announcement"},
-                    {"value": "back", "label": "Back to sections"},
-                ],
-            }],
+            menus=_community_navigation_menu(token, [
+                ("activity_poll", "Create poll"),
+                ("activity_event", "Create event"),
+                ("activity_announce", "Publish announcement"),
+                ("back", "Back"),
+            ]),
             buttons=[],
         )
         return
@@ -685,18 +683,15 @@ async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -
                 break
     status = f"Currently enabled in {channel_name}." if channel_id else "Not configured."
     await interaction.update(
-        cards=_community_card(labels.get(section, "Community"), descriptions.get(section, "") + "\n\n" + status),
-        menus=[{
-            "id": navigation_id,
-            "hint": "Choose what to do",
-            "choices": [
-                {"value": "configure", "label": "Configure"},
-                {"value": "disable", "label": "Disable"},
-                {"value": "back", "label": "Back to sections"},
-            ],
-        }],
+        cards=_community_card(labels.get(section, "Community"), descriptions.get(section, "") + "\\n\\n" + status),
+        menus=_community_navigation_menu(token, [
+            ("configure", "Configure"),
+            ("disable", "Disable"),
+            ("back", "Back"),
+        ]),
         buttons=[],
     )
+
 
 async def _start_channel_picker(interaction: Any, bot: Any, kind: str, **values: Any) -> None:
     server_id = _interaction_server_id(interaction)
