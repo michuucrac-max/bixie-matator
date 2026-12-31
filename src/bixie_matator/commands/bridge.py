@@ -504,7 +504,7 @@ def register_bridge_commands(bot: Bot) -> None:
                 "Estado de Bixie Relay\n"
                 "Canal de Matator: " + str(config["matator_channel_id"]) + "\n"
                 "ID del servidor de Discord: " + str(config["discord_server_id"]) + "\n"
-                "Connection: " + status_text + "\n"
+                "Conexión: " + status_text + "\n"
                 "Tiempo de espera: 5 segundos por usuario",
                 private=True,
             )
