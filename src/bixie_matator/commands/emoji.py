@@ -139,7 +139,7 @@ def register_emoji_commands(bot: Bot) -> None:
             return
 
         if action_value != "add":
-            await interaction.reply("Choose action consultar, añadir o eliminar.", private=True)
+            await interaction.reply("Selecciona consultar, añadir o eliminar.", private=True)
             return
         emoji_name = _normalise_emoji_name(name)
         if not emoji_name:
@@ -166,7 +166,7 @@ def register_emoji_commands(bot: Bot) -> None:
             await bot.messages.send(
                 dm_id,
                 "Adjunta exactamente una imagen PNG, JPEG, WebP o GIF para el emoji. "
-                "The image limit is 5 MiB. Type cancel to stop.",
+                "El límite de tamaño de la imagen es de 5 MiB. Escribe cancelar para detener el proceso.",
             )
             message = await bot.wait_for(
                 "MESSAGE_CREATE",
@@ -193,21 +193,21 @@ def register_emoji_commands(bot: Bot) -> None:
             filename = str(file_info.get("name") or "emoji-image")
             image_type = str(file_info.get("kind") or "").casefold()
             if image_type not in _ALLOWED_IMAGE_TYPES:
-                raise ValueError("Only PNG, JPEG, WebP and GIF images are supported.")
+                raise ValueError("Solo se admiten imágenes PNG, JPEG, WebP y GIF.")
             try:
                 declared_size = int(file_info.get("size") or 0)
             except (TypeError, ValueError):
                 declared_size = 0
             if declared_size > MAX_EMOJI_IMAGE_BYTES:
-                raise ValueError("The emoji image must be 5 MiB or smaller.")
+                raise ValueError("La imagen del emoji debe ocupar 5 MiB o menos.")
             if not file_id:
-                raise ValueError("The uploaded image did not include a Matador file ID.")
+                raise ValueError("La imagen enviada no incluye un ID de archivo de Matator.")
 
             image_bytes = await bot.files.get(file_id, filename)
             if not isinstance(image_bytes, (bytes, bytearray)):
-                raise ValueError("Matador did not return readable image bytes.")
+                raise ValueError("Matator no devolvió los datos legibles de la imagen.")
             if len(image_bytes) > MAX_EMOJI_IMAGE_BYTES:
-                raise ValueError("The emoji image must be 5 MiB or smaller.")
+                raise ValueError("La imagen del emoji debe ocupar 5 MiB o menos.")
 
             media_response = await bot.files.upload_media(bytes(image_bytes), image_type)
             picture = _picture_name(media_response)
@@ -215,7 +215,7 @@ def register_emoji_commands(bot: Bot) -> None:
             await bot.messages.send(
                 dm_id,
                 f"Matator aceptó el nuevo emoji **:{emoji_name}:**. "
-                "The server emoji cache will refresh through SERVER_UPDATE.",
+                "La caché de emojis del servidor se actualizará mediante SERVER_UPDATE.",
             )
             await interaction.edit(
                 f"Matator aceptó **:{emoji_name}:**. La caché del servidor se actualizará mediante SERVER_UPDATE."
