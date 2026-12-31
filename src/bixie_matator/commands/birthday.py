@@ -226,7 +226,15 @@ def register_birthday_commands(bot: Bot) -> None:
         if not server_id:
             await interaction.reply("Se necesita un contexto de servidor Matator.", private=True)
             return
-        action_value = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action_value = {
+            "guardar": "set",
+            "eliminar": "remove",
+            "consultar": "status",
+            "configurar-canal": "set-channel",
+            "borrar-canal": "clear-channel",
+            "configurar-zona-horaria": "set-timezone",
+        }.get(action_raw, action_raw)
 
         if action_value == "set":
             month_day = _parse_month_day(date)
