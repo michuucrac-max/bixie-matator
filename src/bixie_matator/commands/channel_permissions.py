@@ -799,7 +799,208 @@ async def _set_channel_permission(
 
 
 def register_channel_permission_commands(bot: Bot) -> None:
-    """Register category-permission propagation; management lives in /dashboard."""
+    """Register the channel permission table, private channels and category sync."""
+
+    @bot.command(
+        "channel-permissions",
+        "Consulta y cambia permisos por canal, acceso privado por roles y herencia de categorías",
+        options=[
+            {
+                "name": "action",
+                "about": "Consultar, cambiar permisos, privatizar, restaurar y sincronizar categorías",
+                "kind": "text",
+                "required": True,
+                "choices": _ACTIONS,
+            },
+            {"name": "channel", "about": "Canal o categoría cuyos permisos quieres modificar", "kind": "channel", "required": True},
+            {"name": "role", "about": "Rol al que se aplicará el cambio o el acceso privado", "kind": "role"},
+            {
+                "name": "permission",
+                "about": "Permiso que quieres modificar",
+                "kind": "text",
+                "choices": list(CHANNEL_PERMISSION_TABLE),
+            },
+            {
+                "name": "mode",
+                "about": "Permitir, denegar o heredar este permiso",
+                "kind": "text",
+                "choices": ["allow", "deny", "inherit"],
+            },
+        ],
+    )
+    async def channel_permissions(interaction, action, channel=None, role=None, permission=None, mode=None):
+        server_id = _authorise(interaction)
+        if not server_id:
+            await interaction.reply(
+                "Necesitas un servidor Matator verificado y el permiso Administrador o Gestionar canales.",
+                private=True,
+            )
+            return
+        channel_id = extract_option_id(channel)
+        if not channel_id:
+            await interaction.reply("Selecciona un canal o categoría de este servidor de Matator.", private=True)
+            return
+        channel_record = _channel_record(bot, server_id, channel_id)
+        if not channel_record:
+            await interaction.reply("Ese canal no pertenece a la caché actual de este servidor de Matator.", private=True)
+            return
+        action_value = str(action or "").strip().casefold()
+        if action_value not in _ACTIONS:
+            await interaction.reply("Selecciona una acción válida para los permisos del canal.", private=True)
+            return
+
+        if action_value == "list":
+            rows = [
+                f"• `{key}` — {label}"
+                for key, (label, _bit) in CHANNEL_PERMISSION_TABLE.items()
+            ]
+            await interaction.reply(
+                f"**Channel permission table · {_channel_label(channel_record)}**\n"
+                + "\n".join(rows)
+                + "\n\nUse action:set with a role, permission and mode. "
+                "Sin seleccionar un rol, la regla se aplica a @everyone.",
+                private=True,
+            )
+            return
+
+        if action_value == "status":
+            role_id = extract_option_id(role) or server_id
+            role_record = _role_record(bot, server_id, role_id)
+            if not role_record:
+                await interaction.reply("Selecciona un rol que exista en este servidor de Matator.", private=True)
+                return
+            target_name = str(role_record.get("name") or "@everyone")[:70]
+            rows = _display_table(_channel_overwrites(channel_record), role_id)
+            private = _read_state()["private_channels"].get(channel_id)
+            sync = _read_state()["synced_channels"].get(channel_id)
+            notes = []
+            if isinstance(private, Mapping):
+                names = []
+                for allowed_id in private.get("allowed_roles", []):
+                    record = _role_record(bot, server_id, str(allowed_id))
+                    names.append(str(record.get("name") if record else allowed_id))
+                notes.append("Canal privado · roles autorizados: " + (", ".join(names) or "ninguno"))
+            if isinstance(sync, Mapping):
+                category = _channel_record(bot, server_id, str(sync.get("category_id") or ""))
+                notes.append("Sincronizado con la categoría " + (_channel_label(category) if category else str(sync.get("category_id"))))
+            await interaction.reply(
+                f"**Channel permissions · {_channel_label(channel_record)}**\n"
+                f"Target: **{target_name}**\n"
+                + "\n".join(rows)
+                + (("\n\n" + "\n".join(notes)) if notes else ""),
+                private=True,
+            )
+            return
+
+        if action_value == "set":
+            role_id = extract_option_id(role) or server_id
+            if role_id != server_id and not _role_record(bot, server_id, role_id):
+                await interaction.reply("Selecciona un rol que exista en este servidor de Matator.", private=True)
+                return
+            permission_key = str(permission or "").strip().casefold()
+            mode_value = str(mode or "").strip().casefold()
+            if permission_key not in CHANNEL_PERMISSION_TABLE or mode_value not in {"allow", "deny", "inherit"}:
+                await interaction.reply(
+                    "Selecciona un permiso de la lista y elige permitir, denegar o heredar.",
+                    private=True,
+                )
+                return
+            await interaction.wait(content="Updating channel permissions…", private=True)
+            try:
+                await _set_channel_permission(
+                    bot, server_id, channel_id, channel_record, role_id, permission_key, mode_value
+                )
+            except ApiError as error:
+                log.warning("Matador rejected channel permission update (HTTP %s).", error.status)
+                await interaction.edit(f"Matador rejected the channel permission update (HTTP {error.status}).")
+                return
+            except Exception as error:
+                log.exception("Could not update a Matator channel permission.")
+                await interaction.edit(str(error) or "The channel permission could not be updated.")
+                return
+            target = _role_record(bot, server_id, role_id)
+            target_name = str(target.get("name") or "@everyone") if target else "@everyone"
+            label = CHANNEL_PERMISSION_TABLE[permission_key][0]
+            await interaction.edit(f"**{label}** for **{target_name}** is now **{mode_value.upper()}** in {_channel_label(channel_record)}.")
+            return
+
+        if action_value in {"private", "allow-role", "remove-role"}:
+            role_id = extract_option_id(role)
+            if not role_id or not _role_record(bot, server_id, role_id) or role_id == server_id:
+                await interaction.reply("Choose an existing non-@everyone role for private channel access.", private=True)
+                return
+            await interaction.wait(content="Updating private channel access…", private=True)
+            try:
+                if action_value == "private":
+                    await _apply_private_channel(bot, server_id, channel_id, channel_record, role_id)
+                    result_text = "El canal ahora es privado. Solo los roles autorizados podrán verlo (los administradores pueden conservar el acceso)."
+                elif action_value == "allow-role":
+                    await _allow_private_role(bot, server_id, channel_id, channel_record, role_id)
+                    result_text = "El rol seleccionado ya puede ver este canal privado."
+                else:
+                    await _remove_private_role(bot, server_id, channel_id, channel_record, role_id)
+                    result_text = "Se retiró el rol seleccionado de la lista de acceso del canal privado."
+            except ApiError as error:
+                log.warning("Matador rejected private channel access update (HTTP %s).", error.status)
+                await interaction.edit(f"Matador rejected the private channel update (HTTP {error.status}).")
+                return
+            except Exception as error:
+                log.exception("Could not update private Matator channel access.")
+                await interaction.edit("Bixie could not finish the private-channel update. Check the channel permissions before retrying.")
+                return
+            await interaction.edit(result_text)
+            return
+
+        if action_value == "public":
+            await interaction.wait(content="Restoring channel visibility…", private=True)
+            try:
+                await _restore_public_channel(bot, server_id, channel_id)
+            except ApiError as error:
+                log.warning("Matador rejected public channel restore (HTTP %s).", error.status)
+                await interaction.edit(f"Matador rejected the public channel restore (HTTP {error.status}).")
+                return
+            except Exception as error:
+                log.exception("Could not restore previous public channel permissions.")
+                await interaction.edit(str(error) or "The channel could not be returned to its previous permission state.")
+                return
+            await interaction.edit("Se restauraron las reglas de visibilidad anteriores y se eliminó la lista de acceso privado.")
+            return
+
+        if action_value == "sync-category":
+            parent_id = str(channel_record.get("parent_id") or "")
+            category = _channel_record(bot, server_id, parent_id) if parent_id else None
+            if not category or str(category.get("kind") or "").casefold() != "category":
+                await interaction.reply("Este canal no está dentro de una categoría disponible en la caché, así que no hay permisos que sincronizar.", private=True)
+                return
+            if channel_id in _read_state()["private_channels"]:
+                await interaction.reply("Restaura primero la visibilidad anterior del canal antes de sincronizarlo con una categoría.", private=True)
+                return
+            await interaction.wait(content="Syncing channel permissions with its category…", private=True)
+            try:
+                await _copy_category_overwrites(bot, server_id, parent_id, channel_id)
+                _change_state(lambda state: state["synced_channels"].update({
+                    channel_id: {"server_id": server_id, "category_id": parent_id},
+                }))
+            except ApiError as error:
+                log.warning("Matador rejected category permission sync (HTTP %s).", error.status)
+                await interaction.edit(f"Matador rejected category permission sync (HTTP {error.status}).")
+                return
+            except Exception as error:
+                log.exception("Could not sync child channel permissions with its category.")
+                await interaction.edit(str(error) or "Category permissions could not be synced.")
+                return
+            await interaction.edit("The channel now follows its category's permission overwrites. Category changes will be copied to this channel when Matador reports the category update.")
+            return
+
+        if action_value == "unsync-category":
+            existed = channel_id in _read_state()["synced_channels"]
+            _change_state(lambda state: state["synced_channels"].pop(channel_id, None))
+            await interaction.reply(
+                "Se desactivó la sincronización. Los permisos actuales del canal no cambiaron."
+                if existed else "Este canal no estaba registrado para sincronizarse con una categoría.",
+                private=True,
+            )
+            return
 
     @bot.on("CHANNEL_CREATE")
     async def on_channel_change(event):
@@ -840,25 +1041,11 @@ def register_channel_permission_commands(bot: Bot) -> None:
                     break
 
 
-
-
-
 __all__ = [
     "CHANNEL_PERMISSION_TABLE",
     "MANAGE_CHANNELS_PERMISSION",
     "_apply_private_channel",
     "_copy_category_overwrites",
-    "_channel_record",
-    "_channel_overwrites",
-    "_display_table",
-    "_role_record",
-    "_server_cache",
-    "_set_channel_permission",
-    "_apply_private_channel",
-    "_allow_private_role",
-    "_remove_private_role",
-    "_restore_public_channel",
-    "_change_state",
     "_read_state",
     "register_channel_permission_commands",
 ]
