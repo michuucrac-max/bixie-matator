@@ -74,7 +74,8 @@ def register_emoji_commands(bot: Bot) -> None:
         if not server_id:
             await interaction.reply("Ejecuta /emoji dentro de un servidor Matator.", private=True)
             return
-        action_value = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action_value = {"consultar": "list", "añadir": "add", "eliminar": "delete"}.get(action_raw, action_raw)
         records = _emoji_records(bot, server_id)
 
         if action_value == "list":
