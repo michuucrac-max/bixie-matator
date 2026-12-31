@@ -83,7 +83,11 @@ def _change_server(server_id: str, config: dict[str, Any] | None) -> None:
 def _clean_id(value: Any, label: str) -> str:
     result = str(value or "").strip()
     if not _ID_PATTERN.fullmatch(result):
-        raise ValueError(label + " is not a valid ID.")
+        label_es = {
+            "Matator channel ID": "El ID del canal de Matator",
+            "Discord server ID": "El ID del servidor de Discord",
+        }.get(label, "El identificador")
+        raise ValueError(label_es + " no es válido.")
     return result
 
 
