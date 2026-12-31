@@ -185,8 +185,8 @@ def register_upload_commands(bot: Bot) -> None:
             await interaction.edit(f"Matator rechazó la transferencia de archivos (HTTP {error.status}).")
         except (ValueError, TypeError) as error:
             if dm_id:
-                await bot.messages.send(dm_id, str(error))
-            await interaction.edit(str(error))
+                await bot.messages.send(dm_id, "No se pudo procesar uno de los archivos. Comprueba el formato y el tamaño e inténtalo de nuevo.")
+            await interaction.edit("No se pudo procesar uno de los archivos. Comprueba el formato y el tamaño e inténtalo de nuevo.")
         except Exception:
             log.exception("No se pudo completar una transferencia de archivos de Matator.")
             if dm_id:
