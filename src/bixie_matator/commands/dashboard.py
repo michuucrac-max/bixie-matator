@@ -50,7 +50,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Roles",
         "status": "Disponible parcialmente",
         "text": (
-            "Crear: /role-create\nRenombrar: /role-rename\n"
+            "Lista de roles: /roles\nCrear: /role-create\nRenombrar: /role-rename\n"
             "Asignar: /role-assign\nRetirar: /role-remove\n"
             "Eliminar: /role-delete\nPanel por reacción: /role-setup\n"
             "Autoroles: /autorole-add, /autorole-remove, /autorole-list\n"
