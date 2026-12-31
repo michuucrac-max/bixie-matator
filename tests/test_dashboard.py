@@ -74,6 +74,21 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("/community-setup", card["text"])
         self.assertIn("Honeypot", card["text"])
 
+    def test_section_menu_displays_native_experience_coverage(self):
+        start = FakeInteraction()
+        asyncio.run(self.bot._handlers[("command", "dashboard")](start))
+        token = start.replies[0][1]["menus"][0]["id"].split(":", 1)[1]
+
+        select = FakeInteraction(values=["experience"], argument=token)
+        asyncio.run(self.bot._handlers[("menu", "bixie_dashboard_section")](select))
+
+        card = select.updates[0][1]["cards"][0]
+        self.assertEqual(card["title"], "Experiencia y niveles")
+        self.assertIn("Disponible parcialmente", card["text"])
+        self.assertIn("/rankup", card["text"])
+        self.assertIn("/leaderboard", card["text"])
+        self.assertIn("60 segundos", card["text"])
+
     def test_dashboard_session_cannot_be_used_by_another_user(self):
         start = FakeInteraction()
         asyncio.run(self.bot._handlers[("command", "dashboard")](start))
