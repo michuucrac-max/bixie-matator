@@ -211,10 +211,10 @@ def register_embed_commands(bot: Bot) -> None:
         action = str((getattr(interaction, "values", []) or [""])[0]).casefold()
         if action == "cancel":
             _DRAFTS.pop(token, None)
-            await interaction.update("Embed draft cancelled.", cards=[], menus=[])
+            await interaction.update("Se canceló el borrador de la tarjeta.", cards=[], menus=[])
             return
         if action != "publish":
-            await interaction.reply("Choose Publicar tarjeta or Cancel draft from the dropdown.", private=True)
+            await interaction.reply("Selecciona Publicar tarjeta o Cancelar borrador en el menú.", private=True)
             return
         await interaction.wait(
             content="Publicando la tarjeta…",
