@@ -648,86 +648,77 @@ class CommunityTests(unittest.TestCase):
         self.assertEqual(message["cards"][0]["title"], "Bixie · Embed test")
         self.assertIn("Nothing was published", test.edits[-1][0])
 
-    def test_suggestion_and_introduction_member_flows_remain_simple(self):
+    def test_suggestion_and_introduction_use_private_chat_then_dropdown_actions(self):
         _change_server("server-1", lambda config: config.update({
             "suggestion_channel_id": "suggestions",
             "introduction_channel_id": "introductions",
         }))
         start = self.interaction()
-        asyncio.run(self.bot._handlers[("command", "suggest")](start))
-        suggestion_token = start.forms[-1]["id"].partition(":")[2]
-        submit = self.interaction(
-            argument=suggestion_token,
-            options={"suggestion": "Add a monthly community game night."},
+        with self.chat_input(["Add a monthly community game night."]):
+            asyncio.run(self.bot._handlers[("command", "suggest")](start))
+        suggestion = next(
+            item for item in reversed(self.bot.messages.sent)
+            if item["channel_id"] == "suggestions" and item.get("cards")
         )
-        asyncio.run(self.bot._handlers[("form", "bixie_suggestion_submit")](submit))
-        suggestion = self.bot.messages.sent[-1]
         self.assertEqual(suggestion["channel_id"], "suggestions")
-        self.assertIn("Accept", [button["label"] for button in suggestion["buttons"]])
+        self.assertIn("Submit a vote", suggestion["menus"][0]["hint"])
+        dm_messages = [item for item in self.bot.messages.sent if item["channel_id"] == "dm-member-1"]
+        self.assertTrue(any("monthly community game night" not in item.get("content", "") for item in dm_messages))
+        self.assertTrue(any("submitted" in item.get("content", "").lower() for item in dm_messages))
 
         vote = self.interaction(
             channel_id="suggestions",
-            argument="up",
+            values=["up"],
             message={"id": suggestion["id"]},
             user_id="voter-1",
         )
-        asyncio.run(self.bot._handlers[("button", "bixie_suggestion_vote")](vote))
-        self.assertEqual(vote.updates[-1][1]["buttons"][0]["label"], "👍 1")
+        asyncio.run(self.bot._handlers[("menu", "bixie_suggestion_vote")](vote))
+        self.assertEqual(vote.updates[-1][1]["cards"][0]["fields"][1]["value"], "👍 1  ·  👎 0")
 
         review = self.interaction(
             channel_id="suggestions",
-            argument="accepted",
+            values=["accepted"],
             message={"id": suggestion["id"]},
         )
-        asyncio.run(self.bot._handlers[("button", "bixie_suggestion_review")](review))
-        self.assertEqual(review.updates[-1][1]["buttons"], [])
+        asyncio.run(self.bot._handlers[("menu", "bixie_suggestion_review")](review))
+        self.assertEqual(review.updates[-1][1]["menus"], [])
+        self.assertIn("Accepted", review.updates[-1][1]["cards"][0]["title"])
 
-        intro_start = self.interaction()
-        asyncio.run(self.bot._handlers[("command", "introduce")](intro_start))
-        intro_token = intro_start.forms[-1]["id"].partition(":")[2]
-        intro = self.interaction(
-            argument=intro_token,
-            options={"introduction": "I enjoy community games and drawing."},
-            user_name="Kai",
+        intro_start = self.interaction(user_name="Kai")
+        with self.chat_input(["I enjoy community games and drawing."]):
+            asyncio.run(self.bot._handlers[("command", "introduce")](intro_start))
+        intro_message = next(
+            item for item in reversed(self.bot.messages.sent)
+            if item["channel_id"] == "introductions" and item.get("cards")
         )
-        asyncio.run(self.bot._handlers[("form", "bixie_introduction_submit")](intro))
-        self.assertEqual(self.bot.messages.sent[-1]["channel_id"], "introductions")
-        self.assertEqual(self.bot.messages.sent[-1]["cards"][0]["title"], "Meet Kai")
+        self.assertEqual(intro_message["cards"][0]["title"], "Meet Kai")
+        self.assertEqual(intro_message["cards"][0]["text"], "I enjoy community games and drawing.")
+        intro_dm = [item for item in self.bot.messages.sent if item["channel_id"] == "dm-member-1"]
+        self.assertTrue(any("published" in item.get("content", "").lower() for item in intro_dm))
 
-    def test_activities_setup_publishes_a_native_poll(self):
+    def test_activities_setup_publishes_a_native_poll_from_chat(self):
         session_token, _ = self.begin_section("activities")
-        poll = self.interaction(argument=f"{session_token}:activity_poll")
-        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](poll))
+        poll = self.interaction(argument=session_token, values=["activity_poll"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_navigation")](poll))
         draft_token = poll.updates[-1][1]["menus"][0]["id"].partition(":")[2]
         channel_pick = self.interaction(argument=draft_token, values=["announcements"])
-        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
-        form_token = channel_pick.forms[-1]["id"].partition(":")[2]
-        submit = self.interaction(
-            argument=form_token,
-            options={"question": "Which game next?", "choices": "Chess | Trivia | Drawing", "hours": "48"},
-        )
-        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
+        with self.chat_input(["Which game next?", "Chess | Trivia | Drawing", "48"]):
+            asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
         self.assertEqual(
             self.bot.messages.sent[-1]["poll"],
             {"question": "Which game next?", "choices": ["Chess", "Trivia", "Drawing"], "hours": 48},
         )
 
-    def test_activities_setup_creates_a_scheduled_server_event(self):
+    def test_activities_setup_creates_a_scheduled_server_event_from_chat(self):
         session_token, _ = self.begin_section("activities")
-        create = self.interaction(argument=f"{session_token}:activity_event")
-        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
-        form_token = create.forms[-1]["id"].partition(":")[2]
-
-        submit = self.interaction(
-            argument=form_token,
-            options={
-                "name": "Community game night",
-                "starts": "2030-01-03T18:00:00-05:00",
-                "ends": "2030-01-03T20:00:00-05:00",
-                "place": "General voice room",
-            },
-        )
-        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
+        create = self.interaction(argument=session_token, values=["activity_event"])
+        with self.chat_input([
+            "Community game night",
+            "2030-01-03T18:00:00-05:00",
+            "2030-01-03T20:00:00-05:00",
+            "General voice room",
+        ]):
+            asyncio.run(self.bot._handlers[("menu", "bixie_community_navigation")](create))
         self.assertEqual(self.bot.events.created[0][0], "server-1")
         self.assertEqual(self.bot.events.created[0][1]["name"], "Community game night")
         self.assertGreater(
@@ -735,24 +726,21 @@ class CommunityTests(unittest.TestCase):
             self.bot.events.created[0][1]["starts"],
         )
 
-    def test_activities_setup_publishes_an_announcement_card(self):
+    def test_activities_setup_publishes_an_announcement_card_from_chat(self):
         session_token, _ = self.begin_section("activities")
-        create = self.interaction(argument=f"{session_token}:activity_announce")
-        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        create = self.interaction(argument=session_token, values=["activity_announce"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_navigation")](create))
         draft_token = create.updates[-1][1]["menus"][0]["id"].partition(":")[2]
 
         channel_pick = self.interaction(argument=draft_token, values=["announcements"])
-        asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
-        form_token = channel_pick.forms[-1]["id"].partition(":")[2]
-
-        submit = self.interaction(
-            argument=form_token,
-            options={"title": "Weekend event", "message": "Join us this Saturday."},
+        with self.chat_input(["Weekend event", "Join us this Saturday."]):
+            asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
+        message = next(
+            item for item in reversed(self.bot.messages.sent)
+            if item["channel_id"] == "announcements" and item.get("cards")
         )
-        asyncio.run(self.bot._handlers[("form", "bixie_community_setup_form")](submit))
-        message = self.bot.messages.sent[-1]
-        self.assertEqual(message["channel_id"], "announcements")
         self.assertEqual(message["cards"][0]["title"], "Weekend event")
+        self.assertEqual(message["cards"][0]["text"], "Join us this Saturday.")
 
     def test_aware_datetime_parser(self):
         self.assertEqual(
