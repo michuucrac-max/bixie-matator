@@ -26,7 +26,7 @@ These are external references, not Bixie-owned services. They may change indepen
 
 - [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
 - [Command examples and Spanish meanings](docs/EXAMPLES.md) — practical slash-command examples, form walkthroughs, import checklist, troubleshooting and a small Spanish glossary. Command identifiers remain in English.
-- [Bixie Bridge toolkit](docs/BIXIE_BRIDGE.md) — installation, JavaScript/Python examples, migration preflight, multi-server behaviour, limitations and project links.
+- [Bixie Bridge toolkit](docs/BIXIE_BRIDGE.md) — installation, JavaScript/Python examples, migration preflight, multi-server behaviour, limitations and project links.\n- [Discord → Matator migration map](docs/DISCORD_MATATOR_MIGRATION.md) — complete source catalog, current Matator coverage, native migration rules and pending modules.
 
 ## Current status
 
