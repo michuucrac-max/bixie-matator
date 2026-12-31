@@ -92,6 +92,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Resumen de caché del servidor: /server\n"
             "Importar estructura desde Discord: /import\n"
             "Conectar canales entre plataformas: /bridge\n"
+            "Permisos por canal y categoría: /channel-permissions action:list/status/set\\n"
             "Invitaciones nativas: /invite y /invites\n\n"
             "El directorio público, los bumps globales y la identidad avanzada "
             "del perfil todavía no tienen equivalencia local confirmada."
