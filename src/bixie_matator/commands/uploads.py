@@ -118,9 +118,9 @@ def register_upload_commands(bot: Bot) -> None:
             await bot.messages.send(
                 dm_id,
                 "Envía un mensaje con un máximo de tres archivos adjuntos. "
-                "Bixie will copy them to the selected server channel. "
-                "Each file is limited to 8 MiB and the combined limit is 16 MiB. "
-                "Executable files are not accepted. Type cancel to stop.",
+                "Bixie los copiará al canal seleccionado del servidor. "
+                "Cada archivo puede ocupar hasta 8 MiB y el tamaño total no puede superar los 16 MiB. "
+                "No se admiten archivos ejecutables. Escribe cancelar para detener el proceso.",
             )
 
             message = await bot.wait_for(
@@ -153,18 +153,18 @@ def register_upload_commands(bot: Bot) -> None:
                 file_id = extract_option_id(record.get("id"))
                 name = _safe_filename(record.get("name"))
                 if not file_id:
-                    raise ValueError("One of the attachments did not include a Matador file ID.")
+                    raise ValueError("Uno de los archivos adjuntos no incluye un ID de archivo de Matator.")
                 if PurePath(name).suffix.casefold() in _BLOCKED_EXTENSIONS:
-                    raise ValueError(f"The file {name} has an executable file extension and was not accepted.")
+                    raise ValueError(f"El archivo {name} tiene una extensión ejecutable y no se admite.")
                 raw = await bot.files.get(file_id, name)
                 if not isinstance(raw, (bytes, bytearray)):
-                    raise ValueError(f"Matador did not return readable bytes for {name}.")
+                    raise ValueError(f"Matator no devolvió los datos legibles de {name}.")
                 payload = bytes(raw)
                 if len(payload) > MAX_FILE_BYTES:
-                    raise ValueError(f"The file {name} is larger than 8 MiB.")
+                    raise ValueError(f"El archivo {name} supera los 8 MiB.")
                 total_size += len(payload)
                 if total_size > MAX_TOTAL_BYTES:
-                    raise ValueError("The combined upload is larger than 16 MiB.")
+                    raise ValueError("El tamaño total de los archivos supera los 16 MiB.")
                 attachments.append((name, payload))
 
             await bot.messages.send(
