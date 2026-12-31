@@ -280,7 +280,7 @@ def register_experience_commands(bot: Bot) -> None:
             return
         action_value = str(action or "status").strip().casefold()
         if action_value not in {"status", "enable", "disable", "set-channel", "clear-channel"}:
-            await interaction.reply("Choose estado, activar, pausar, configurar-canal o borrar-canal.", private=True)
+            await interaction.reply("Selecciona estado, activar, pausar, configurar-canal o borrar-canal.", private=True)
             return
         channel_id = extract_option_id(announcement_channel) if announcement_channel is not None else None
         if action_value == "set-channel":
@@ -341,7 +341,7 @@ def register_experience_commands(bot: Bot) -> None:
             )
             return
         if action_value not in {"enable", "disable"}:
-            await interaction.reply("Choose activar, pausar o estado.", private=True)
+            await interaction.reply("Selecciona activar, pausar o estado.", private=True)
             return
         server_id = _authorise_manage_server(interaction)
         if not server_id:
@@ -409,7 +409,7 @@ def register_experience_commands(bot: Bot) -> None:
             key=lambda item: (-item[1], item[0]),
         )[:amount]
         if not ranked:
-            await interaction.reply("There are no experience records yet en este servidor.", private=True)
+            await interaction.reply("Todavía no hay registros de experiencia en este servidor.", private=True)
             return
         lines = []
         for position, (user_id, xp) in enumerate(ranked, start=1):
