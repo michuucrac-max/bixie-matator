@@ -26,10 +26,13 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Configuración: /community-setup\n"
             "Pruebas: /community-test\n"
             "Sugerencias: /suggest\n"
-            "Presentaciones: /introduce\n\n"
+            "Presentaciones: /introduce\n"
+            "Cumpleaños optativos: /birthday action:set, remove o status.\n\n"
             "Incluye bienvenida, despedida, CAPTCHA, sugerencias, presentaciones, "
             "encuestas, eventos y anuncios. Las invitaciones nativas usan /invite y /invites. "
-            "Cumpleaños, sorteos y automatizaciones adicionales siguen pendientes."
+            "Cumpleaños optativos: /birthday action:set, remove, status, set-channel, clear-channel y set-timezone. "
+            "Solo guarda mes y día, permite retirarlo y anuncia en el canal configurado. "
+            "Sorteos y automatizaciones adicionales siguen pendientes."
         ),
     },
     "security": {
