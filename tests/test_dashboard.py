@@ -71,7 +71,8 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(card["title"], "Seguridad")
         self.assertIn("Disponible parcialmente", card["text"])
         self.assertIn("/security-config", card["text"])
-        self.assertIn("/community-setup", card["text"])\n        self.assertIn("Honeypot", card["text"])
+        self.assertIn("/community-setup", card["text"])
+        self.assertIn("Honeypot", card["text"])
 
     def test_dashboard_session_cannot_be_used_by_another_user(self):
         start = FakeInteraction()
