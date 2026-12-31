@@ -1005,7 +1005,7 @@ def register_channel_permission_commands(bot: Bot) -> None:
                 log.exception("Could not sync child channel permissions with its category.")
                 await interaction.edit(str(error) or "No se pudieron sincronizar los permisos de la categoría.")
                 return
-            await interaction.edit("The channel now follows its category's permission overwrites. Category changes will be copied to this channel when Matador reports the category update.")
+            await interaction.edit("El canal ahora sigue los permisos de su categoría. Los cambios de la categoría se copiarán cuando Matator notifique su actualización.")
             return
 
         if action_value == "unsync-category":
