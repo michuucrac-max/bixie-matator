@@ -1017,7 +1017,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
             channel_id,
         )
         await interaction.edit(
-            f"Tu mensaje configurado de {feature} se envió por mensaje directo. "
+            f"Tu mensaje configurado de { {'welcome': 'bienvenida', 'farewell': 'despedida'}.get(feature, feature) } se envió por mensaje directo. "
             f"Se generó con los datos de tu cuenta; el destino habitual es **#{channel_name}**. "
             "No se publicó ningún mensaje de prueba."
         )
@@ -1440,7 +1440,7 @@ def register_community_commands(bot: Bot) -> None:
                 menus=[],
             )
         else:
-            await interaction.reply("That setup step is not recognised.", private=True)
+            await interaction.reply("No se reconoce este paso de configuración.", private=True)
 
     @bot.menu("bixie_community_role")
     async def select_community_role(interaction):
