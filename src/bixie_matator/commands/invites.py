@@ -105,7 +105,7 @@ def register_invite_commands(bot: Bot) -> None:
 
         records = response.get("invites", []) if isinstance(response, Mapping) else response
         if not isinstance(records, list):
-            await interaction.edit("Matator returned an unexpected invite-list response.")
+            await interaction.edit("Matator devolvió una respuesta inesperada al consultar las invitaciones.")
             return
         if not records:
             await interaction.edit("La respuesta de Matator no contiene invitaciones para este servidor.")
