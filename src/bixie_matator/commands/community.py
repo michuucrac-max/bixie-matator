@@ -1115,6 +1115,7 @@ async def _test_community_feature(interaction: Any, bot: Any, server_id: str, fe
         challenge["answer"] = answer
         await interaction.wait(content="Opening a private CAPTCHA test…", private=True)
         dm_id = ""
+        dm_id = ""
         try:
             dm = await bot.dms.open(users=[user_id])
             dm_id = str(dm.get("id") or dm.get("channel_id") or "") if isinstance(dm, Mapping) else ""
@@ -2131,7 +2132,7 @@ def register_community_commands(bot: Bot) -> None:
 
     # ── Member-facing suggestions and introductions ────────────────────────
 
-    async def _open_private_submission(interaction, intro: str, prompt: str, *, label: str) -> tuple[str, str] | None:
+    async def _open_private_submission(interaction, intro: str, prompt: str, *, label: str) -> tuple[str, str, str] | None:
         server_id = _interaction_server_id(interaction)
         user_id = _interaction_user_id(interaction)
         if not server_id or not user_id:
