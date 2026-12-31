@@ -405,11 +405,12 @@ class CommunityTests(unittest.TestCase):
         for letter in challenge["sequence"]:
             choice_index = challenge["choices"].index(letter)
             press = self.interaction(
-                argument=f"{nonce}:{choice_index}",
+                argument=nonce,
+                values=[str(choice_index)],
                 user_id="word-member",
                 channel_id="rules",
             )
-            asyncio.run(self.bot._handlers[("button", "bixie_community_captcha_choice")](press))
+            asyncio.run(self.bot._handlers[("menu", "bixie_community_captcha_choice")](press))
         self.assertEqual(self.bot.members.added, [("server-1", "word-member", "verified")])
         self.assertFalse(community._ACTIVE_CAPTCHAS)
 
@@ -421,11 +422,12 @@ class CommunityTests(unittest.TestCase):
         challenge["ready_at"] = 0
         wrong_index = next(i for i, letter in enumerate(challenge["choices"]) if letter != challenge["sequence"][0])
         press = self.interaction(
-            argument=f"{nonce}:{wrong_index}",
+            argument=nonce,
+            values=[str(wrong_index)],
             user_id="blocked-member",
             channel_id="rules",
         )
-        asyncio.run(self.bot._handlers[("button", "bixie_community_captcha_choice")](press))
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_captcha_choice")](press))
         self.assertFalse(community._ACTIVE_CAPTCHAS)
         self.assertEqual(self.bot.members.added, [])
         self.assertTrue(community._VERIFY_COOLDOWNS)
@@ -445,8 +447,8 @@ class CommunityTests(unittest.TestCase):
 
     def test_privileged_roles_are_not_available_for_verification(self):
         session_token, _ = self.begin_section("verification")
-        create = self.interaction(argument=f"{session_token}:verification_new")
-        asyncio.run(self.bot._handlers[("button", "bixie_community_navigation")](create))
+        create = self.interaction(argument=session_token, values=["verification_new"])
+        asyncio.run(self.bot._handlers[("menu", "bixie_community_navigation")](create))
         draft_token = create.updates[-1][1]["menus"][0]["id"].partition(":")[2]
         channel_pick = self.interaction(argument=draft_token, values=["rules"])
         asyncio.run(self.bot._handlers[("menu", "bixie_community_channel")](channel_pick))
@@ -568,9 +570,10 @@ class CommunityTests(unittest.TestCase):
         challenge["ready_at"] = 0
         for letter in challenge["sequence"]:
             choose = self.interaction(
-                argument=f"{nonce}:{challenge['choices'].index(letter)}",
+                argument=nonce,
+                values=[str(challenge["choices"].index(letter))],
             )
-            asyncio.run(self.bot._handlers[("button", "bixie_community_captcha_choice")](choose))
+            asyncio.run(self.bot._handlers[("menu", "bixie_community_captcha_choice")](choose))
         self.assertEqual(self.bot.members.added, [])
         self.assertIn("no member role was assigned", choose.updates[-1][0].lower())
 
