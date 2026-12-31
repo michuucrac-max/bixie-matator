@@ -32,7 +32,7 @@ class BridgeCommandTests(unittest.TestCase):
         )
         self.assertEqual(
             options[0]["choices"],
-            ["setup", "status", "disconnect"],
+            ["configurar", "estado", "desconectar"],
         )
         self.assertTrue(all(isinstance(choice, str) for choice in options[0]["choices"]))
         self.assertTrue(all(len(str(option.get("about", ""))) <= 100 for option in options))
@@ -75,7 +75,7 @@ class BridgeCommandTests(unittest.TestCase):
             channel_id=None,
             data={"server_id": "131752838555500544"},
         )
-        with self.assertRaisesRegex(ValueError, "Run /bridge setup inside"):
+        with self.assertRaisesRegex(ValueError, "Ejecuta /bridge con la acción configurar"):
             _resolve_interaction_channel_id(interaction, "131752838555500544")
 
     def test_validates_discord_invite_hosts_and_server_ids(self):
