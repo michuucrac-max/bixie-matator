@@ -47,10 +47,10 @@ _SECTIONS: dict[str, dict[str, str]] = {
             "Pruebas: /community-test\n"
             "Sugerencias: /suggest\n"
             "Presentaciones: /introduce\n"
-            "Cumpleaños optativos: /birthday action:set, remove o status.\n\n"
+            "Cumpleaños opcionales: /birthday action:guardar, eliminar o consultar.\n\n"
             "Incluye bienvenida, despedida, CAPTCHA, sugerencias, presentaciones, "
             "encuestas, eventos y anuncios. Las invitaciones nativas usan /invite y /invites. "
-            "Cumpleaños optativos: /birthday action:set, remove, status, set-channel, clear-channel y set-timezone. "
+            "Cumpleaños opcionales: /birthday action:guardar, eliminar, consultar, configurar-canal, borrar-canal y configurar-zona-horaria. "
             "Solo guarda mes y día, permite retirarlo y anuncia en el canal configurado. "
             "Sorteos y automatizaciones adicionales siguen pendientes."
         ),
@@ -59,7 +59,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Seguridad",
         "status": "Disponible parcialmente",
         "text": (
-            "Verificación CAPTCHA: /community-setup y /community-test feature:verification.\n"
+            "Verificación CAPTCHA: /community-setup y /community-test feature:verificación.\n"
             "Filtros nativos: /security y /security-config.\n"
             "Moderación: /mod. Reportes de miembros: /report.\n\n"
             "El motor nativo incluye anti-spam, filtros configurables de enlaces, "
@@ -73,11 +73,11 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Roles",
         "status": "Disponible parcialmente",
         "text": (
-            "Lista de roles: /roles\nPlantillas seguras: /role-template action:list/apply\nCrear: /role-create\nRenombrar: /role-rename\n"
+            "Lista de roles: /roles\nPlantillas seguras: /role-template action:consultar/aplicar\nCrear: /role-create\nRenombrar: /role-rename\n"
             "Asignar: /role-assign\nRetirar: /role-remove\n"
             "Eliminar: /role-delete\nPanel por reacción: /role-setup\n"
             "Autoroles: /autorole-add, /autorole-remove, /autorole-list\n"
-            "Roles programados: /role-schedule action:add/remove/list/cancel.\n\n"
+            "Roles programados: /role-schedule action:agregar/retirar/listar/cancelar.\n\n"
             "Las tareas se guardan por servidor, aceptan hasta siete días y revalidan "
             "miembro y rol antes de ejecutarse. No se pueden programar roles privilegiados. "
             "Las reglas por etiqueta aún no están migradas."
@@ -87,8 +87,8 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "title": "Experiencia y niveles",
         "status": "Disponible parcialmente",
         "text": (
-            "Activar o pausar XP: /rankup action:enable o /rankup action:disable.\n"
-            "Configuración y anuncios: /experience action:status.\n"
+            "Activar o pausar XP: /rankup action:activar o /rankup action:pausar.\n"
+            "Configuración y anuncios: /experience action:estado.\n"
             "Consultar rango: /rank. Clasificación: /leaderboard.\n\n"
             "Los mensajes válidos otorgan entre 15 y 25 XP, con un enfriamiento "
             "de 60 segundos por miembro. Los niveles usan una curva gradual y "
@@ -123,10 +123,10 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "status": "Disponible parcialmente",
         "text": (
             "Tarjetas nativas: /embed\n"
-            "Plantillas públicas de canales: /channel-template action:list/apply\n"
-            "Emojis del servidor: /emoji action:list/add/delete\n"
+            "Plantillas públicas de canales: /channel-template action:consultar/aplicar\n"
+            "Emojis del servidor: /emoji action:consultar/añadir/eliminar\n"
             "Contadores: /counter-setup y /counter-remove\n"
-            "Diagnóstico de contadores: /community-test feature:counters\n\n"
+            "Diagnóstico de contadores: /community-test feature:contadores\n\n"
             "Autorreacciones nativas: /autoreact. Variables de plantillas comunitarias: /placeholders. "
             "Las plantillas básicas de canales y roles, /upload-file y la gestión nativa de emojis ya están disponibles. Los emojis aceptan PNG, JPEG, WebP y GIF por DM."
         ),
@@ -165,7 +165,7 @@ _SECTIONS: dict[str, dict[str, str]] = {
         "status": "Disponible",
         "text": (
             "Bixie Relay: /bridge\n"
-            "Acciones: setup, status y disconnect.\n\n"
+            "Acciones: configurar, estado y desconectar.\n\n"
             "Relay conecta canales seleccionados de Discord y Matator. "
             "No es el toolkit de portabilidad Bixie Bridge."
         ),
