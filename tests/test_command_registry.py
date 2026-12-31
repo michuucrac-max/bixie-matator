@@ -25,7 +25,7 @@ class CommandRegistryTests(unittest.TestCase):
                 "status", "server", "placeholders", "embed",
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove",
-                "role-setup", "autorole-add", "autorole-remove", "autorole-list",
+                "role-setup", "role-schedule", "autorole-add", "autorole-remove", "autorole-list",
                 "counter-setup", "counter-remove", "import", "bridge",
             ],
         )
@@ -61,6 +61,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "role-assign"),
             ("command", "role-remove"),
             ("command", "role-setup"),
+            ("command", "role-schedule"),
             ("command", "autorole-add"),
             ("command", "autorole-remove"),
             ("command", "autorole-list"),
