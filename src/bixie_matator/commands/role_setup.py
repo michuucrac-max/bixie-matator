@@ -292,7 +292,7 @@ async def _show_role_picker(interaction: Any, bot: Any, token: str, *, update: b
         "Choose the role to pair with an emoji. The panel will add the role when someone reacts "
         "and remove it when they remove their reaction."
     )
-    fields = {"menus": menus, "buttons": buttons, "private": True}
+    fields = {"menus": menus, "buttons": [], "private": True}
     if update:
         await interaction.update(content, **fields)
     else:
