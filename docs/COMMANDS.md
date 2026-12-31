@@ -38,6 +38,9 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /server
 /placeholders
 /upload-file channel:#general
+/emoji action:list
+/emoji action:add name:bixie_wave
+/emoji action:delete name:bixie_wave
 /invite
 /invites
 /help
@@ -108,6 +111,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/server` | Show a read-only summary of the current Matator server's cached channels, roles and members. | Requires a verified server context; member count is labelled unavailable if the Server members cache is disabled. |
 | `/placeholders` | List the three variables supported in community welcome/farewell templates. | Private reply; does not claim support for Discord-only variables. |
 | `/upload-file` | Privately receive up to three attachments and forward them to a selected Matator text channel. | Requires Admin or Attach files. Files arrive in a DM, are size-limited to 8 MiB each / 16 MiB total, and executable extensions are rejected. The destination must be a text/announcement channel in the same server. |
+| `/emoji` | List cached emojis, add a new PNG/JPEG/WebP/GIF image, or delete a cached emoji by name. | Add/delete require Admin or Manage server. Image upload happens in DM and is limited to 5 MiB. Matador applies emoji changes through SERVER_UPDATE; its add endpoint does not return the new emoji ID. |
 | `/invite` | Create an invite using Matador's native invite API. | Requires Admin or Create invites. Displays a URL only when the API returns one; otherwise it displays the returned code without guessing a URL. |
 | `/invites` | List the invite records returned by Matador for this server. | Requires Admin or Create invites. Private reply; URLs and codes are displayed only when present in the API response. |
 | `/profile` | Show a member's Matator server profile, cached roles and Bixie XP level. | Requires the selected member to be present in the Gateway member cache; uses a private response. It does not provide social customization or follower features. |
@@ -441,3 +445,10 @@ Birthday data is separate from Discord and is stored under `$MATADOR_HOME/.state
 ## Private file uploads
 
 Use `/upload-file channel:#general` from a Matator server. Bixie opens a direct message, waits for one message with up to three attachments, downloads the file bytes through Matador's file API, and republishes them in the verified destination channel. The command accepts files up to 8 MiB each and 16 MiB total. Executable extensions are rejected. The upload times out after three minutes if no message arrives. The destination is checked against the current server cache, and each public post identifies the sender by cached member display name. No Discord file IDs or storage are reused.
+
+
+## Server emojis
+
+Use `/emoji action:list` to view emoji names from Matador's current server cache. To add one, run `/emoji action:add name:bixie_wave`; Bixie opens a DM and asks for one PNG, JPEG, WebP or GIF image (maximum 5 MiB). The file bytes are downloaded through Matador's file API and then uploaded to Matador's media endpoint before the server emoji is created. GIF images are accepted for animated emojis.
+
+Use `/emoji action:delete name:bixie_wave` to remove an emoji that exists in the cached server snapshot. Add and delete require Matador Admin or Manage server. The Matador API does not return the new emoji ID from the create route; it reports the change through SERVER_UPDATE, so Bixie explicitly says that the server cache will refresh instead of inventing an ID.
