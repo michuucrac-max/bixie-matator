@@ -674,7 +674,8 @@ class CommunityTests(unittest.TestCase):
             user_id="voter-1",
         )
         asyncio.run(self.bot._handlers[("menu", "bixie_suggestion_vote")](vote))
-        self.assertEqual(vote.updates[-1][1]["cards"][0]["fields"][1]["value"], "👍 1  ·  👎 0")
+        self.assertTrue(vote.waits[-1].get("update"))
+        self.assertEqual(vote.edits[-1][1]["cards"][0]["fields"][1]["value"], "👍 1  ·  👎 0")
 
         review = self.interaction(
             channel_id="suggestions",
@@ -682,8 +683,9 @@ class CommunityTests(unittest.TestCase):
             message={"id": suggestion["id"]},
         )
         asyncio.run(self.bot._handlers[("menu", "bixie_suggestion_review")](review))
-        self.assertEqual(review.updates[-1][1]["menus"], [])
-        self.assertIn("Accepted", review.updates[-1][1]["cards"][0]["title"])
+        self.assertTrue(review.waits[-1].get("update"))
+        self.assertEqual(review.edits[-1][1]["menus"], [])
+        self.assertIn("Accepted", review.edits[-1][1]["cards"][0]["title"])
 
         intro_start = self.interaction(user_name="Kai")
         with self.chat_input(["I enjoy community games and drawing."]):
