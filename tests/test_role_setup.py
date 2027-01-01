@@ -149,6 +149,7 @@ class RoleSetupTests(unittest.TestCase):
             names,
             [
                 "role-setup",
+                "interactionrole",
                 "autorole-add",
                 "autorole-remove",
                 "autorole-list",
@@ -248,7 +249,7 @@ class RoleSetupTests(unittest.TestCase):
             item for item in self.bot._definitions if item["name"] == "counter-setup"
         )
         kind = next(option for option in counter["options"] if option["name"] == "kind")
-        self.assertEqual(kind["choices"], ["miembros", "canales", "roles"])
+        self.assertEqual(kind["choices"], ["members", "channels", "roles"])
 
         from bixie_matator.commands.role_setup import _change_state
         _change_state(lambda state: state["counters"].append({
