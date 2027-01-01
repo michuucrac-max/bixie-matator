@@ -32,7 +32,7 @@ class BridgeCommandTests(unittest.TestCase):
         )
         self.assertEqual(
             options[0]["choices"],
-            ["configurar", "estado", "desconectar"],
+            ["setup", "status", "disconnect"],
         )
         self.assertTrue(all(isinstance(choice, str) for choice in options[0]["choices"]))
         self.assertTrue(all(len(str(option.get("about", ""))) <= 100 for option in options))

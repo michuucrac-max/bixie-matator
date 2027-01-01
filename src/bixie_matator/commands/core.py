@@ -23,7 +23,7 @@ def register_core_commands(bot: Bot) -> None:
             private=True,
         )
 
-    @bot.command("help", "Muestra todos los comandos disponibles en Matator")
+    @bot.command("help", "Muestra los comandos disponibles en Matator")
     async def help_command(interaction):
         await interaction.reply(
             "**Bixie · Comandos de Matator**\n"
