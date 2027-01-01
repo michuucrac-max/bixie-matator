@@ -28,7 +28,7 @@ def register_core_commands(bot: Bot) -> None:
         await interaction.reply(
             "**Bixie · Comandos de Matator**\n"
             "**Panel y utilidades**\n"
-            "/dashboard · /help · /ping · /about · /status · /server · /placeholders\n\n"
+            "/dashboard · /tools · /social · /help · /ping · /about · /status · /server · /placeholders\n\n"
             "**Comunidad y seguridad**\n"
             "/community-setup · /community-test · /community · /automessage · /verification · /anonymous · /confess · /suggest · /introduce · /birthday\n"
             "/security · /security-config · /security-toggle · /mod · /report · /autoreact\n\n"
