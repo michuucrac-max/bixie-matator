@@ -266,7 +266,7 @@ def register_experience_commands(bot: Bot) -> None:
         "experience",
         "Configura la experiencia del servidor, los avisos de subida de nivel y el estado de XP",
         options=[
-            {"name": "action", "about": "estado, activar, pausar, configurar-canal o borrar-canal", "kind": "text"},
+            {"name": "action", "about": "status, enable, disable, set-channel o clear-channel", "kind": "text", "choices": ["status", "enable", "disable", "set-channel", "clear-channel"]},
             {"name": "announcement_channel", "about": "Canal de texto para los avisos de subida de nivel", "kind": "channel"},
         ],
     )
@@ -330,7 +330,7 @@ def register_experience_commands(bot: Bot) -> None:
         "rankup",
         "Activa, pausa o consulta el sistema de experiencia y niveles del servidor",
         options=[
-            {"name": "action", "about": "activar, pausar o estado", "kind": "text"},
+            {"name": "action", "about": "enable, disable o status", "kind": "text", "choices": ["enable", "disable", "status"]},
         ],
     )
     async def rankup(interaction, action="status"):

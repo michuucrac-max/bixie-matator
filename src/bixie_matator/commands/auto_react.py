@@ -225,7 +225,7 @@ def register_auto_react_commands(bot: Bot) -> None:
                 "about": "Añadir, retirar o consultar reglas",
                 "kind": "text",
                 "required": True,
-                "choices": ["añadir", "retirar", "consultar"],
+                "choices": ["add", "remove", "list"],
             },
             {"name": "channel", "about": "Canal donde se aplicará la regla", "kind": "channel"},
             {"name": "emoji", "about": "Emoji Unicode que Bixie añadirá", "kind": "text"},

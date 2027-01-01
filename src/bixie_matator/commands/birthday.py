@@ -212,7 +212,7 @@ def register_birthday_commands(bot: Bot) -> None:
         "birthday",
         "Guarda o elimina tu cumpleaños opcional y configura los avisos del servidor",
         options=[
-            {"name": "action", "about": "guardar, eliminar, consultar, configurar-canal, borrar-canal o configurar-zona-horaria", "kind": "text", "required": True},
+            {"name": "action", "about": "set, remove, status, set-channel, clear-channel o set-timezone", "kind": "text", "required": True, "choices": ["set", "remove", "status", "set-channel", "clear-channel", "set-timezone"]},
             {"name": "date", "about": "Mes y día en formato MM-DD (sin año de nacimiento)", "kind": "text"},
             {"name": "channel", "about": "Canal de texto para los avisos de cumpleaños", "kind": "channel"},
             {"name": "timezone", "about": "Zona horaria IANA, por ejemplo America/Bogota", "kind": "text"},
