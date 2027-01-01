@@ -284,6 +284,19 @@ class SecurityTests(TestCase):
         asyncio.run(handler(listing, action="warnings", member={"id": "member-1"}))
         self.assertIn("Repeated disruption", listing.replies[-1][0])
 
+    def test_moderation_actions_are_saved_as_durable_server_cases(self):
+        handler = self.bot._handlers[("command", "mod")]
+        warn = FakeInteraction()
+        asyncio.run(handler(warn, action="warn", member={"id": "member-1"}, reason="Repeated disruption"))
+
+        state = security_module._read_state()
+        cases = state["servers"]["server-1"]["cases"]
+        self.assertEqual(len(cases), 1)
+        self.assertEqual(cases[0]["action"], "warn")
+        self.assertEqual(cases[0]["target_id"], "member-1")
+        self.assertEqual(cases[0]["reason"], "Repeated disruption")
+        self.assertEqual(state["servers"]["server-1"]["next_case"], 2)
+
     def test_timeout_uses_native_matator_quiet_field(self):
         handler = self.bot._handlers[("command", "mod")]
         interaction = FakeInteraction()
@@ -312,6 +325,8 @@ class SecurityTests(TestCase):
         self.assertEqual(self.bot.messages.listed, ["general"])
         self.assertEqual(len(self.bot.messages.deleted), 20)
         self.assertIn("Se eliminaron 20", accepted.edits[-1][0])
+        cases = security_module._read_state()["servers"]["server-1"]["cases"]
+        self.assertTrue(any(item["action"] == "purge" and item["details"]["deleted"] == 20 for item in cases))
 
 
 if __name__ == "__main__":
