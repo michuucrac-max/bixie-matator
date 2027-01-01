@@ -29,6 +29,14 @@ DEFAULT_ROTATING_STATUSES = (
     "Bixie está activa hace {uptime} min",
     "Acompañando a la comunidad en directo",
 )
+LEGACY_DEFAULT_ROTATING_STATUSES = (
+    "keeping your community cosy ✨",
+    "try /help to see what I can do",
+    "watching over the server 🐾",
+    "making Matator a little brighter 💜",
+    "powered by Bixie",
+)
+
 DEFAULT_STATUS_INTERVAL_SECONDS = 30
 
 
