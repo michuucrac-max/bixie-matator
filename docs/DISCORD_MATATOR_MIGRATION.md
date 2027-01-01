@@ -9,7 +9,7 @@
 - Registro real de Matator: `src/bixie_matator/commands/registry.py` y los módulos de `src/bixie_matator/commands/`.
 - SDK nativo fijado: [matador-chat v0.5.0](https://github.com/Bjarnos/matador-chat/tree/v0.5.0).
 
-El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 60 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
+El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 61 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
 
 ## Comandos registrados en Matator
 
