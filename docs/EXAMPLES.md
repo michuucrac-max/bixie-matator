@@ -102,7 +102,9 @@ The following 58 commands are registered in Matator's own registry. Action value
 | `/bridge` | Bixie Relay | `setup`, `status`, `disconnect`; relay de texto entre plataformas. |
 | `/babel` | Torre de Babel global | Sin opciones abre la web; `message`, `shape` y `color` aportan un bloque a la torre compartida mediante Bixie Relay. |
 
-**Babel Tower:** `/babel` abre la página compartida sin configuración. Para aportar un bloque desde Matator, el servidor debe tener `/bridge` configurado también en Discord; la API local autentica la solicitud, valida el par y transforma el ID Matator en un identificador seudónimo estable. La torre web mantiene el cooldown global de una hora para ese seudónimo. Cada cuenta Matator y Discord conserva su identidad independiente.\n\nLa lista refleja el registro actual (`src/bixie_matator/commands/registry.py`). Las funciones que aparecen en el catálogo Discord y no están aquí siguen pendientes o requieren APIs que Matator no ofrece.
+**Babel Tower:** `/babel` abre la página compartida sin configuración. Para aportar un bloque desde Matator, el servidor debe tener `/bridge` configurado también en Discord; la API local autentica la solicitud, valida el par y transforma el ID Matator en un identificador seudónimo estable. La torre web mantiene el cooldown global de una hora para ese seudónimo. Cada cuenta Matator y Discord conserva su identidad independiente.
+
+La lista refleja el registro actual (`src/bixie_matator/commands/registry.py`). Las funciones que aparecen en el catálogo Discord y no están aquí siguen pendientes o requieren APIs que Matator no ofrece.
 
 Los canales de `/anonymous` y `/confess` se configuran desde `/community-setup`. La pausa por miembro es temporal y vive en memoria; se reinicia cuando el proceso Matator se reinicia. Las tarjetas públicas no muestran ni guardan el ID del remitente junto al texto, aunque Matator sigue procesando la interacción que recibe.
 
