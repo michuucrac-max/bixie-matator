@@ -127,6 +127,21 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertEqual(bot.account.updates, [])
 
+    async def test_api_returning_the_previous_banner_is_not_reported_as_success(self):
+        bot = FakeBot()
+        bot.account.banner = "old-profile-banner"
+        bot.account.edit_me = AsyncMock()
+        with patch(
+            "bixie_matator.profile_branding.download_profile_banner",
+            new=AsyncMock(return_value=(make_gif(), "image/gif")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "banner anterior"):
+                await apply_profile_banner(
+                    bot,
+                    "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
+                )
+        self.assertEqual(bot.account.banner, "old-profile-banner")
+
     async def test_unconfirmed_banner_is_reported_as_failure(self):
         bot = FakeBot()
         bot.account.me = AsyncMock(return_value={"banner": ""})
