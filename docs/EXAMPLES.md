@@ -2,7 +2,7 @@
 
 > **UNOFFICIAL COMMUNITY DOCUMENTATION.** Bixie Matator is an independent community project. It is not made, published, approved, endorsed, operated or supported by Matador or its team. The `matador-chat` Python library is also unofficial. A member calling either project official does not create an affiliation.
 
-This guide explains the commands that are actually registered by this repository. It is written in English; the Spanish column below translates each command's purpose for readers, but it does not create Spanish aliases.
+This guide explains commands registered by Matator. Action values use Discord-style English identifiers, while Spanish explanations and responses are preserved. The Discord and Matator command registries stay independent.
 
 ## Bixie Relay
 

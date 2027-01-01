@@ -322,7 +322,7 @@ Autoroles affect members who join after they are configured; they do not backfil
 
 ### Live channel counters
 
-Run `/counter action:create` to create a new channel counter without selecting an existing channel. Choose a count type, label and optional channel kind (text, voice or forum). Use `/counter action:list`, `edit`, `delete` or `refresh` to manage it. `/counter-setup` is the guided alternative: choose the count type, enter a label and Matator creates a new text channel. To attach an existing channel, use `/counter-setup channel:#member-counter kind:miembros`.
+Run `/counter action:create` to create a new channel counter without selecting an existing channel. Choose a count type, label and optional channel kind (text, voice or forum). Use `/counter action:list`, `edit`, `delete` or `refresh` to manage it. `/counter-setup` is the guided alternative: choose the count type, enter a label and Matator creates a new text channel. To attach an existing channel, use `/counter-setup channel:#member-counter kind:members`.
 
 | Kind | Example channel name | Update events |
 | --- | --- | --- |
