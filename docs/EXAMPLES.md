@@ -7,7 +7,7 @@ This guide explains the commands that are actually registered by this repository
 ## Bixie Relay
 
 ```text
-/bridge action:setup matator_channel:#general discord_invite:https://discord.gg/example discord_server_id:123456789012345678
+/bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 /bridge action:status
 /bridge action:disconnect
 ```
@@ -22,31 +22,63 @@ Matator commands are Matador application commands and start with `/`. They are n
 
 ## 2. Command list and Spanish meanings
 
-| Exact Matator command | Meaning in Spanish | What it does |
-| --- | --- | --- |
-| `/ping` | Comprobar si responde | Sends a private reply confirming that Bixie is responding. |
-| `/about` | Información sobre esta instancia | Explains that Bixie Matator is separate from the Discord bot. |
-| `/help` | Ayuda / lista de comandos | Shows the registered Matator commands. |
-| `/status` | Estado del proceso | Shows whether this Matator process is online and its uptime. |
-| `/embed` | Crear una tarjeta | Opens a compact step-by-step editor with a private preview and buttons to edit or publish. |
-| \`/community-setup\` | Configurar la comunidad | Opens the private panel for welcome, farewell, CAPTCHA verification, suggestions, introductions, polls, events and announcements. |
-| \`/community-test\` | Probar una función o revisar la configuración | Runs a real test when a feature is selected; without one, it runs read-only diagnostics. |
-| \`/suggest\` | Enviar sugerencia | Opens a private form and publishes a card with voting and review buttons. |
-| \`/introduce\` | Presentarse | Opens a private form and publishes a member introduction. |
-| `/role-create` | Crear un rol | Creates a role. It receives no permissions by default. |
-| `/role-rename` | Cambiar el nombre de un rol | Renames a selected role. |
-| `/role-delete` | Eliminar un rol | Deletes a selected role only when `confirm` is set to `true`. |
-| `/role-assign` | Asignar un rol | Adds a selected role to a selected member. |
-| `/role-remove` | Quitar un rol | Removes a selected role from a selected member. |
-| `/role-setup` | Panel de roles por reacción | Builds a message with Unicode emoji reactions that grant/remove mapped roles. |
-| `/autorole-add` | Añadir autorol | Gives the selected role to members who join from now on. |
-| `/autorole-remove` | Quitar autorol | Stops future automatic role assignments. |
-| `/autorole-list` | Listar autoroles | Shows configured automatic join roles. |
-| `/counter-setup` | Crear contador | Opens a wizard to use an existing text channel or create a new counter channel, then tracks member, channel or role totals. |
-| `/counter-remove` | Quitar contador | Stops a counter and restores the channel's previous name. |
-| `/import` | Importar la estructura de Discord | Imports supported roles, channels and categories from a verified Discord server; channel permission overwrites are not copied. |
+The following 51 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
 
-These names come from the current command registry. A feature that appears in a roadmap, another bot or the upstream SDK is not automatically a Bixie Matator command.
+| Exact Matator command | Meaning in Spanish | Actions or scope |
+| --- | --- | --- |
+| `/dashboard` | Panel de administración | Abre el panel privado del servidor. |
+| `/help` | Ayuda | Muestra todos los comandos registrados. |
+| `/ping` | Comprobar respuesta | Confirma que Bixie responde. |
+| `/about` | Información de la instancia | Explica que Matator y Discord tienen runtimes y datos independientes. |
+| `/status` | Estado del proceso | Muestra estado y tiempo activo. |
+| `/server` | Resumen del servidor | Canales, roles y miembros en caché. |
+| `/placeholders` | Variables de mensajes | Lista variables comunitarias compatibles. |
+| `/community-setup` | Configurar comunidad | Bienvenida, despedida, CAPTCHA, sugerencias, presentaciones y actividades. |
+| `/community-test` | Probar comunidad | `welcome`, `goodbye`, `verification`, `suggestions`, `introductions`, `reaction-roles`, `counters`, `embed`. |
+| `/community` | Probar comunidad como Discord | `action:test` y una función opcional. |
+| `/suggest` | Sugerencia | Formulario privado y tarjeta con votos. |
+| `/introduce` | Presentación | Publica presentación con formulario privado. |
+| `/birthday` | Cumpleaños | `set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`. |
+| `/security` | Centro de seguridad | Consulta filtros y estado general. |
+| `/security-config` | Configurar filtros | `spam-on/off`, `links-on/off`, `invites-on/off`, `caps-on/off`, `mentions-on/off`, `blocked-on/off`, `honeypot-set/clear`, `log-set/clear`, `blocked-add/remove`, `allow-domain-add/remove`, `exempt-channel-add/remove`, `exempt-role-add/remove`. |
+| `/security-toggle` | Activar o pausar seguridad | `enable`, `disable`. |
+| `/mod` | Moderación | `warn`, `warnings`, `clear-warnings`, `timeout`, `untimeout`, `kick`, `ban`, `unban`, `purge`, `reports`, `resolve-report`. |
+| `/report` | Reportar | Envía reporte privado a moderación. |
+| `/autoreact` | Reacciones automáticas | `add`, `remove`, `list`. |
+| `/experience` | Experiencia | `status`, `enable`, `disable`, `set-channel`, `clear-channel`. |
+| `/rankup` | Sistema de niveles | `enable`, `disable`, `status`. |
+| `/rank` | Rango | Consulta rango propio o de un miembro. |
+| `/leaderboard` | Clasificación | Top de experiencia del servidor. |
+| `/profile` | Perfil | Perfil básico local, roles visibles y XP. |
+| `/ticket` | Tickets | `open`, `close`, `status`; panel público desde dashboard. |
+| `/economy` | Economía local | `balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`. |
+| `/counter` | Contadores | `create`, `edit`, `list`, `delete`, `refresh`. |
+| `/counter-setup` | Asistente de contadores | Sin opciones abre asistente; `channel` + `kind` configuran un canal existente. |
+| `/counter-remove` | Retirar contador | Restaura nombre anterior y conserva el canal. |
+| `/role-create` | Crear rol | Crea rol con permisos cero por defecto. |
+| `/role-rename` | Renombrar rol | Cambia nombre de rol existente. |
+| `/role-delete` | Eliminar rol | Requiere `confirm:true`. |
+| `/role-assign` | Asignar rol | Asigna rol a un miembro. |
+| `/role-remove` | Retirar rol | Retira rol a un miembro sin borrar el rol. |
+| `/roles` | Listar roles | Lista roles visibles del servidor. |
+| `/role-setup` | Panel de roles por reacción | Tarjeta con reacciones Unicode que asignan y retiran roles. |
+| `/interactionrole` | Alias de Discord | Abre el mismo panel que `/role-setup`. |
+| `/autorole-add` | Añadir autorol | Asigna rol a futuros miembros. |
+| `/autorole-remove` | Quitar autorol | Detiene futuras asignaciones automáticas. |
+| `/autorole-list` | Listar autoroles | Muestra los roles automáticos. |
+| `/role-schedule` | Programar rol | `add`, `remove`, `list`, `cancel`. |
+| `/channel-permissions` | Permisos de canal | `list`, `status`, `set`, `private`, `allow-role`, `remove-role`, `public`, `sync-category`, `unsync-category`. |
+| `/channel-template` | Plantillas de canales | `list`, `apply`. |
+| `/role-template` | Plantillas de roles | `list`, `apply`. |
+| `/embed` | Editor de tarjetas | Editor nativo Matator con vista previa privada. |
+| `/emoji` | Emojis | Lista, añade o elimina según disponibilidad de la API. |
+| `/upload-file` | Subir archivos | Recibe adjuntos por DM y los publica en un canal. |
+| `/invite` | Invitación del servidor | Crea invitación Matator; no genera OAuth para invitar al bot. |
+| `/invites` | Listar invitaciones | Muestra invitaciones de ese servidor Matator. |
+| `/import` | Importar estructura | Importa roles, canales y categorías desde Discord. |
+| `/bridge` | Bixie Relay | `setup`, `status`, `disconnect`; relay de texto entre plataformas. |
+
+La lista refleja el registro actual (`src/bixie_matator/commands/registry.py`). Las funciones que aparecen en el catálogo Discord y no están aquí siguen pendientes o requieren APIs que Matator no ofrece.
 
 ## 3. Quick checks
 
@@ -262,7 +294,7 @@ Bixie renders the saved template with your name, user ID and the current server 
 Other available tests:
 
 ~~~text
-/community-test feature:farewell
+/community-test feature:goodbye
 /community-test feature:verification
 /community-test feature:suggestions
 /community-test feature:introductions

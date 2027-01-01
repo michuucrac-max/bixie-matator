@@ -28,55 +28,76 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 
 ```text
 /dashboard
-/security
-/security-config action:enable
-/mod action:warnings member:@ExampleMember
-/report reason:Please review this behaviour
-/autoreact action:add channel:#general emoji:🌸 keyword:hello
+/help
 /ping
 /status
 /server
 /placeholders
-/upload-file channel:#general
-/emoji action:list
-/emoji action:add name:bixie_wave
-/emoji action:delete name:bixie_wave
-/invite
-/invites
-/help
-/embed
+/community-setup
+/community action:test feature:welcome
+/community-test feature:goodbye
+/suggest
+/introduce
+/birthday action:set date:05-21
+/birthday action:status
+/birthday action:set-channel channel:#birthdays
+/birthday action:set-timezone timezone:America/Bogota
+/birthday action:remove
+/security
+/security-config action:spam-on
+/security-config action:honeypot-set channel:#honeypot
+/security-toggle action:enable
+/mod action:warnings member:@ExampleMember
+/mod action:warn member:@ExampleMember reason:Please review this behaviour
+/report reason:Please review this behaviour
+/autoreact action:add channel:#general emoji:🌸 keyword:hello
+/autoreact action:list
+/experience action:status
+/experience action:set-channel announcement_channel:#level-ups
+/rankup action:enable
+/rank user:@ExampleMember
+/leaderboard limit:10
+/profile user:@ExampleMember
+/ticket action:open reason:I need support
+/ticket action:status
+/counter action:create kind:members label:Members channel_type:text
+/counter action:list
+/counter action:refresh
+/counter action:edit channel:#member-counter label:Community
+/counter action:delete channel:#member-counter
+/counter-setup
+/counter-setup channel:#member-counter kind:members
+/counter-remove channel:#member-counter
+/roles
 /role-create name:Community Helper
 /role-rename role:Community Helper name:Community Support
 /role-assign person:@ExampleMember role:Community Support
 /role-remove person:@ExampleMember role:Community Support
 /role-delete role:Old Event Role confirm:true
-/roles
 /role-setup
+/interactionrole
+/autorole-add role:New Member
+/autorole-remove role:New Member
+/autorole-list
 /role-schedule action:add member:@ExampleMember role:Community Helper minutes:60
 /role-schedule action:list
 /role-schedule action:cancel schedule_id:abc123
-/autorole-add role:New Member
-/autorole-list
-/counter-setup
-/counter-setup channel:#member-counter kind:members
-/counter-remove channel:#member-counter
-/community-setup
-/community-test
-/community-test feature:welcome
-/community-test feature:verification
-/community-test feature:counters
-/suggest
-/introduce
-/birthday action:set date:05-21
-/birthday action:status
-/birthday action:remove
-/birthday action:set-channel channel:#birthdays
-/birthday action:set-timezone timezone:America/Bogota
+/channel-permissions action:list channel:#general
+/channel-permissions action:set channel:#general permission:send_messages mode:deny
+/channel-template action:list
+/role-template action:list
+/embed
+/emoji action:list
+/upload-file channel:#general
+/invite
+/invites
 /import
 /bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
+/bridge action:status
+/bridge action:disconnect
 ```
 
-These are examples of the registered command names and option labels. Select members and roles using Matador's native pickers. `/embed` opens a compact sequence of private forms and preview buttons; `/import` opens a source-details form and a confirmation preview. The commands do not accept their full content inline. The complete walkthroughs and translations are in [EXAMPLES.md](EXAMPLES.md).
+Action values use Discord-style identifiers (English), while command descriptions and replies remain in Spanish. The complete command inventory and platform parity map are in [DISCORD_MATATOR_MIGRATION.md](DISCORD_MATATOR_MIGRATION.md). Select members and roles using Matator's native pickers; `/embed` uses private forms and preview controls, and `/ticket` can publish its public panel through the dashboard.
 
 ## Rotating profile status
 
@@ -132,7 +153,8 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/role-assign` | Assign a role to a selected member. | Requires Matador Admin or Manage roles. |
 | `/role-remove` | Remove a role from a selected member. | Requires Matador Admin or Manage roles. |
 | `/roles` | List cached server roles in position order. | Private reply; omits the default role, raw role IDs and permission masks. |
-| `/role-setup` | Create a message-based emoji reaction-role panel. | Requires Matador Admin or Manage roles. Supports up to 15 Unicode emoji mappings. Automated roles with Admin, Manage server or Manage roles are excluded. |
+| `/role-setup` | Create a message-based emoji reaction-role panel. | Requires Matator Admin or Manage roles. Supports up to 15 Unicode emoji mappings. Automated roles with Admin, Manage server or Manage roles are excluded. |
+| `/interactionrole` | Discord-style alias for `/role-setup`. | Opens the same Matator-native reaction-role builder. |
 | `/role-schedule` | Schedule a one-time role addition/removal, list pending/failed schedules or cancel a pending item. | Requires Matador Admin or Manage roles. Only cached members and existing non-privileged roles are accepted. Delays are 1–10,080 minutes; operations revalidate before execution and retry transient failures up to three times. |
 | `/channel-permissions` | Inspect and change channel-level allow/deny rules, make a channel private with an explicit role allow list, restore its previous visibility, or sync a child channel with its category. | Requires Admin or Manage channels. Rules are separate from server role permissions. Supported switches: view channel, send messages, read history, attach files, add reactions, mention everyone, manage messages, manage channel and create invites. |
 | `/channel-template` | List or apply a public channel preset (`minimal`, `community`, `gaming`, `support-public`). | Applying requires Admin or Manage channels. Existing names are skipped; channels use Matador's default permissions. It does not create private channels or overwrite permissions. |
@@ -140,21 +162,24 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/autorole-add` | Add a role to the automatic join-role list. | Applies only to future members. Requires Matador Admin or Manage roles. Privileged roles are excluded. |
 | `/autorole-remove` | Remove a role from the automatic join-role list. | Existing members keep the role; only future assignments stop. |
 | `/autorole-list` | List automatic join roles. | Private response. |
-| `/counter` | Create, edit, list, remove or refresh live counters. | Requires Matador Admin or Manage server. `action:crear` creates a text, voice or forum channel automatically. Values: members, people, bots, channels, roles or members of a selected role. Member-derived values need a complete Gateway member cache. `action:eliminar` restores the original name and keeps the channel. |
+| `/counter` | Create, edit, list, delete or refresh live counters. | Requires Matator Admin or Manage server. Actions: `create`, `edit`, `list`, `delete`, `refresh`. `create` creates a text, voice or forum channel automatically. Values: `members`, `people`, `bots`, `channels`, `roles` or members of a selected role. Member-derived values need a complete Gateway member cache. `delete` restores the original name and keeps the channel. |
 | `/counter-setup` | Guided counter creation or configuration of an existing channel. | Requires Matator Admin or Manage server. The wizard asks for a label and creates a new text channel; use both `channel` and `kind` to link an existing channel. |
 | `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matator Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
-| `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Setup verifies the Discord invite and bot membership; both platform sides must match before messages relay. Includes status and disconnect actions and a five-second per-user cooldown. |
+| `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Actions: `setup`, `status`, `disconnect`. Both platform sides must match before text messages relay; includes a five-second per-user cooldown. |
+| `/ticket` | Open, close or check a private ticket. | Actions: `open`, `close`, `status`. The public panel is configured from `/dashboard` → Tickets. |
+| `/community` | Discord-style `test` entry point for community feature tests. | `action:test`; delegates to the same native test handler as `/community-test`. |
+| `/economy` | Use the server-local economy. | Actions: `balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`; this is a limited Matator implementation, not full global Discord economy parity. |
 
 The catalogue is assembled only by `commands/registry.py`. The experience module registers `/experience`, `/rankup`, `/rank` and `/leaderboard`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
 
-**Important:** the slash command name is the exact identifier Matador registers. Spanish translations in the examples guide help people understand the action; they do not create alternate command names such as `/crear-rol`.
+**Important:** slash command names and action values are the exact identifiers Matator registers. Actions use Discord-style English values; descriptions and responses are Spanish. The command registries and storage for Discord and Matator remain independent.
 
 ## Bixie Relay
 
-Run `/bridge` in the Matator server and select **Setup**. Use the `matator_channel` channel picker to select the Matator text channel that should receive Discord messages, then provide the HTTPS Discord invite link and matching Discord server ID. The Discord bot must already be in that server. In Discord, run `/bridge setup`, select the destination Discord text channel with the `discord_channel` picker, and provide the Matator invite and Matator server ID. Neither side assumes that the command's current channel is the destination. The bridge activates only after both selected channels and both server IDs match.
+Run `/bridge action:setup` in the Matator server. Use the `matator_channel` channel picker to select the Matator text channel that should receive Discord messages, then provide the HTTPS Discord invite link and matching Discord server ID. The Discord bot must already be in that server. In Discord, run `/bridge setup`, select the destination Discord text channel with the `discord_channel` picker, and provide the Matator invite and Matator server ID. Neither side assumes that the command's current channel is the destination. The bridge activates only after both selected channels and both server IDs match.
 
-Use `/bridge status` on either platform to inspect the connection. Use `/bridge disconnect` to remove that platform's configuration. Text messages are relayed with the source platform and username. Each user has a five-second cooldown. Bot messages are ignored to prevent loops; mentions are neutralised. Attachments, embeds, reactions, edits and threads are not included in this first version.
+Use `/bridge action:status` on Matator or `/bridge status` on Discord to inspect the connection. Use `/bridge action:disconnect` on Matator or `/bridge disconnect` on Discord to remove that platform's configuration. Text messages are relayed with the source platform and username. Each user has a five-second cooldown. Bot messages are ignored to prevent loops; mentions are neutralised. Attachments, embeds, reactions, edits and threads are not included in this first version.
 
 Matator's endpoint settings are stored under `$MATATOR_HOME/.state/bridge.json`, separate from Discord storage. The Node/Python transport uses a random bearer token on a localhost-only HTTP server; the Discord bot token is not sent to Matator.
 
@@ -260,7 +285,7 @@ Run the command with a feature option to exercise that feature rather than only 
 
 ~~~text
 /community-test feature:welcome
-/community-test feature:farewell
+/community-test feature:goodbye
 /community-test feature:verification
 /community-test feature:suggestions
 /community-test feature:introductions
@@ -297,7 +322,7 @@ Autoroles affect members who join after they are configured; they do not backfil
 
 ### Live channel counters
 
-Run `/counter action:crear` to create a new channel counter without selecting an existing channel. Choose a count type, label and optional channel kind (text, voice or forum). Use `/counter action:listar`, `editar`, `eliminar` or `actualizar` to manage it. `/counter-setup` is the guided alternative: choose the count type, enter a label and Matator creates a new text channel. To attach an existing channel, use `/counter-setup channel:#member-counter kind:miembros`.
+Run `/counter action:create` to create a new channel counter without selecting an existing channel. Choose a count type, label and optional channel kind (text, voice or forum). Use `/counter action:list`, `edit`, `delete` or `refresh` to manage it. `/counter-setup` is the guided alternative: choose the count type, enter a label and Matator creates a new text channel. To attach an existing channel, use `/counter-setup channel:#member-counter kind:miembros`.
 
 | Kind | Example channel name | Update events |
 | --- | --- | --- |
