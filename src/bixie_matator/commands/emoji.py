@@ -63,7 +63,7 @@ def register_emoji_commands(bot: Bot) -> None:
         "emoji",
         "Muestra, añade o elimina emojis personalizados de este servidor Matator",
         options=[
-            {"name": "action", "about": "consultar, añadir o eliminar", "kind": "text", "required": True},
+            {"name": "action", "about": "list, add o delete", "kind": "text", "required": True, "choices": ["list", "add", "delete"]},
             {"name": "name", "about": "Nombre del emoji que quieres añadir o eliminar", "kind": "text"},
         ],
     )

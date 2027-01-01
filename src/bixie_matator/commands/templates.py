@@ -229,7 +229,7 @@ def register_template_commands(bot: Bot) -> None:
         "Crea un conjunto predefinido de canales públicos de Matator",
         options=[
             {"name": "action", "about": "list o apply", "kind": "text", "required": True, "choices": ["list", "apply"]},
-            {"name": "template", "about": "básico, comunidad, videojuegos o soporte público", "kind": "text"},
+            {"name": "template", "about": "minimal, community, gaming o support-public", "kind": "text", "choices": ["minimal", "community", "gaming", "support-public"]},
             {"name": "prefix", "about": "Prefijo corto opcional para cada canal creado", "kind": "text"},
         ],
     )
@@ -310,7 +310,7 @@ def register_template_commands(bot: Bot) -> None:
         "Crea roles predefinidos de Matator con permisos limitados",
         options=[
             {"name": "action", "about": "list o apply", "kind": "text", "required": True, "choices": ["list", "apply"]},
-            {"name": "template", "about": "básico, comunidad o creador", "kind": "text"},
+            {"name": "template", "about": "minimal, community o creator", "kind": "text", "choices": ["minimal", "community", "creator"]},
             {"name": "prefix", "about": "Prefijo corto opcional para cada rol nuevo", "kind": "text"},
         ],
     )

@@ -56,6 +56,9 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(choices("economy"), ["balance", "work", "daily", "inventory", "shop", "buy", "history", "grant"])
         self.assertEqual(choices("channel-permissions"), ["list", "status", "set", "private", "allow-role", "remove-role", "public", "sync-category", "unsync-category"])
         self.assertEqual(choices("community"), ["test"])
+        self.assertEqual(choices("emoji"), ["list", "add", "delete"])
+        self.assertEqual(choices("channel-template", "template"), ["minimal", "community", "gaming", "support-public"])
+        self.assertEqual(choices("role-template", "template"), ["minimal", "community", "creator"])
 
     def test_every_command_and_component_has_one_handler(self):
         expected = {
