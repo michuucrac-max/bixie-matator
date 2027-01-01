@@ -55,6 +55,7 @@ class CoreCommandTests(unittest.TestCase):
             "/automessage",
             "/anonymous",
             "/confess",
+            "/babel",
             "/suggest",
             "/introduce",
             "/role-setup",
