@@ -105,6 +105,8 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /voice-rooms action:remove-member channel:#sala-privada member:@ExampleMember
 /voice-rooms action:delete channel:#sala-privada
 /voice-rooms action:disable
+/babel
+/babel message:Hello Babel shape:heart color:#8B5CF6
 /giveaway action:start channel:#general prize:Community welcome kit minutes:60 winners:2
 /giveaway action:list
 /giveaway action:end message_id:abc123
@@ -186,6 +188,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matator Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 | `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Actions: `setup`, `status`, `disconnect`. Both platform sides must match before text messages relay; includes a five-second per-user cooldown. |
+| `/babel` | View the shared Bixie Babel Tower or submit a block from Matator. | The view command works directly; contributions require an active Discord–Matator Relay pair and are saved to the same global web tower. Uses a stable pseudonymous ID for the Matator account and the global one-hour cooldown. |
 | `/voice-rooms` | Publish a panel for members to create temporary public/private voice rooms. | Actions: `setup`, `status`, `disable`, `invite`, `remove-member`, `delete`. Private rooms allow their owner and up to 25 invited members. The SDK cannot set a category parent or force-move a member into the new call; members join manually. Empty-room cleanup is best-effort during this process. |
 | `/ticket` | Open, close or check a private ticket. | Actions: `open`, `close`, `status`. The public panel is configured from `/dashboard` → Tickets. |
 | `/community` | Discord-style `test` entry point for community feature tests. | `action:test`; delegates to the same native test handler as `/community-test`. |

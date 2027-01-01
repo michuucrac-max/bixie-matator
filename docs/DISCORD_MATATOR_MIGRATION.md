@@ -9,7 +9,7 @@
 - Registro real de Matator: `src/bixie_matator/commands/registry.py` y los módulos de `src/bixie_matator/commands/`.
 - SDK nativo fijado: [matador-chat v0.5.0](https://github.com/Bjarnos/matador-chat/tree/v0.5.0).
 
-El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 57 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
+El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 58 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
 
 ## Comandos registrados en Matator
 
@@ -26,7 +26,7 @@ Las acciones entre paréntesis son los valores canónicos de los selectores. Nom
 | Contadores | `/counter` (`create`, `edit`, `list`, `delete`, `refresh`), `/counter-setup`, `/counter-remove` | Adaptado. Crea canales automáticamente y restaura el nombre al retirar el contador. Las métricas de miembros dependen de una caché Gateway completa. |
 | Herramientas | `/embed`, `/emoji`, `/upload-file`, `/channel-template`, `/import`, `/invite`, `/invites` | Adaptación parcial. Las APIs y limitaciones son las nativas de Matator; `/invite` crea una invitación al servidor, no un enlace OAuth para invitar el bot. |
 | Voz | `/voice-rooms` (`setup`, `status`, `disable`, `invite`, `remove-member`, `delete`) | Adaptado parcialmente. Puede crear canales de voz públicos y privados, conceder acceso a un máximo de 25 invitados y limpiar salas sin ocupantes durante la ejecución del proceso. No puede colocar la sala bajo una categoría ni mover obligatoriamente a un usuario a la llamada: el SDK indica que el usuario debe unirse por sí mismo. |
-| Relay | `/bridge` (`setup`, `status`, `disconnect`) | Adaptado parcialmente. Relay mueve texto entre un canal de Discord y uno de Matator; no incluye adjuntos, embeds, reacciones, ediciones ni hilos. |
+| Torre global | `/babel` | Adaptado mediante el endpoint autenticado de Bixie Relay. Los bloques Matator se escriben en el mismo almacenamiento global que la web; un identificador seudónimo estable respeta el cooldown global sin enlazar el ID Matator al ID Discord. La contribución exige un par Bridge activo. |\n| Relay | `/bridge` (`setup`, `status`, `disconnect`) | Adaptado parcialmente. Relay mueve texto entre un canal de Discord y uno de Matator; no incluye adjuntos, embeds, reacciones, ediciones ni hilos. |
 | Economía | `/economy` (`balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`) | Parcial y local por servidor. No equivale al sistema global de Bolts de Discord; banco, colecciones, fabricación, misiones, mejoras y otras mecánicas siguen pendientes. |
 | Perfil y Social | `/profile` | Parcial. Solo muestra datos básicos de perfil, roles en caché y XP local; no incluye personalización, avatar, conexiones sociales ni razas. |
 
@@ -39,7 +39,7 @@ Las acciones entre paréntesis son los valores canónicos de los selectores. Nom
 | `/tag-role` | Sigue pendiente. Discord usa `member.user.primaryGuild.identity_guild_id` y `identity_enabled`; el SDK Matator 0.5.0 no expone esos datos de identidad de servidor primario en `Member`/`User`. `Servers.set_tag` configura la etiqueta del propio servidor y no reemplaza la lectura del estado de etiqueta de cada usuario. |
 | `/bump`, `/bump-reminder`, `/register`, `server-info` | Requieren el servicio compartido/directorio de Bixie; no están disponibles como equivalentes locales. |
 
-| `/alliances`, `babel` | Pendientes; no se anuncian como comandos funcionales. |
+| `/alliances` | Pendiente; requiere un flujo compartido de invitaciones y validación de servidores Discord. |
 | `botprofile`, `avatar`, `social`, `race`, `profile-customize`, `bixie-customize` | No equivalentes; `/profile` es solo lectura y local. |
 | `tts`, `interactions` | Sin equivalencia Matator validada; voz e interacciones personales no se simulan con texto. |
 | Economía avanzada de Discord | Gran parte del catálogo todavía no está portada. Las mecánicas basadas en apuestas se excluyen; las demás funciones requieren implementación y pruebas propias. |

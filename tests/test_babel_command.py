@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 from matador import Bot
 
-from bixie_matator.commands import babel as babel_module
+import bixie_matator.commands.babel as babel_module
 
 
 class FakeInteraction:
@@ -53,9 +53,6 @@ class BabelCommandTests(unittest.TestCase):
 
     def test_contribution_uses_authenticated_relay_and_reports_global_result(self):
         interaction = FakeInteraction(user_id="matator-user-123")
-        with patch.object(babel_module.relay_bridge, "_config_for_server", return_value={"matator_server_id":"matator-server-1"}), \
-             patch.object(babel_module.relay_bridge, "_relay_request", return_value=__import__("asyncio").coroutines.CoroWrapper if False else None):
-            pass
         async def fake_request(method, route, *, payload=None, params=None):
             self.assertEqual(method, "POST")
             self.assertEqual(route, "/matator/babel")

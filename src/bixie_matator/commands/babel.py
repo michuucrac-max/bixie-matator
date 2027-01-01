@@ -65,9 +65,9 @@ def register_babel_commands(bot: Bot) -> None:
                     "title": "🗼 La Torre de Babel",
                     "text": (
                         "La Torre es una construcción global compartida con la web de Bixie. "
-                        "Puedes recorrer sus bloques o contribuir desde esta página:\\n"
+                        "Puedes recorrer sus bloques o contribuir desde esta página:\n"
                         + page_url
-                        + "\\n\\nPara añadir un bloque desde Matator, vuelve a ejecutar /babel con el texto que quieras compartir. "
+                        + "\n\nPara añadir un bloque desde Matator, vuelve a ejecutar /babel con el texto que quieras compartir. "
                         "Los aportes desde Matator requieren que este servidor tenga Bixie Relay conectado."
                     ),
                     "color": "#8b5cf6",
@@ -146,7 +146,7 @@ def register_babel_commands(bot: Bot) -> None:
         details = f"Tu bloque se añadió a la Torre de Babel global. Número: **#{block_number}**."
         if total_blocks:
             details += f" Bloques en la Torre: **{total_blocks}**."
-        details += f"\\nPuedes verlo aquí: {page_url}"
+        details += f"\nPuedes verlo aquí: {page_url}"
         await interaction.edit(details)
 
 

@@ -10,6 +10,8 @@ This guide explains commands registered by Matator. Action values use Discord-st
 /bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 /bridge action:status
 /bridge action:disconnect
+/babel
+/babel message:Hello Babel shape:heart color:#8B5CF6
 /voice-rooms action:setup
 /voice-rooms action:status
 /voice-rooms action:invite channel:#private-room member:@ExampleMember
@@ -37,7 +39,7 @@ Matator commands are Matador application commands and start with `/`. They are n
 
 ## 2. Command list and Spanish meanings
 
-The following 57 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
+The following 58 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
 
 | Exact Matator command | Meaning in Spanish | Actions or scope |
 | --- | --- | --- |
@@ -98,8 +100,9 @@ The following 57 commands are registered in Matator's own registry. Action value
 | `/invites` | Listar invitaciones | Muestra invitaciones de ese servidor Matator. |
 | `/import` | Importar estructura | Importa roles, canales y categorías desde Discord. |
 | `/bridge` | Bixie Relay | `setup`, `status`, `disconnect`; relay de texto entre plataformas. |
+| `/babel` | Torre de Babel global | Sin opciones abre la web; `message`, `shape` y `color` aportan un bloque a la torre compartida mediante Bixie Relay. |
 
-La lista refleja el registro actual (`src/bixie_matator/commands/registry.py`). Las funciones que aparecen en el catálogo Discord y no están aquí siguen pendientes o requieren APIs que Matator no ofrece.
+**Babel Tower:** `/babel` abre la página compartida sin configuración. Para aportar un bloque desde Matator, el servidor debe tener `/bridge` configurado también en Discord; la API local autentica la solicitud, valida el par y transforma el ID Matator en un identificador seudónimo estable. La torre web mantiene el cooldown global de una hora para ese seudónimo. Cada cuenta Matator y Discord conserva su identidad independiente.\n\nLa lista refleja el registro actual (`src/bixie_matator/commands/registry.py`). Las funciones que aparecen en el catálogo Discord y no están aquí siguen pendientes o requieren APIs que Matator no ofrece.
 
 Los canales de `/anonymous` y `/confess` se configuran desde `/community-setup`. La pausa por miembro es temporal y vive en memoria; se reinicia cuando el proceso Matator se reinicia. Las tarjetas públicas no muestran ni guardan el ID del remitente junto al texto, aunque Matator sigue procesando la interacción que recibe.
 
