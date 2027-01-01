@@ -34,6 +34,10 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /server
 /placeholders
 /community-setup
+/verification action:setup
+/verification action:status
+/verification action:panel panel_id:abc123
+/verification action:disable panel_id:abc123
 /community action:test feature:welcome
 /community-test feature:goodbye
 /suggest
@@ -95,6 +99,12 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 /bridge action:status
 /bridge action:disconnect
+/voice-rooms action:setup
+/voice-rooms action:status
+/voice-rooms action:invite channel:#sala-privada member:@ExampleMember
+/voice-rooms action:remove-member channel:#sala-privada member:@ExampleMember
+/voice-rooms action:delete channel:#sala-privada
+/voice-rooms action:disable
 ```
 
 Action values use Discord-style identifiers (English), while command descriptions and replies remain in Spanish. The complete command inventory and platform parity map are in [DISCORD_MATATOR_MIGRATION.md](DISCORD_MATATOR_MIGRATION.md). Select members and roles using Matator's native pickers; `/embed` uses private forms and preview controls, and `/ticket` can publish its public panel through the dashboard.
@@ -167,8 +177,10 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/counter-remove` | Stop a channel counter and restore its previous name. | Requires Matator Admin or Manage server. Only removes the counter configuration for the selected channel. |
 | `/import` | Import Discord channels, categories and roles. | Caller needs Matator Admin; Bixie must be in the source Discord server with Administrator. Channel-specific permission overwrites are not copied. A private preview requires confirmation. |
 | `/bridge` | Connect this Matator channel to a Discord channel. | Requires Matator Admin or Manage server. Actions: `setup`, `status`, `disconnect`. Both platform sides must match before text messages relay; includes a five-second per-user cooldown. |
+| `/voice-rooms` | Publish a panel for members to create temporary public/private voice rooms. | Actions: `setup`, `status`, `disable`, `invite`, `remove-member`, `delete`. Private rooms allow their owner and up to 25 invited members. The SDK cannot set a category parent or force-move a member into the new call; members join manually. Empty-room cleanup is best-effort during this process. |
 | `/ticket` | Open, close or check a private ticket. | Actions: `open`, `close`, `status`. The public panel is configured from `/dashboard` → Tickets. |
 | `/community` | Discord-style `test` entry point for community feature tests. | `action:test`; delegates to the same native test handler as `/community-test`. |
+| `/verification` | Open the CAPTCHA administration panel, list active panels, inspect one panel or disable one/all panels. | Actions: `setup`, `status`, `panel`, `disable`. Reuses the native CAPTCHA builder and panel records from Community Setup. |
 | `/economy` | Use the server-local economy. | Actions: `balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`; this is a limited Matator implementation, not full global Discord economy parity. |
 
 The catalogue is assembled only by `commands/registry.py`. The experience module registers `/experience`, `/rankup`, `/rank` and `/leaderboard`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.

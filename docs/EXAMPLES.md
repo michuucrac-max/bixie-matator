@@ -10,6 +10,12 @@ This guide explains commands registered by Matator. Action values use Discord-st
 /bridge action:setup discord_invite:https://discord.gg/example discord_server_id:123456789012345678
 /bridge action:status
 /bridge action:disconnect
+/voice-rooms action:setup
+/voice-rooms action:status
+/voice-rooms action:invite channel:#private-room member:@ExampleMember
+/voice-rooms action:remove-member channel:#private-room member:@ExampleMember
+/voice-rooms action:delete channel:#private-room
+/voice-rooms action:disable
 ```
 
 Run setup in the Matator server and select the Matator text channel that should receive Discord messages. Then configure the Discord side with `/bridge setup`, select the Discord text channel that should receive Matator messages, and supply the Matator invite link and server ID. Both selected channels and both server IDs must match before messages flow. Each user has a five-second cooldown.
@@ -22,7 +28,7 @@ Matator commands are Matador application commands and start with `/`. They are n
 
 ## 2. Command list and Spanish meanings
 
-The following 51 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
+The following 53 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
 
 | Exact Matator command | Meaning in Spanish | Actions or scope |
 | --- | --- | --- |
@@ -36,6 +42,7 @@ The following 51 commands are registered in Matator's own registry. Action value
 | `/community-setup` | Configurar comunidad | Bienvenida, despedida, CAPTCHA, sugerencias, presentaciones y actividades. |
 | `/community-test` | Probar comunidad | `welcome`, `goodbye`, `verification`, `suggestions`, `introductions`, `reaction-roles`, `counters`, `embed`. |
 | `/community` | Probar comunidad como Discord | `action:test` y una función opcional. |
+| `/verification` | Administrar CAPTCHA | `setup`, `status`, `panel`, `disable`; usa los mismos paneles y pruebas que Community Setup. |
 | `/suggest` | Sugerencia | Formulario privado y tarjeta con votos. |
 | `/introduce` | Presentación | Publica presentación con formulario privado. |
 | `/birthday` | Cumpleaños | `set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`. |
@@ -63,6 +70,7 @@ The following 51 commands are registered in Matator's own registry. Action value
 | `/roles` | Listar roles | Lista roles visibles del servidor. |
 | `/role-setup` | Panel de roles por reacción | Tarjeta con reacciones Unicode que asignan y retiran roles. |
 | `/interactionrole` | Alias de Discord | Abre el mismo panel que `/role-setup`. |
+| `/voice-rooms` | Salas de voz temporales | `setup`, `status`, `disable`, `invite`, `remove-member`, `delete`; panel público, salas públicas/privadas y eliminación por inactividad. |
 | `/autorole-add` | Añadir autorol | Asigna rol a futuros miembros. |
 | `/autorole-remove` | Quitar autorol | Detiene futuras asignaciones automáticas. |
 | `/autorole-list` | Listar autoroles | Muestra los roles automáticos. |
