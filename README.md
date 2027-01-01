@@ -184,6 +184,8 @@ MATATOR_HOME=/tmp/bixie-matator
 MATATOR_PYTHON=python3
 ```
 
+`MATATOR_HOME` selects the isolated source checkout used by Bixie's launcher. The Python child process receives a separate data home at `.matator-data/.state` inside the Bixie application storage, which is excluded from Git and persists independently of the temporary `/tmp` checkout. On the first launch after this change, Bixie copies any existing `.state` files from the old checkout when the persistent copy does not already exist; it never overwrites newer persistent files or deletes the old copy. Set `BIXIE_MATATOR_STATE_HOME` in Bixie's protected environment to use a different persistent Altare disk path.
+
 ### Optional OAuth web dashboard
 
 Bixie Matator also includes an optional authenticated web dashboard. It is enabled only when `MATATOR_DASHBOARD_URL` and an OAuth client ID are configured. The client ID defaults to `MATADOR_APP_ID`; an explicit client ID and client secret can be supplied with `MATATOR_DASHBOARD_OAUTH_CLIENT_ID` and `MATATOR_DASHBOARD_OAUTH_CLIENT_SECRET`.
