@@ -203,7 +203,7 @@ class RoleSetupTests(unittest.TestCase):
         )
         self.assertEqual(
             self.bot.channels.edited[-1],
-            ("new-channel-1", {"name": "💬 Canales: 2"}),
+            ("new-channel-1", {"name": "💬 channel-count: 2"}),
         )
         self.assertEqual(self.bot.channels.overwrites[0][0:2], ("new-channel-1", "server-1"))
         counter = _read_state()["counters"][0]
