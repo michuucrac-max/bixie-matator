@@ -41,6 +41,22 @@ class CommandRegistryTests(unittest.TestCase):
                     f"{definition['name']}.{option.get('name')} has {len(choices)} choices",
                 )
 
+    def test_discord_style_action_choices_are_registered(self):
+        definitions = {item["name"]: item for item in self.bot._definitions}
+        def choices(command, option="action"):
+            record = next(item for item in definitions[command].get("options", []) if item.get("name") == option)
+            return record.get("choices", [])
+
+        self.assertEqual(choices("autoreact"), ["add", "remove", "list"])
+        self.assertEqual(choices("rankup"), ["enable", "disable", "status"])
+        self.assertEqual(choices("ticket"), ["open", "close", "status"])
+        self.assertEqual(choices("bridge"), ["setup", "status", "disconnect"])
+        self.assertEqual(choices("role-schedule"), ["add", "remove", "list", "cancel"])
+        self.assertEqual(choices("counter"), ["create", "edit", "list", "delete", "refresh"])
+        self.assertEqual(choices("economy"), ["balance", "work", "daily", "inventory", "shop", "buy", "history", "grant"])
+        self.assertEqual(choices("channel-permissions"), ["list", "status", "set", "private", "allow-role", "remove-role", "public", "sync-category", "unsync-category"])
+        self.assertEqual(choices("community"), ["test"])
+
     def test_every_command_and_component_has_one_handler(self):
         expected = {
             ("command", "ping"),
