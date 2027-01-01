@@ -9,7 +9,7 @@
 - Registro real de Matator: `src/bixie_matator/commands/registry.py` y los módulos de `src/bixie_matator/commands/`.
 - SDK nativo fijado: [matador-chat v0.5.0](https://github.com/Bjarnos/matador-chat/tree/v0.5.0).
 
-El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 53 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
+El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 54 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
 
 ## Comandos registrados en Matator
 
@@ -18,7 +18,7 @@ Las acciones entre paréntesis son los valores canónicos de los selectores. Nom
 | Área | Comandos Matator | Estado respecto a Discord |
 |---|---|---|
 | Panel y utilidades | `/dashboard`, `/help`, `/ping`, `/about`, `/status`, `/server`, `/placeholders` | Adaptación nativa. El panel presenta las funciones realmente disponibles, no replica la interfaz Discord. |
-| Comunidad | `/community-setup`, `/community-test`, `/community` (`test`), `/verification` (`setup`, `status`, `panel`, `disable`), `/suggest`, `/introduce`, `/birthday` (`set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`) | Parcial. Incluye bienvenida/despedida, CAPTCHA, sugerencias, presentaciones, encuestas, eventos y avisos de cumpleaños; faltan automatizaciones, directorio, Torre de Babel y otras funciones del catálogo Discord. |
+| Comunidad | `/community-setup`, `/community-test`, `/community` (`test`), `/verification` (`setup`, `status`, `panel`, `disable`), `/giveaway` (`start`, `end`, `list`), `/suggest`, `/introduce`, `/birthday` (`set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`) | Parcial. Incluye bienvenida/despedida, CAPTCHA, sugerencias, presentaciones, encuestas, eventos y avisos de cumpleaños; faltan automatizaciones, directorio, Torre de Babel y otras funciones del catálogo Discord. |
 | Seguridad | `/security`, `/security-config`, `/security-toggle` (`enable`, `disable`), `/mod` (`warn`, `warnings`, `clear-warnings`, `timeout`, `untimeout`, `kick`, `ban`, `unban`, `purge`, `reports`, `resolve-report`), `/report`, `/autoreact` (`add`, `remove`, `list`) | Parcial. Hay filtros y moderación nativos, pero no todas las medidas avanzadas de Discord. La automatización de seguridad de Matator no aplica bans automáticos: elimina el mensaje detectado y registra el motivo. |
 | Roles y permisos | `/roles`, `/role-create`, `/role-rename`, `/role-delete`, `/role-assign`, `/role-remove`, `/role-setup`, `/interactionrole`, `/autorole-add`, `/autorole-remove`, `/autorole-list`, `/role-schedule` (`add`, `remove`, `list`, `cancel`), `/channel-permissions`, `/role-template` (`list`, `apply`) | Parcial. Tiene CRUD y asignación, paneles por reacción con emoji Unicode y roles de entrada; no tiene todos los disparadores de actividad/etiquetas ni roles-recompensa de Discord. |
 | Experiencia | `/experience` (`status`, `enable`, `disable`, `set-channel`, `clear-channel`), `/rankup` (`enable`, `disable`, `status`), `/rank`, `/leaderboard` | Parcial. XP, niveles y clasificación local por servidor; no hay todavía recompensas de nivel ni asignaciones automáticas por nivel. |
@@ -37,7 +37,7 @@ Las acciones entre paréntesis son los valores canónicos de los selectores. Nom
 | `/voice` y `voice-rooms` | `/voice-rooms` ya publica paneles y crea salas temporales de voz públicas o privadas. Diferencias: no hay parámetro de categoría en `Channels.create`, el miembro entra manualmente y la limpieza de salas es best-effort durante el proceso activo. |
 | `/tag-role` | Sigue pendiente. Discord usa `member.user.primaryGuild.identity_guild_id` y `identity_enabled`; el SDK Matator 0.5.0 no expone esos datos de identidad de servidor primario en `Member`/`User`. `Servers.set_tag` configura la etiqueta del propio servidor y no reemplaza la lectura del estado de etiqueta de cada usuario. |
 | `/bump`, `/bump-reminder`, `/register`, `server-info` | Requieren el servicio compartido/directorio de Bixie; no están disponibles como equivalentes locales. |
-| `/giveaway` | Sin flujo equivalente completo de sorteo en Matator. |
+
 | `/alliances`, `anonymous`, `confess`, `automessage`, `babel` | Pendientes; no se anuncian como comandos funcionales. |
 | `botprofile`, `avatar`, `social`, `race`, `profile-customize`, `bixie-customize` | No equivalentes; `/profile` es solo lectura y local. |
 | `tts`, `interactions` | Sin equivalencia Matator validada; voz e interacciones personales no se simulan con texto. |

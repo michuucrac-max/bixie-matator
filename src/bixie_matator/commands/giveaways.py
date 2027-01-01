@@ -154,14 +154,14 @@ def _card(record: Mapping[str, Any], *, ended: bool = False) -> list[dict[str, A
         winners = record.get("winner_ids", [])
         winner_text = ", ".join(str(value) for value in winners) if winners else "No hubo participantes."
         description = (
-            f"Premio: {record['prize']}\\nEstado: Finalizado\\nParticipantes: {count}\\n"
-            f"Ganador(es), ID: {winner_text}\\n\\nSorteo gratuito, sin pagos ni apuestas."
+            f"Premio: {record['prize']}\nEstado: Finalizado\nParticipantes: {count}\n"
+            f"Ganador(es), ID: {winner_text}\n\nSorteo gratuito, sin pagos ni apuestas."
         )
         title = "🎉 Sorteo finalizado"
     else:
         description = (
-            f"Premio: {record['prize']}\\nGanadores: {record['winner_count']}\\n"
-            f"Finaliza: <t:{int(record['ends_at']) // 1000}:R>\\nParticipantes: {count}\\n\\n"
+            f"Premio: {record['prize']}\nGanadores: {record['winner_count']}\n"
+            f"Finaliza: <t:{int(record['ends_at']) // 1000}:R>\nParticipantes: {count}\n\n"
             "Pulsa el botón para participar gratis. Una participación por persona; no se requieren monedas ni pagos."
         )
         title = "🎁 Sorteo de la comunidad"
@@ -318,7 +318,7 @@ def register_giveaway_commands(bot: Bot) -> None:
                 f"- {item['prize']} · mensaje {item['message_id']} · {len(item.get('entrants', []))} participantes · finaliza <t:{int(item['ends_at']) // 1000}:R>"
                 for item in active[:20]
             ]
-            await interaction.reply("**Sorteos activos**\\n" + "\\n".join(lines), private=True)
+            await interaction.reply("**Sorteos activos**\n" + "\n".join(lines), private=True)
             return
 
         authorised_server = _admin(interaction)

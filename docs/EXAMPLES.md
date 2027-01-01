@@ -16,6 +16,9 @@ This guide explains commands registered by Matator. Action values use Discord-st
 /voice-rooms action:remove-member channel:#private-room member:@ExampleMember
 /voice-rooms action:delete channel:#private-room
 /voice-rooms action:disable
+/giveaway action:start channel:#general prize:Community welcome kit minutes:60 winners:2
+/giveaway action:list
+/giveaway action:end message_id:abc123
 ```
 
 Run setup in the Matator server and select the Matator text channel that should receive Discord messages. Then configure the Discord side with `/bridge setup`, select the Discord text channel that should receive Matator messages, and supply the Matator invite link and server ID. Both selected channels and both server IDs must match before messages flow. Each user has a five-second cooldown.
@@ -28,7 +31,7 @@ Matator commands are Matador application commands and start with `/`. They are n
 
 ## 2. Command list and Spanish meanings
 
-The following 53 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
+The following 54 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
 
 | Exact Matator command | Meaning in Spanish | Actions or scope |
 | --- | --- | --- |
@@ -43,6 +46,7 @@ The following 53 commands are registered in Matator's own registry. Action value
 | `/community-test` | Probar comunidad | `welcome`, `goodbye`, `verification`, `suggestions`, `introductions`, `reaction-roles`, `counters`, `embed`. |
 | `/community` | Probar comunidad como Discord | `action:test` y una función opcional. |
 | `/verification` | Administrar CAPTCHA | `setup`, `status`, `panel`, `disable`; usa los mismos paneles y pruebas que Community Setup. |
+| `/giveaway` | Sorteos gratuitos | `start`, `end`, `list`; una participación gratuita por persona, hasta 10 ganadores y cierre automático. Sin pagos ni apuestas. |
 | `/suggest` | Sugerencia | Formulario privado y tarjeta con votos. |
 | `/introduce` | Presentación | Publica presentación con formulario privado. |
 | `/birthday` | Cumpleaños | `set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`. |

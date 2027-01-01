@@ -105,6 +105,9 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /voice-rooms action:remove-member channel:#sala-privada member:@ExampleMember
 /voice-rooms action:delete channel:#sala-privada
 /voice-rooms action:disable
+/giveaway action:start channel:#general prize:Community welcome kit minutes:60 winners:2
+/giveaway action:list
+/giveaway action:end message_id:abc123
 ```
 
 Action values use Discord-style identifiers (English), while command descriptions and replies remain in Spanish. The complete command inventory and platform parity map are in [DISCORD_MATATOR_MIGRATION.md](DISCORD_MATATOR_MIGRATION.md). Select members and roles using Matator's native pickers; `/embed` uses private forms and preview controls, and `/ticket` can publish its public panel through the dashboard.
@@ -181,6 +184,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/ticket` | Open, close or check a private ticket. | Actions: `open`, `close`, `status`. The public panel is configured from `/dashboard` → Tickets. |
 | `/community` | Discord-style `test` entry point for community feature tests. | `action:test`; delegates to the same native test handler as `/community-test`. |
 | `/verification` | Open the CAPTCHA administration panel, list active panels, inspect one panel or disable one/all panels. | Actions: `setup`, `status`, `panel`, `disable`. Reuses the native CAPTCHA builder and panel records from Community Setup. |
+| `/giveaway` | Create, list or end a free community giveaway. | Actions: `start`, `list`, `end`. One free entry per member, 1–10 winners, 1–10,080 minutes, no paid entries, stakes or betting. |
 | `/economy` | Use the server-local economy. | Actions: `balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`; this is a limited Matator implementation, not full global Discord economy parity. |
 
 The catalogue is assembled only by `commands/registry.py`. The experience module registers `/experience`, `/rankup`, `/rank` and `/leaderboard`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.
