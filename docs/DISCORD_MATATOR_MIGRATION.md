@@ -9,7 +9,7 @@
 - Registro real de Matator: `src/bixie_matator/commands/registry.py` y los módulos de `src/bixie_matator/commands/`.
 - SDK nativo fijado: [matador-chat v0.5.0](https://github.com/Bjarnos/matador-chat/tree/v0.5.0).
 
-El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 58 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
+El catálogo Discord contiene 30 comandos base y diez secciones funcionales. Matator mantiene su propio registro —actualmente 60 comandos— y este documento es un mapa de paridad, no un catálogo compartido.
 
 ## Comandos registrados en Matator
 
@@ -17,29 +17,29 @@ Las acciones entre paréntesis son los valores canónicos de los selectores. Nom
 
 | Área | Comandos Matator | Estado respecto a Discord |
 |---|---|---|
-| Panel y utilidades | `/dashboard`, `/help`, `/ping`, `/about`, `/status`, `/server`, `/placeholders` | Adaptación nativa. El panel presenta las funciones realmente disponibles, no replica la interfaz Discord. |
+| Panel y utilidades | `/dashboard`, `/tools`, `/social`, `/help`, `/ping`, `/about`, `/status`, `/server`, `/placeholders` | Adaptación nativa. El panel presenta las funciones realmente disponibles, no replica la interfaz Discord. |
 | Comunidad | `/community-setup`, `/community-test`, `/community` (`test`), `/verification` (`setup`, `status`, `panel`, `disable`), `/giveaway` (`start`, `end`, `list`), `/automessage` (`add`, `edit`, `remove`, `list`), `/anonymous`, `/confess`, `/suggest`, `/introduce`, `/birthday` (`set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`) | Parcial. Incluye bienvenida/despedida, CAPTCHA, mensajes anónimos, confesiones, respuestas automáticas, sorteos gratuitos, sugerencias, presentaciones, encuestas, eventos y avisos de cumpleaños; faltan el directorio global, Torre de Babel y otras funciones del catálogo Discord. |
 | Seguridad | `/security`, `/security-config`, `/security-toggle` (`enable`, `disable`), `/mod` (`warn`, `warnings`, `clear-warnings`, `timeout`, `untimeout`, `kick`, `ban`, `unban`, `purge`, `reports`, `resolve-report`), `/report`, `/autoreact` (`add`, `remove`, `list`) | Parcial. Hay filtros y moderación nativos, pero no todas las medidas avanzadas de Discord. La automatización de seguridad de Matator no aplica bans automáticos: elimina el mensaje detectado y registra el motivo. |
 | Roles y permisos | `/roles`, `/role-create`, `/role-rename`, `/role-delete`, `/role-assign`, `/role-remove`, `/role-setup`, `/interactionrole`, `/autorole-add`, `/autorole-remove`, `/autorole-list`, `/role-schedule` (`add`, `remove`, `list`, `cancel`), `/channel-permissions`, `/role-template` (`list`, `apply`) | Parcial. Tiene CRUD y asignación, paneles por reacción con emoji Unicode y roles de entrada; no tiene todos los disparadores de actividad/etiquetas ni roles-recompensa de Discord. |
 | Experiencia | `/experience` (`status`, `enable`, `disable`, `set-channel`, `clear-channel`), `/rankup` (`enable`, `disable`, `status`), `/rank`, `/leaderboard` | Parcial. XP, niveles y clasificación local por servidor; no hay todavía recompensas de nivel ni asignaciones automáticas por nivel. |
 | Tickets | `/ticket` (`open`, `close`, `status`) y panel público desde `/dashboard` → Tickets | Adaptado al modelo Matator: publica/actualiza panel, selector de tipo, formulario y canal privado; el cierre verifica propietario o soporte. |
 | Contadores | `/counter` (`create`, `edit`, `list`, `delete`, `refresh`), `/counter-setup`, `/counter-remove` | Adaptado. Crea canales automáticamente y restaura el nombre al retirar el contador. Las métricas de miembros dependen de una caché Gateway completa. |
-| Herramientas | `/embed`, `/emoji`, `/upload-file`, `/channel-template`, `/import`, `/invite`, `/invites` | Adaptación parcial. Las APIs y limitaciones son las nativas de Matator; `/invite` crea una invitación al servidor, no un enlace OAuth para invitar el bot. |
+| Herramientas | `/tools`, `/embed`, `/emoji`, `/upload-file`, `/channel-template`, `/import`, `/invite`, `/invites` | Adaptación parcial. Las APIs y limitaciones son las nativas de Matator; `/invite` crea una invitación al servidor, no un enlace OAuth para invitar el bot. |
 | Voz | `/voice-rooms` (`setup`, `status`, `disable`, `invite`, `remove-member`, `delete`) | Adaptado parcialmente. Puede crear canales de voz públicos y privados, conceder acceso a un máximo de 25 invitados y limpiar salas sin ocupantes durante la ejecución del proceso. No puede colocar la sala bajo una categoría ni mover obligatoriamente a un usuario a la llamada: el SDK indica que el usuario debe unirse por sí mismo. |
 | Torre global | `/babel` | Adaptado mediante el endpoint autenticado de Bixie Relay. Los bloques Matator se escriben en el mismo almacenamiento global que la web; un identificador seudónimo estable respeta el cooldown global sin enlazar el ID Matator al ID Discord. La contribución exige un par Bridge activo. |
 | Relay | `/bridge` (`setup`, `status`, `disconnect`) | Adaptado parcialmente. Relay mueve texto entre un canal de Discord y uno de Matator; no incluye adjuntos, embeds, reacciones, ediciones ni hilos. |
 | Economía | `/economy` (`balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`) | Parcial y local por servidor. No equivale al sistema global de Bolts de Discord; banco, colecciones, fabricación, misiones, mejoras y otras mecánicas siguen pendientes. |
-| Perfil y Social | `/profile` | Parcial. Solo muestra datos básicos de perfil, roles en caché y XP local; no incluye personalización, avatar, conexiones sociales ni razas. |
+| Perfil y Social | `/profile`, `/social` | Parcial. `/social` abre el centro Matator con acceso al perfil básico y consulta por ID; no incluye personalización del perfil, seguidores ni novedades sociales. |
 
 ## Funciones del catálogo Discord sin equivalente completo
 
 | Comando o módulo Discord | Situación en Matator |
 |---|---|
-| `/voice` y `voice-rooms` | `/voice-rooms` ya publica paneles y crea salas temporales de voz públicas o privadas. Diferencias: no hay parámetro de categoría en `Channels.create`, el miembro entra manualmente y la limpieza de salas es best-effort durante el proceso activo. |
+| `/voice` y `voice-rooms` | `/voice-rooms` ya publica paneles y crea salas temporales de voz públicas o privadas. El comando separado `/voice join/leave` sigue pendiente: la reproducción WebRTC requiere el extra opcional `matador-chat[voice]` y un flujo de voz probado; no se registra un comando que solo pueda fallar por dependencias ausentes. Diferencias de las salas temporales: no hay parámetro de categoría en `Channels.create`, el miembro entra manualmente y la limpieza es best-effort durante el proceso activo. |
 | `/tag-role` | Sigue pendiente. Discord usa `member.user.primaryGuild.identity_guild_id` y `identity_enabled`; el SDK Matator 0.5.0 no expone esos datos de identidad de servidor primario en `Member`/`User`. `Servers.set_tag` configura la etiqueta del propio servidor y no reemplaza la lectura del estado de etiqueta de cada usuario. |
 | `/bump`, `/bump-reminder`, `/register`, `server-info` | Requieren el servicio compartido/directorio de Bixie; no están disponibles como equivalentes locales. |
 | `/alliances` | Pendiente; requiere un flujo compartido de invitaciones y validación de servidores Discord. |
-| `botprofile`, `avatar`, `social`, `race`, `profile-customize`, `bixie-customize` | No equivalentes; `/profile` es solo lectura y local. |
+| `botprofile`, `avatar`, `race`, `profile-customize`, `bixie-customize` | No equivalentes para personalizar perfiles de miembros. El banner global del bot Bixie sí se sincroniza desde el adjunto existente de Discord mediante el campo nativo `banner` de `PATCH /me`; esto no habilita personalización de perfiles de miembros. |
 | `tts`, `interactions` | Sin equivalencia Matator validada; voz e interacciones personales no se simulan con texto. |
 | Economía avanzada de Discord | Gran parte del catálogo todavía no está portada. Las mecánicas basadas en apuestas se excluyen; las demás funciones requieren implementación y pruebas propias. |
 
