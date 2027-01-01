@@ -31,6 +31,7 @@ from .voice import register_voice_commands
 from .giveaways import register_giveaway_commands
 from .automessages import register_automessage_commands
 from .babel import register_babel_commands
+from .prefix_commands import register_prefix_commands
 
 
 _COMMAND_MODULES = (
@@ -61,6 +62,7 @@ _COMMAND_MODULES = (
     register_giveaway_commands,
     register_automessage_commands,
     register_babel_commands,
+    register_prefix_commands,
 )
 
 
