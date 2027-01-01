@@ -74,6 +74,9 @@ b;purge 25 @ExampleMember
 b;purgeall 250 confirmar
 b;mod cases
 b;mod case 1
+b;experience add-reward --nivel 5 --rol @Veteran
+b;experience list-rewards
+b;experience remove-reward --nivel 5
 /autoreact action:add channel:#general emoji:🌸 keyword:hello
 /autoreact action:list
 /experience action:status
@@ -278,6 +281,9 @@ The level system is opt-in per Matator server. It stores its own state in `$MATA
 /rankup action:enable
 /experience action:status
 /experience action:set-channel announcement_channel:#level-ups
+/experience action:add-reward level:5 role:@Veteran
+/experience action:list-rewards
+/experience action:remove-reward level:5
 /rank
 /rank user:@ExampleMember
 /leaderboard limit:10
@@ -285,9 +291,18 @@ The level system is opt-in per Matator server. It stores its own state in `$MATA
 /profile user:@ExampleMember
 /experience action:clear-channel
 /rankup action:disable
+
+# Matator text commands; named options accept Spanish aliases
+b;experience add-reward --nivel 5 --rol @Veteran
+b;experience list-rewards
+b;experience remove-reward --nivel 5
 ~~~
 
-Members earn 15–25 XP from eligible messages, with a 60-second per-member cooldown. Bot messages, direct messages and very short messages are ignored. Levels use a quadratic threshold (100 × level² XP). Level-up announcements are optional and are sent only to the selected channel. The system must be enabled with `/rankup action:enable`; a newly installed module does not start awarding XP automatically. Enable Matador's **Message content** bot setting and restart the Matator process so the Gateway delivers message text. Rewards and automatic role grants are not included yet.
+Members earn 15–25 XP from eligible messages, with a 60-second per-member cooldown. Bot messages, direct messages and very short messages are ignored. Levels use a quadratic threshold (100 × level² XP). Level-up announcements are optional and are sent only to the selected channel. The system must be enabled with `/rankup action:enable`; a newly installed module does not start awarding XP automatically. Enable Matador's **Message content** bot setting and restart the Matator process so the Gateway delivers message text.
+
+Level rewards are configured with `/experience action:add-reward level:5 role:@Veteran`. Use `list-rewards` to inspect the rules or `remove-reward` to stop future grants. The level must be between 1 and 100, and the selected role must exist in the current Matator server cache. `@everyone` and roles carrying Administrator, Manage server or Manage roles are rejected. Reward changes require the caller to have Matator Administrator or Manage roles. The bot itself must also have permission and a role hierarchy that permits the assignment; Matator's API remains authoritative.
+
+A role is assigned when a member reaches its configured level. Members who had already reached that level when the rule was created are marked as already passed and do not receive it retroactively. Successful assignments are recorded per member and server. A failed assignment is retried after a later XP-awarding message; removing a reward rule does not remove roles already assigned to members.
 
 ## Community system
 

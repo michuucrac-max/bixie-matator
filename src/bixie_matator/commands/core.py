@@ -38,7 +38,7 @@ def register_core_commands(bot: Bot) -> None:
             "b;mod cases · b;mod case 1\n\n"
             "**Experiencia y perfiles**\n"
             "/experience · /rankup · /rank · /leaderboard · /profile\n"
-            "Recompensas: action:add-reward level:5 role:@Veteran · remove-reward · list-rewards\n\n"
+            "Recompensas: /experience action:add-reward level:5 role:@Veteran · action:remove-reward · action:list-rewards\n\n"
             "**Tickets, economía y contadores**\n"
             "/ticket · /economy · /counter · /counter-setup · /counter-remove\n\n"
             "**Roles y permisos**\n"
