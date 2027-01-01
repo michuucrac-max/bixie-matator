@@ -347,7 +347,8 @@ def register_automessage_commands(bot: Bot) -> None:
         now = time.monotonic()
         cooldown_key = f"{server_id}:{user_id}:{rule['id']}"
         _prune_cooldowns(now)
-        if now - _COOLDOWNS.get(cooldown_key, 0.0) < COOLDOWN_SECONDS:
+        last_sent = _COOLDOWNS.get(cooldown_key)
+        if last_sent is not None and now - last_sent < COOLDOWN_SECONDS:
             return
         _COOLDOWNS[cooldown_key] = now
         body = _format_response(rule, event, bot, server_id)
