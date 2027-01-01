@@ -49,6 +49,7 @@ class CommandRegistryTests(unittest.TestCase):
 
         self.assertEqual(choices("autoreact"), ["add", "remove", "list"])
         self.assertEqual(choices("rankup"), ["enable", "disable", "status"])
+        self.assertEqual(choices("experience"), ["status", "enable", "disable", "set-channel", "clear-channel", "add-reward", "remove-reward", "list-rewards"])
         self.assertEqual(choices("ticket"), ["open", "close", "status"])
         self.assertEqual(choices("bridge"), ["setup", "status", "disconnect"])
         self.assertEqual(choices("role-schedule"), ["add", "remove", "list", "cancel"])

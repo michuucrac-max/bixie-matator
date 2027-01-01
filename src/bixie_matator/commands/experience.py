@@ -25,6 +25,9 @@ log = logging.getLogger("bixie_matator.experience")
 
 ADMIN_PERMISSION = 1 << 0
 MANAGE_SERVER_PERMISSION = 1 << 1
+MANAGE_ROLES_PERMISSION = 1 << 2
+PRIVILEGED_ROLE_PERMISSION_BITS = ADMIN_PERMISSION | MANAGE_SERVER_PERMISSION | MANAGE_ROLES_PERMISSION
+MAX_CONFIGURABLE_REWARD_LEVEL = 100
 XP_COOLDOWN_SECONDS = 60
 MIN_MESSAGE_LENGTH = 3
 MIN_XP_PER_MESSAGE = 15
@@ -89,6 +92,9 @@ def _change_server(server_id: str, change):
         config.setdefault("announce_channel_id", None)
         if not isinstance(config.get("members"), dict):
             config["members"] = {}
+        config.setdefault("level_rewards", {})
+        if not isinstance(config.get("level_rewards"), dict):
+            raise RuntimeError("The saved experience reward map is invalid.")
         result = change(config)
         _write_state_unlocked(state)
         return result
@@ -130,6 +136,85 @@ def _authorise_manage_server(interaction: Any) -> str | None:
     if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_SERVER_PERMISSION):
         return None
     return server_id
+
+
+def _authorise_manage_reward_roles(interaction: Any) -> str | None:
+    """Reward configuration can grant roles, so require Admin or Manage roles."""
+    data = getattr(interaction, "data", None)
+    if not isinstance(data, Mapping):
+        data = {}
+    server_id = extract_server_id(data)
+    if not server_id:
+        return None
+    permissions = extract_permission_mask(data)
+    if permissions is None or not permissions & (ADMIN_PERMISSION | MANAGE_ROLES_PERMISSION):
+        return None
+    return server_id
+
+
+def _normalise_reward_level(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValueError("El nivel debe ser un número entero entre 1 y 100.")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as error:
+        raise ValueError("El nivel debe ser un número entero entre 1 y 100.") from error
+    if not math.isfinite(number) or not number.is_integer() or not 1 <= number <= MAX_CONFIGURABLE_REWARD_LEVEL:
+        raise ValueError(f"El nivel debe ser un número entero entre 1 y {MAX_CONFIGURABLE_REWARD_LEVEL}.")
+    return int(number)
+
+
+def _safe_reward_role(bot: Any, server_id: str, value: Any) -> dict[str, str] | None:
+    """Resolve a cached Matator role and reject default or privileged roles."""
+    role_id = extract_option_id(value)
+    if not role_id or role_id == server_id:
+        return None
+    cache = getattr(bot, "cache", None)
+    getter = getattr(cache, "server", None)
+    server = getter(server_id) if callable(getter) else None
+    if not isinstance(server, Mapping):
+        servers = getattr(cache, "servers", None)
+        server = servers.get(server_id) if isinstance(servers, Mapping) else None
+    roles = server.get("roles") if isinstance(server, Mapping) else None
+    if not isinstance(roles, list):
+        return None
+    for role in roles:
+        if not isinstance(role, Mapping) or str(role.get("id") or "") != role_id:
+            continue
+        if str(role.get("name") or "").casefold() == "@everyone":
+            return None
+        raw_permissions = role.get("permissions", 0)
+        if isinstance(raw_permissions, bool):
+            return None
+        try:
+            permissions = int(raw_permissions, 0) if isinstance(raw_permissions, str) else int(raw_permissions)
+        except (TypeError, ValueError):
+            return None
+        if permissions < 0 or permissions & PRIVILEGED_ROLE_PERMISSION_BITS:
+            return None
+        return {"id": role_id, "name": str(role.get("name") or "Rol sin nombre")[:90]}
+    return None
+
+
+def _reward_marker(level: int, role_id: str) -> str:
+    return f"{int(level)}:{role_id}"
+
+
+def _mark_reward_as_granted(server_id: str, user_id: str, level: int, role_id: str) -> None:
+    marker = _reward_marker(level, role_id)
+
+    def update(config):
+        record = config.get("members", {}).get(user_id)
+        if not isinstance(record, dict):
+            return
+        granted = record.get("rewarded_rewards")
+        if not isinstance(granted, list):
+            granted = []
+            record["rewarded_rewards"] = granted
+        if marker not in granted:
+            granted.append(marker)
+
+    _change_server(server_id, update)
 
 
 def _channel_belongs_to_server(bot: Any, server_id: str, channel_id: str) -> bool:
@@ -190,7 +275,11 @@ def _award_message(bot: Any, message: Mapping[str, Any], *, now: float | None = 
         members = config.setdefault("members", {})
         record = members.get(user_id)
         if not isinstance(record, dict):
-            record = {"xp": 0, "messages": 0, "last_award_at": 0}
+            record = {"xp": 0, "messages": 0, "last_award_at": 0, "rewarded_rewards": []}
+        rewarded = record.get("rewarded_rewards")
+        if not isinstance(rewarded, list):
+            rewarded = []
+            record["rewarded_rewards"] = rewarded
         last_award = float(record.get("last_award_at") or 0)
         if timestamp - last_award < XP_COOLDOWN_SECONDS:
             return None
@@ -203,6 +292,29 @@ def _award_message(bot: Any, message: Mapping[str, Any], *, now: float | None = 
         record["last_award_at"] = timestamp
         new_level = level_for_xp(record["xp"])
         members[user_id] = record
+        pending_rewards = []
+        configured_rewards = config.get("level_rewards", {})
+        if isinstance(configured_rewards, Mapping):
+            for raw_level, reward in configured_rewards.items():
+                if not isinstance(reward, Mapping):
+                    continue
+                try:
+                    reward_level = int(raw_level)
+                except (TypeError, ValueError):
+                    continue
+                role_id = str(reward.get("role_id") or "")
+                if not role_id or reward_level < 1 or reward_level > new_level:
+                    continue
+                marker = _reward_marker(reward_level, role_id)
+                if marker in rewarded:
+                    continue
+                pending_rewards.append({
+                    "level": reward_level,
+                    "role_id": role_id,
+                    "role_name": str(reward.get("role_name") or "Rol"),
+                    "marker": marker,
+                })
+            pending_rewards.sort(key=lambda item: (item["level"], item["role_id"]))
         result = {
             "server_id": server_id,
             "user_id": user_id,
@@ -213,6 +325,7 @@ def _award_message(bot: Any, message: Mapping[str, Any], *, now: float | None = 
             "new_level": new_level,
             "level_up": new_level > old_level,
             "announce_channel_id": config.get("announce_channel_id"),
+            "pending_rewards": pending_rewards,
         }
         return result
 
@@ -223,7 +336,33 @@ def _award_message(bot: Any, message: Mapping[str, Any], *, now: float | None = 
 async def _on_message_create(bot: Any, message: Mapping[str, Any]) -> None:
     try:
         awarded = _award_message(bot, message)
-        if not awarded or not awarded["level_up"]:
+        if not awarded:
+            return
+
+        # Each role grant is isolated; one failed API call cannot suppress the
+        # remaining rewards or the normal level-up announcement.
+        for reward in awarded.get("pending_rewards", []):
+            try:
+                members_api = getattr(bot, "members", None)
+                add_role = getattr(members_api, "add_role", None)
+                if not callable(add_role):
+                    raise RuntimeError("Matator member role API is unavailable.")
+                await add_role(awarded["server_id"], awarded["user_id"], reward["role_id"])
+                _mark_reward_as_granted(
+                    awarded["server_id"], awarded["user_id"], reward["level"], reward["role_id"]
+                )
+            except ApiError as error:
+                log.warning(
+                    "Matator rejected level %s reward role assignment for server %s (HTTP %s). It will be retried after the next XP award.",
+                    reward.get("level"), awarded["server_id"], error.status,
+                )
+            except Exception:
+                log.exception(
+                    "Could not grant Matator level %s reward role in server %s. It will be retried after the next XP award.",
+                    reward.get("level"), awarded["server_id"],
+                )
+
+        if not awarded.get("level_up"):
             return
         channel_id = awarded.get("announce_channel_id")
         if not channel_id:
@@ -264,30 +403,134 @@ def register_experience_commands(bot: Bot) -> None:
 
     @bot.command(
         "experience",
-        "Configura la experiencia del servidor, los avisos de subida de nivel y el estado de XP",
+        "Configura XP, avisos y recompensas de rol por nivel en Matator",
         options=[
-            {"name": "action", "about": "status, enable, disable, set-channel o clear-channel", "kind": "text", "choices": ["status", "enable", "disable", "set-channel", "clear-channel"]},
+            {"name": "action", "about": "status, enable, disable, set-channel, clear-channel, add-reward, remove-reward o list-rewards", "kind": "text", "choices": ["status", "enable", "disable", "set-channel", "clear-channel", "add-reward", "remove-reward", "list-rewards"]},
             {"name": "announcement_channel", "about": "Canal de texto para los avisos de subida de nivel", "kind": "channel"},
+            {"name": "level", "about": "Nivel de la recompensa (1–100)", "kind": "number"},
+            {"name": "role", "about": "Rol seguro que se asignará al alcanzar el nivel", "kind": "role"},
         ],
     )
-    async def experience(interaction, action="status", announcement_channel=None):
-        server_id = _authorise_manage_server(interaction)
+    async def experience(interaction, action="status", announcement_channel=None, level=None, role=None):
+        action_raw = str(action or "status").strip().casefold()
+        action_value = {
+            "estado": "status", "activar": "enable", "pausar": "disable",
+            "configurar-canal": "set-channel", "borrar-canal": "clear-channel",
+            "agregar-recompensa": "add-reward", "quitar-recompensa": "remove-reward",
+            "listar-recompensas": "list-rewards",
+        }.get(action_raw, action_raw)
+
+        reward_actions = {"add-reward", "remove-reward", "list-rewards"}
+        if action_value in reward_actions:
+            server_id = _authorise_manage_reward_roles(interaction)
+            permission_message = "Necesitas el permiso Administrador o Gestionar roles de Matator para administrar recompensas."
+        else:
+            server_id = _authorise_manage_server(interaction)
+            permission_message = "Necesitas un servidor Matator verificable y el permiso Administrador o Gestionar servidor."
         if not server_id:
+            await interaction.reply(permission_message, private=True)
+            return
+
+        if action_value == "list-rewards":
+            try:
+                rewards = _read_state()["servers"].get(server_id, {}).get("level_rewards", {})
+            except Exception:
+                log.exception("Could not read Matator level rewards.")
+                await interaction.reply("No se pudieron leer las recompensas de nivel guardadas.", private=True)
+                return
+            if not isinstance(rewards, Mapping) or not rewards:
+                await interaction.reply("Este servidor todavía no tiene recompensas de nivel configuradas.", private=True)
+                return
+            entries = []
+            for raw_level, item in rewards.items():
+                if not isinstance(item, Mapping):
+                    continue
+                try:
+                    reward_level = _normalise_reward_level(raw_level)
+                except ValueError:
+                    continue
+                entries.append((reward_level, str(item.get("role_name") or "Rol sin nombre")[:90]))
+            entries.sort(key=lambda item: item[0])
             await interaction.reply(
-                "Necesitas un servidor Matator verificable y el permiso Administrador o Gestionar servidor.",
+                "**Recompensas de nivel de Matator**\n" +
+                "\n".join(f"Nivel **{lvl}** → **{name}**" for lvl, name in entries),
                 private=True,
             )
             return
-        action_raw = str(action or "status").strip().casefold()
-        action_value = {
-            "estado": "status",
-            "activar": "enable",
-            "pausar": "disable",
-            "configurar-canal": "set-channel",
-            "borrar-canal": "clear-channel",
-        }.get(action_raw, action_raw)
+
+        if action_value in {"add-reward", "remove-reward"}:
+            try:
+                selected_level = _normalise_reward_level(level)
+            except ValueError as error:
+                await interaction.reply(str(error), private=True)
+                return
+            selected_role = _safe_reward_role(bot, server_id, role) if action_value == "add-reward" else None
+            if action_value == "add-reward" and not selected_role:
+                await interaction.reply(
+                    "Selecciona un rol existente y seguro de este servidor. No se permiten @everyone ni roles con Administrador, Gestionar servidor o Gestionar roles.",
+                    private=True,
+                )
+                return
+            if action_value == "add-reward" and not callable(getattr(getattr(bot, "members", None), "add_role", None)):
+                await interaction.reply("La API de roles de miembro de Matator no está disponible; no se guardó la recompensa.", private=True)
+                return
+
+            await interaction.wait(content="Actualizando las recompensas de nivel…", private=True)
+            try:
+                if action_value == "add-reward":
+                    def add_reward(config):
+                        rewards = config.setdefault("level_rewards", {})
+                        key = str(selected_level)
+                        if key in rewards:
+                            return False
+                        role_id = selected_role["id"]
+                        rewards[key] = {"role_id": role_id, "role_name": selected_role["name"]}
+                        # Do not grant a newly configured reward to members
+                        # who already passed that level before it was created.
+                        for record in config.get("members", {}).values():
+                            if not isinstance(record, dict):
+                                continue
+                            try:
+                                already_at_level = level_for_xp(int(record.get("xp") or 0)) >= selected_level
+                            except (TypeError, ValueError):
+                                continue
+                            if already_at_level:
+                                granted = record.get("rewarded_rewards")
+                                if not isinstance(granted, list):
+                                    granted = []
+                                    record["rewarded_rewards"] = granted
+                                marker = _reward_marker(selected_level, role_id)
+                                if marker not in granted:
+                                    granted.append(marker)
+                        return True
+
+                    saved = _change_server(server_id, add_reward)
+                    if not saved:
+                        await interaction.edit(f"Ya existe una recompensa para el nivel {selected_level}. Elimínala primero para sustituirla.")
+                        return
+                    await interaction.edit(
+                        f"Se guardó **{selected_role['name']}** como recompensa del nivel **{selected_level}**. Se asignará al alcanzarlo; los miembros que ya superaron ese nivel no la recibirán retroactivamente."
+                    )
+                    return
+
+                removed = _change_server(
+                    server_id,
+                    lambda config: config.setdefault("level_rewards", {}).pop(str(selected_level), None) is not None,
+                )
+                if not removed:
+                    await interaction.edit(f"No había ninguna recompensa configurada para el nivel {selected_level}.")
+                else:
+                    await interaction.edit(
+                        f"Se quitó la recompensa del nivel {selected_level}. Los roles ya asignados a miembros no se retiraron."
+                    )
+                return
+            except Exception:
+                log.exception("Could not update Matator level rewards.")
+                await interaction.edit("No se pudo guardar la configuración de recompensas de nivel.")
+                return
+
         if action_value not in {"status", "enable", "disable", "set-channel", "clear-channel"}:
-            await interaction.reply("Selecciona estado, activar, pausar, configurar-canal o borrar-canal.", private=True)
+            await interaction.reply("Selecciona una acción válida de experiencia o de recompensas de nivel.", private=True)
             return
         channel_id = extract_option_id(announcement_channel) if announcement_channel is not None else None
         if action_value == "set-channel":
@@ -320,10 +563,12 @@ def register_experience_commands(bot: Bot) -> None:
             return
         announce = config.get("announce_channel_id")
         count = len(config.get("members", {}))
+        reward_count = len(config.get("level_rewards", {}))
         await interaction.edit(
             f"La experiencia está **{'activada' if config.get('enabled') else 'pausada'}**. "
             f"Miembros registrados: **{count}**. "
-            f"Avisos de subida de nivel: **{'configurados' if announce else 'desactivados'}**."
+            f"Avisos de subida de nivel: **{'configurados' if announce else 'desactivados'}**. "
+            f"Recompensas de nivel: **{reward_count}**."
         )
 
     @bot.command(

@@ -53,6 +53,8 @@ _OPTION_ALIASES = {
     "confirmar": "confirm",
     "minutos": "minutes",
     "valor": "value",
+    "nivel": "level",
+    "rol": "role",
 }
 _CONFIRM_WORDS = {"confirmar", "confirm", "yes", "si", "sí", "true"}
 _FALSE_WORDS = {"false", "no", "off", "0", "falso"}
