@@ -35,11 +35,9 @@ Las acciones entre paréntesis son los valores canónicos de los selectores. Nom
 
 | Comando o módulo Discord | Situación en Matator |
 |---|---|
-| `/verification` | Ya tiene entrada independiente `setup`, `status`, `panel` y `disable`. Reutiliza el generador CAPTCHA, los registros y los controladores existentes de Community Setup; no duplica la lógica. |
 | `/voice` y `voice-rooms` | `/voice-rooms` ya publica paneles y crea salas temporales de voz públicas o privadas. Diferencias: no hay parámetro de categoría en `Channels.create`, el miembro entra manualmente y la limpieza de salas es best-effort durante el proceso activo. |
 | `/tag-role` | Sigue pendiente. Discord usa `member.user.primaryGuild.identity_guild_id` y `identity_enabled`; el SDK Matator 0.5.0 no expone esos datos de identidad de servidor primario en `Member`/`User`. `Servers.set_tag` configura la etiqueta del propio servidor y no reemplaza la lectura del estado de etiqueta de cada usuario. |
 | `/bump`, `/bump-reminder`, `/register`, `server-info` | Requieren el servicio compartido/directorio de Bixie; no están disponibles como equivalentes locales. |
-
 | `/alliances` | Pendiente; requiere un flujo compartido de invitaciones y validación de servidores Discord. |
 | `botprofile`, `avatar`, `social`, `race`, `profile-customize`, `bixie-customize` | No equivalentes; `/profile` es solo lectura y local. |
 | `tts`, `interactions` | Sin equivalencia Matator validada; voz e interacciones personales no se simulan con texto. |
