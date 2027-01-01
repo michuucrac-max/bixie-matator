@@ -49,7 +49,18 @@ class SettingsTests(unittest.TestCase):
         })
 
         self.assertGreaterEqual(len(settings.rotating_statuses), 3)
-        self.assertEqual(settings.status_rotation_interval, 60)
+        self.assertEqual(settings.status_rotation_interval, 30)
+
+    def test_profile_banner_url_is_read_from_bixie_process_environment(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "BIXIE_MATATOR_PROFILE_BANNER_URL": "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?signature=valid",
+        })
+        self.assertEqual(
+            settings.profile_banner_url,
+            "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?signature=valid",
+        )
 
     def test_rotating_statuses_can_be_customised_from_environment(self):
         settings = Settings.from_env({
@@ -87,7 +98,7 @@ class SettingsTests(unittest.TestCase):
         })
 
         self.assertEqual(low.status_rotation_interval, 15)
-        self.assertEqual(invalid.status_rotation_interval, 60)
+        self.assertEqual(invalid.status_rotation_interval, 30)
 
     def test_web_dashboard_uses_matator_app_id_and_can_be_enabled(self):
         settings = Settings.from_env({
