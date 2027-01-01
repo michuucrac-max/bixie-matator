@@ -164,7 +164,3 @@ def register_voice_commands(bot: Bot) -> None:
             await interaction.edit(
                 "No se pudo conectar a ese canal de voz: " + str(error)[:250]
             )
-
-
-if __name__ == "__main__":
-    pass
