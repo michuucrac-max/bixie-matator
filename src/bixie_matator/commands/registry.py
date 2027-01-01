@@ -27,6 +27,7 @@ from .profile import register_profile_commands
 from .tickets import register_ticket_commands
 from .economy import register_economy_commands
 from .voice_rooms import register_voice_room_commands
+from .voice import register_voice_commands
 from .giveaways import register_giveaway_commands
 from .automessages import register_automessage_commands
 from .babel import register_babel_commands
@@ -56,6 +57,7 @@ _COMMAND_MODULES = (
     register_ticket_commands,
     register_economy_commands,
     register_voice_room_commands,
+    register_voice_commands,
     register_giveaway_commands,
     register_automessage_commands,
     register_babel_commands,
