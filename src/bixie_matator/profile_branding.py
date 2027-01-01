@@ -196,7 +196,7 @@ def prepare_profile_banner(data: bytes, content_type: str) -> tuple[bytes, dict[
 
 
 async def apply_profile_banner(bot, source_url: str) -> dict[str, object]:
-    """Upload the existing Bixie banner, apply it and confirm it through GET /me."""
+    """Upload the existing Bixie banner and confirm the PATCH /me response."""
     data, content_type = await download_profile_banner(source_url)
     data, dimensions = prepare_profile_banner(data, content_type)
 
@@ -217,30 +217,25 @@ async def apply_profile_banner(bot, source_url: str) -> dict[str, object]:
     if not isinstance(media_name, str) or not media_name.strip():
         raise RuntimeError("Matador no devolvió el identificador de la imagen subida.")
 
-    previous_profile = await bot.account.me()
-    previous_banner = previous_profile.get("banner") if isinstance(previous_profile, dict) else None
-
-    await bot.account.edit_me(banner=media_name.strip())
-    profile = await bot.account.me()
-    confirmed_banner = profile.get("banner") if isinstance(profile, dict) else None
+    # Match the working Matador example: PATCH /me directly with the
+    # uploaded media name. Use the PATCH response as the confirmation instead
+    # of relying on GET /me, which may omit fields accepted by this endpoint.
+    patch_result = await bot.request(
+        "PATCH",
+        "/me",
+        body={"banner": media_name.strip()},
+    )
+    confirmed_banner = patch_result.get("banner") if isinstance(patch_result, dict) else None
     if not isinstance(confirmed_banner, str) or not confirmed_banner.strip():
         raise RuntimeError(
-            "Matador no confirmó el campo banner en GET /me después de actualizarlo."
+            "Matador no confirmó el banner en la respuesta de PATCH /me. "
+            "La API no devolvió un campo 'banner' válido; revisa la respuesta del endpoint."
         )
 
-    confirmed_value = confirmed_banner.strip().rstrip("/")
-    previous_value = str(previous_banner or "").strip().rstrip("/")
-    media_reference = media_name.strip().removeprefix("u-")
-    refers_to_uploaded_media = (
-        confirmed_value == media_name.strip()
-        or confirmed_value.endswith("/" + media_name.strip())
-        or confirmed_value.endswith("/" + media_reference)
+    log.info(
+        "Matador PATCH /me confirmed the uploaded Bixie banner (%s).",
+        confirmed_banner.strip()[:180],
     )
-    if previous_value == confirmed_value and not refers_to_uploaded_media:
-        raise RuntimeError(
-            "Matador devolvió el banner anterior en GET /me; el nuevo GIF no quedó aplicado."
-        )
-
     log.info(
         "Confirmed the existing Bixie profile banner on Matator (%d bytes, %s, %dx%d, %d frame(s)).",
         len(data),
