@@ -214,7 +214,10 @@ class ExperienceTests(unittest.IsolatedAsyncioTestCase):
         denied = FakeInteraction(permissions="2")
         await handler(denied, action="add-reward", level=5, role={"id": "reward-role"})
         self.assertIn("Gestionar roles", denied.replies[-1][0])
-        self.assertNotIn("5", experience._read_state()["servers"]["server-1"].get("level_rewards", {}))
+        self.assertNotIn(
+            "5",
+            experience._read_state().get("servers", {}).get("server-1", {}).get("level_rewards", {}),
+        )
 
         add = FakeInteraction()
         await handler(add, action="add-reward", level=5, role={"id": "reward-role"})
