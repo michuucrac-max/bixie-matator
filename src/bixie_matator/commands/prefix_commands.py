@@ -394,7 +394,8 @@ async def _run_purge(
         await interaction.reply("Necesitas el permiso Gestionar mensajes de Matator para usar purge.")
         return
 
-    bot_id = str(_read(getattr(bot, "cache", None), "me", {}).get("id", "") or "")
+    cached_me = _read(getattr(bot, "cache", None), "me", {}) or {}
+    bot_id = str(_read(cached_me, "id", "") or "")
     bot_permissions = _permission_mask_for_member(bot, server_id, bot_id)
     if bot_permissions is not None and not (bot_permissions & (ADMIN | MANAGE_MESSAGES)):
         await interaction.reply("Bixie necesita el permiso Gestionar mensajes para limpiar este canal.")
@@ -503,13 +504,17 @@ def register_prefix_commands(bot: Bot) -> None:
         "Limpia hasta 1.000 mensajes del historial accesible del canal.",
         options=[
             {"name": "amount", "about": "Cantidad máxima a eliminar (1–1.000)", "kind": "number", "required": True},
+            {"name": "confirm", "about": "Confirma la limpieza masiva", "kind": "flag", "required": True},
         ],
     )
-    async def purgeall(interaction, amount):
+    async def purgeall(interaction, amount, confirm):
         try:
             count = int(float(amount))
         except (TypeError, ValueError):
             count = 0
+        if confirm is not True:
+            await interaction.reply("La limpieza masiva necesita confirm:true.")
+            return
         await _run_purge(bot, interaction, amount=count, purge_all=True)
 
     @bot.on("MESSAGE_CREATE")
@@ -517,7 +522,8 @@ def register_prefix_commands(bot: Bot) -> None:
         author = _read(message, "author", {}) or {}
         if _read(author, "bot", False):
             return
-        own_id = str(_read(getattr(bot, "cache", None), "me", {}).get("id", "") or "")
+        cached_me = _read(getattr(bot, "cache", None), "me", {}) or {}
+        own_id = str(_read(cached_me, "id", "") or "")
         if own_id and str(_read(author, "id", "")) == own_id:
             return
         parsed = _prefix_parts(message)
@@ -547,6 +553,12 @@ def register_prefix_commands(bot: Bot) -> None:
                 "amount": int(amount_token),
                 "confirm": confirm,
             }
+            tokens = []
+        elif command_name == "mod" and tokens and tokens[0].casefold() in {"case", "caso"}:
+            options = {"action": "case", "value": tokens[1] if len(tokens) > 1 else ""}
+            tokens = []
+        elif command_name == "mod" and tokens and tokens[0].casefold() in {"cases", "casos", "history", "historial"}:
+            options = {"action": "cases"}
             tokens = []
         else:
             options = None
