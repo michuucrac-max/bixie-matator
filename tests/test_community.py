@@ -282,6 +282,7 @@ class CommunityTests(unittest.TestCase):
         }))
         interaction = self.interaction(user_id="member-1")
         asyncio.run(self.bot._handlers[("command", "anonymous")](interaction, message="Hola @everyone <@12345>"))
+        self.assertTrue(self.bot.messages.sent, (interaction.replies, interaction.edits))
         public_message = self.bot.messages.sent[-1]
         self.assertEqual(public_message["channel_id"], "anonymous")
         self.assertNotIn("member-1", str(public_message))
@@ -307,7 +308,7 @@ class CommunityTests(unittest.TestCase):
         second = self.interaction(user_id="member-1")
         asyncio.run(self.bot._handlers[("command", "anonymous")](second, message="Segundo mensaje"))
         self.assertIn("Espera", second.replies[-1][0])
-        self.assertEqual(len([item for item in self.bot.messages.sent if item["channel_id"] == "anonymous"]), 1)
+        self.assertEqual(len([item for item in self.bot.messages.sent if item["channel_id"] == "anonymous"]), 1, (first.replies, first.edits, second.replies, second.edits))
 
     def test_confession_uses_its_own_configuration_and_cooldown(self):
         self.bot.cache.servers["server-1"]["channels"].append(
@@ -318,6 +319,7 @@ class CommunityTests(unittest.TestCase):
         }))
         interaction = self.interaction(user_id="member-1")
         asyncio.run(self.bot._handlers[("command", "confess")](interaction, message="Quiero contar algo"))
+        self.assertTrue(self.bot.messages.sent, (interaction.replies, interaction.edits))
         self.assertEqual(self.bot.messages.sent[-1]["channel_id"], "confessions")
         self.assertEqual(self.bot.messages.sent[-1]["cards"][0]["title"], "Confesión anónima")
 
