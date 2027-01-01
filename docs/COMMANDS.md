@@ -127,7 +127,7 @@ Action values use Discord-style identifiers (English), while command description
 
 ## Voice connection
 
-Use `/voice action:join channel:#voice` to connect Bixie to a selected voice channel in the current Matator server. `/voice action:status` reports the active call, and `/voice action:leave` disconnects. The `voice` extra installs the SDK WebRTC dependencies. Matator currently permits one call per bot; connecting to another channel replaces the earlier call. The SDK can play audio but cannot hear other participants, so this command is not a voice listener, transcriber or TTS service.
+Use `/voice action:join channel:#voice` to connect Bixie to a selected voice channel in the current Matator server. `/voice action:status` reports the active call, and `/voice action:leave` disconnects. The `voice` extra is optional and must be installed manually in a separate maintenance step (`pip install -e ".[voice]"`). Bixie's automatic Matator startup deliberately installs only the core package, so missing WebRTC dependencies cannot block the bot; `/voice` reports that the feature is unavailable until the extra is installed. Matator currently permits one call per bot; connecting to another channel replaces the earlier call. The SDK can play audio but cannot hear other participants, so this command is not a voice listener, transcriber or TTS service.
 
 This is separate from `/voice-rooms`, which creates temporary public/private voice channels and publishes a room-creation panel.
 
@@ -183,7 +183,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
 | `/tools` | Open the native tools panel directly. | Routes to the working Matator card, emoji, file-upload and counter handlers; it does not duplicate their implementation. |
 | `/social` | Open the Matator social/profile hub. | Provides the available private profile lookup; customization, followers and other social modules remain explicitly marked as pending. |
-| `/voice` | Connect Bixie to a selected voice channel, inspect the active call or disconnect. | Requires the optional WebRTC dependency installed by Bixie Matator. One call per bot; the SDK cannot hear other participants, so this does not provide listening, transcription or TTS. The selected channel must be a voice channel in the current server. |
+| `/voice` | Connect Bixie to a selected voice channel, inspect the active call or disconnect. | Requires the optional WebRTC extra, installed manually; it is intentionally excluded from Bixie's automatic startup install. One call per bot; the SDK cannot hear other participants, so this does not provide listening, transcription or TTS. The selected channel must be a voice channel in the current server. |
 | `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
 | `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |
 | `/mod` | Manage warnings, timeouts, kick/ban, reports and bounded message cleanup. | Checks the Matator permission needed for each action. Kick, ban, clear-warnings and purge require `confirm:true`; purge is limited to 50 messages. |
