@@ -70,11 +70,26 @@ async def download_profile_banner(source_url: str) -> tuple[bytes, str]:
                 .lower()
             )
 
-            data = await response.content.read(MAX_BANNER_BYTES + 1)
+            # Stream the complete response. StreamReader.read(n) may return
+            # fewer than n bytes as soon as some data is available; treating
+            # that partial chunk as the whole GIF caused Pillow's truncated-file
+            # error during frame decoding.
+            chunks: list[bytes] = []
+            downloaded_size = 0
+            async for chunk in response.content.iter_chunked(64 * 1024):
+                downloaded_size += len(chunk)
+                if downloaded_size > MAX_BANNER_BYTES:
+                    raise ValueError("El GIF del banner supera el límite de 8 MB.")
+                chunks.append(chunk)
+
+            data = b"".join(chunks)
             if not data:
                 raise ValueError("El adjunto del banner está vacío.")
-            if len(data) > MAX_BANNER_BYTES:
-                raise ValueError("El GIF del banner supera el límite de 8 MB.")
+            if declared_size and len(data) != declared_size:
+                raise RuntimeError(
+                    "La descarga del banner llegó incompleta: "
+                    f"Discord anunció {declared_size} bytes y se recibieron {len(data)}."
+                )
 
             # Discord can return an HTML error document for an unavailable signed
             # attachment URL. Never trust the ".gif" suffix to relabel that page
