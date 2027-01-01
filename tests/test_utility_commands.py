@@ -45,6 +45,7 @@ class UtilityCommandTests(unittest.TestCase):
             {"MATATOR_HOME": home, "MATADOR_TOKEN": "must-never-appear"},
         ):
             bot = Bot("test-token", app="test-application", test_server="test-server")
+            register_utility_commands(bot)
             bot.cache = SimpleNamespace(servers={
                 "server-1": {
                     "id": "server-1",
