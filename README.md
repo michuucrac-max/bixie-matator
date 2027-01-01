@@ -36,7 +36,14 @@ Bixie defers slow commands and component callbacks before calling remote Matator
 
 ## Current status
 
-Security settings and reports are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic reaction rules use `$MATATOR_HOME/.state/auto-reactions.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits.
+Security settings, reports and moderation cases are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic reaction rules use `$MATATOR_HOME/.state/auto-reactions.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits. Successful actions are recorded as numbered server-scoped cases and can be reviewed with `/mod cases` and `/mod case`.
+
+Matator also accepts text commands independently of Discord. Use `b;` or `b!` before any registered command; the text router calls Matator's own registered command handler and uses Matator permissions and storage. Message Content must be enabled for the bot in the Matator developer settings.
+
+- `b;help` — lists the Matator command catalogue.
+- `b;purge 25` — deletes up to 25 recent messages in the current text channel; optional member filtering is supported with `b;purge 25 @member`.
+- `b;purgeall 250 confirmar` — deletes up to 250 accessible messages after explicit confirmation.
+- `b;mod cases` and `b;mod case 1` — review the saved moderation history.
 
 The project registers a modular, test-server-only command catalogue:
 
