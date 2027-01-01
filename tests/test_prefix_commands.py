@@ -29,6 +29,12 @@ class FakeCache:
                 ],
                 "members": [
                     {"user": {"id": "bixie-bot"}, "roles": ["bot-role"]},
+                    {"user": {"id": "owner-id", "username": "Owner"}, "roles": []},
+                    {"user": {"id": "member-a", "username": "ExampleMember"}, "roles": []},
+                    {"user": {"id": "member-b", "username": "AnotherMember"}, "roles": []},
+                ],
+                "members": [
+                    {"user": {"id": "bixie-bot"}, "roles": ["bot-role"]},
                     {"user": {"id": "owner-id"}, "roles": []},
                 ],
             }
@@ -152,6 +158,19 @@ class PrefixCommandTests(unittest.TestCase):
         self.assertEqual(len(cases), 1)
         self.assertEqual(cases[0]["action"], "purge")
         self.assertEqual(cases[0]["details"]["deleted"], 2)
+
+    def test_prefix_purge_resolves_cached_member_names(self):
+        asyncio.run(self.handler({
+            "id": "purge-member-command",
+            "server_id": "server-1",
+            "channel_id": "general",
+            "content": "b;purge 1 @ExampleMember",
+            "author": {"id": "owner-id", "bot": False},
+        }))
+
+        self.assertEqual(self.bot.messages.deleted, [("general", "history-1")])
+        cases = security_module._read_state()["servers"]["server-1"]["cases"]
+        self.assertEqual(cases[0]["details"]["target_user_id"], "member-a")
 
     def test_purgeall_requires_explicit_confirmation_and_is_bounded(self):
         asyncio.run(self.handler({
