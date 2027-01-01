@@ -176,6 +176,11 @@ def create_bot(settings: Settings) -> Bot:
                     "Could not apply the existing Bixie global profile banner to Matator. "
                     "The current banner was left unchanged."
                 )
+        elif not settings.profile_banner_url:
+            log.warning(
+                "BIXIE_MATATOR_PROFILE_BANNER_URL was not supplied; global profile banner sync was skipped. "
+                "Start/reload Matator through Bixie's Matator control so Discord can refresh the saved image URL."
+            )
         if not cached_servers:
             log.warning(
                 "The READY event left Matator's server cache empty. Check whether the Matator bot "
