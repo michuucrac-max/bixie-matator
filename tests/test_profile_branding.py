@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 from PIL import Image, ImageSequence
 
 from bixie_matator.profile_branding import (
+    _detect_image_content_type,
     _validate_source_url,
     apply_profile_banner,
     prepare_profile_banner,
@@ -59,6 +60,27 @@ def make_gif(size=(508, 335)):
 
 
 class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
+    def test_image_format_is_detected_from_bytes_not_the_filename(self):
+        self.assertEqual(
+            _detect_image_content_type(b"GIF89a\\x00\\x00"),
+            "image/gif",
+        )
+        self.assertEqual(
+            _detect_image_content_type(b"\\x89PNG\\r\\n\\x1a\\nrest"),
+            "image/png",
+        )
+        self.assertEqual(
+            _detect_image_content_type(b"\\xff\\xd8\\xffrest"),
+            "image/jpeg",
+        )
+        self.assertEqual(
+            _detect_image_content_type(b"RIFF1234WEBPrest"),
+            "image/webp",
+        )
+        self.assertIsNone(
+            _detect_image_content_type(b"<!doctype html><html>expired</html>")
+        )
+
     def test_source_url_must_be_a_discord_attachment(self):
         parsed = _validate_source_url(
             "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok"
