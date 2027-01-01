@@ -8,6 +8,7 @@ from bixie_matator.profile_branding import (
     _detect_image_content_type,
     _validate_source_url,
     apply_profile_banner,
+    download_profile_banner,
     prepare_profile_banner,
 )
 
@@ -50,6 +51,47 @@ def make_gif(size=(508, 335)):
     return output.getvalue()
 
 
+class FakeContent:
+    def __init__(self, chunks):
+        self.chunks = chunks
+
+    async def iter_chunked(self, chunk_size):
+        for chunk in self.chunks:
+            yield chunk
+
+
+class FakeResponse:
+    status = 200
+    url = "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif"
+
+    def __init__(self, chunks, declared_size):
+        self.content = FakeContent(chunks)
+        self.headers = {
+            "Content-Length": str(declared_size),
+            "Content-Type": "image/gif",
+        }
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+
+class FakeSession:
+    def __init__(self, response):
+        self.response = response
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, traceback):
+        return False
+
+    def get(self, source_url, allow_redirects=True):
+        return self.response
+
+
 class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
     def test_image_format_is_detected_from_bytes_not_the_filename(self):
         self.assertEqual(
@@ -79,6 +121,33 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(parsed.hostname, "cdn.discordapp.com")
         with self.assertRaisesRegex(ValueError, "CDN de Discord"):
             _validate_source_url("https://example.com/banner.gif")
+
+    async def test_download_reads_the_entire_gif_across_multiple_chunks(self):
+        source = make_gif((800, 300))
+        chunks = [source[:17], source[17:113], source[113:]]
+        session = FakeSession(FakeResponse(chunks, len(source)))
+        with patch(
+            "bixie_matator.profile_branding.aiohttp.ClientSession",
+            return_value=session,
+        ):
+            downloaded, content_type = await download_profile_banner(
+                "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok"
+            )
+
+        self.assertEqual(downloaded, source)
+        self.assertEqual(content_type, "image/gif")
+
+    async def test_download_rejects_a_response_shorter_than_content_length(self):
+        source = make_gif((800, 300))
+        session = FakeSession(FakeResponse([source[:-10]], len(source)))
+        with patch(
+            "bixie_matator.profile_branding.aiohttp.ClientSession",
+            return_value=session,
+        ):
+            with self.assertRaisesRegex(RuntimeError, "llegó incompleta"):
+                await download_profile_banner(
+                    "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok"
+                )
 
     def test_small_animated_gif_is_upscaled_without_losing_frames_or_timing(self):
         prepared, dimensions = prepare_profile_banner(make_gif(), "image/gif")
