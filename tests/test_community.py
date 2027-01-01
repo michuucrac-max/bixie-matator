@@ -227,7 +227,7 @@ class CommunityTests(unittest.TestCase):
 
     def test_registration_uses_shared_community_panels_and_discord_test_alias(self):
         names = [item["name"] for item in self.bot._definitions]
-        self.assertEqual(names, ["community-setup", "verification", "community-test", "community", "suggest", "introduce"])
+        self.assertEqual(names, ["community-setup", "verification", "community-test", "community", "anonymous", "confess", "suggest", "introduce"])
         self.assertNotIn("verification-setup", names)
         self.assertNotIn("welcome-setup", names)
         self.assertNotIn("community-status", names)
@@ -263,6 +263,62 @@ class CommunityTests(unittest.TestCase):
         asyncio.run(self.bot._handlers[("command", "verification")](interaction, action="disable", panel_id="panel-1"))
         panels = _read_state()["servers"]["server-1"]["verification_panels"]
         self.assertEqual([item["id"] for item in panels], ["panel-2"])
+
+    def test_anonymous_sections_are_present_in_community_setup(self):
+        choices = {item["value"] for item in community._dashboard_choices()}
+        self.assertIn("anonymous", choices)
+        self.assertIn("confessions", choices)
+        for section in ("anonymous", "confessions"):
+            token, _ = self.begin_section(section)
+            self.assertEqual(community._SETUP_SESSIONS[token]["section"], section)
+
+    def test_anonymous_message_is_published_without_storing_sender_identity(self):
+        self.bot.cache.servers["server-1"]["channels"].append(
+            {"id": "anonymous", "name": "anonymous", "kind": "text"}
+        )
+        _change_server("server-1", lambda config: config.update({
+            "anonymous": {"enabled": True, "channel_id": "anonymous", "cooldown_seconds": 30}
+        }))
+        interaction = self.interaction(user_id="member-1")
+        asyncio.run(self.bot._handlers[("command", "anonymous")](interaction, message="Hola @everyone <@12345>"))
+        public_message = self.bot.messages.sent[-1]
+        self.assertEqual(public_message["channel_id"], "anonymous")
+        self.assertNotIn("member-1", str(public_message))
+        self.assertNotIn("<@12345>", public_message["cards"][0]["text"])
+        self.assertNotIn("@everyone", public_message["cards"][0]["text"])
+        saved = _read_state()["servers"]["server-1"]["anonymous"]
+        self.assertNotIn("member_id", saved)
+        self.assertNotIn("author_id", saved)
+        self.assertNotIn("message", saved)
+
+    def test_anonymous_message_obeys_cooldown_and_disabled_configuration(self):
+        disabled = self.interaction(user_id="member-1")
+        asyncio.run(self.bot._handlers[("command", "anonymous")](disabled, message="Hola"))
+        self.assertIn("desactivadas", disabled.replies[-1][0])
+        self.bot.cache.servers["server-1"]["channels"].append(
+            {"id": "anonymous", "name": "anonymous", "kind": "text"}
+        )
+        _change_server("server-1", lambda config: config.update({
+            "anonymous": {"enabled": True, "channel_id": "anonymous", "cooldown_seconds": 30}
+        }))
+        first = self.interaction(user_id="member-1")
+        asyncio.run(self.bot._handlers[("command", "anonymous")](first, message="Primer mensaje"))
+        second = self.interaction(user_id="member-1")
+        asyncio.run(self.bot._handlers[("command", "anonymous")](second, message="Segundo mensaje"))
+        self.assertIn("Espera", second.replies[-1][0])
+        self.assertEqual(len([item for item in self.bot.messages.sent if item["channel_id"] == "anonymous"]), 1)
+
+    def test_confession_uses_its_own_configuration_and_cooldown(self):
+        self.bot.cache.servers["server-1"]["channels"].append(
+            {"id": "confessions", "name": "confessions", "kind": "text"}
+        )
+        _change_server("server-1", lambda config: config.update({
+            "confessions": {"enabled": True, "channel_id": "confessions", "cooldown_seconds": 120}
+        }))
+        interaction = self.interaction(user_id="member-1")
+        asyncio.run(self.bot._handlers[("command", "confess")](interaction, message="Quiero contar algo"))
+        self.assertEqual(self.bot.messages.sent[-1]["channel_id"], "confessions")
+        self.assertEqual(self.bot.messages.sent[-1]["cards"][0]["title"], "Confesión anónima")
 
     def test_community_setup_requires_admin_or_manage_server(self):
         handler = self.bot._handlers[("command", "community-setup")]

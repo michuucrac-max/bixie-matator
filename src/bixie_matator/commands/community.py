@@ -31,6 +31,7 @@ _PRIVILEGED_ROLE_BITS = ADMIN_PERMISSION | MANAGE_SERVER_PERMISSION | (1 << 2)
 _DRAFT_TTL_SECONDS = 15 * 60
 _MAX_SUGGESTIONS_PER_SERVER = 250
 _DEFAULT_CARD_COLOUR = "#8b5cf6"
+_ANONYMOUS_COOLDOWNS: dict[str, float] = {}
 
 _DRAFTS: dict[str, dict[str, Any]] = {}
 _STATE_LOCK = threading.RLock()
@@ -592,6 +593,8 @@ def _dashboard_choices() -> list[dict[str, str]]:
         {"value": "suggestions", "label": "Sugerencias"},
         {"value": "introductions", "label": "Presentaciones"},
         {"value": "activities", "label": "Encuestas, eventos y anuncios"},
+        {"value": "anonymous", "label": "Mensajes anónimos"},
+        {"value": "confessions", "label": "Confesiones anónimas"},
     ]
 
 
@@ -631,6 +634,42 @@ def _community_navigation_menu(token: str, choices: list[tuple[str, str]]) -> li
 async def _show_section(interaction: Any, token: str, session: dict[str, Any]) -> None:
     section = str(session.get("section") or "")
     config = _server_config(str(session["server_id"]))
+    if section in {"anonymous", "confessions"}:
+        setting = config.get(section) if isinstance(config.get(section), Mapping) else {}
+        channel_id = str(setting.get("channel_id") or "")
+        channel = _valid_channel(interaction.bot, str(session["server_id"]), {"id": channel_id}) if channel_id else None
+        channel_record = None
+        if channel:
+            server_record = _cached_server(interaction.bot, str(session["server_id"]))
+            channels = server_record.get("channels", []) if isinstance(server_record, Mapping) else []
+            channel_record = next(
+                (item for item in channels if isinstance(item, Mapping) and str(item.get("id")) == channel),
+                None,
+            ) if isinstance(channels, list) else None
+            if not isinstance(channel_record, Mapping) or str(channel_record.get("kind") or "text").casefold() not in {"text", "announcement"}:
+                channel = None
+        label = "Mensajes anónimos" if section == "anonymous" else "Confesiones anónimas"
+        cooldown_default = 30 if section == "anonymous" else 120
+        cooldown = int(setting.get("cooldown_seconds") or cooldown_default)
+        status = "Activado" if setting.get("enabled") is True else "Desactivado"
+        channel_label = f"<#{channel}>" if channel else "Sin configurar"
+        await interaction.update(
+            cards=_community_card(
+                "Configuración de comunidad · " + label,
+                f"Canal: **{channel_label}**\nEstado: **{status}**\nPausa por persona: **{cooldown} segundos**\n\n"
+                "Los mensajes se publican sin identificar al remitente en la tarjeta pública y sin guardar su ID junto al texto. "
+                "Las menciones se neutralizan para evitar notificaciones.",
+            ),
+            menus=_community_navigation_menu(token, [
+                ("configure", "Seleccionar canal"),
+                ("enable", "Activar"),
+                ("disable", "Desactivar"),
+                ("back", "Volver a la configuración de comunidad"),
+            ]),
+            buttons=[],
+        )
+        return
+
     if section == "verification":
         panels = _verification_panels(config)
         summary = "\\n".join(
@@ -1400,6 +1439,26 @@ def register_community_commands(bot: Bot) -> None:
         if action == "configure":
             await _start_channel_picker(interaction, bot, section)
             return
+        if action in {"enable", "disable"} and section in {"anonymous", "confessions"}:
+            current = _server_config(server_id).get(section, {})
+            current = current if isinstance(current, Mapping) else {}
+            if action == "enable":
+                channel_id = _valid_channel(bot, server_id, {"id": current.get("channel_id")})
+                channel_record = None
+                if channel_id:
+                    server_record = _cached_server(bot, server_id)
+                    channels = server_record.get("channels", []) if isinstance(server_record, Mapping) else []
+                    channel_record = next(
+                        (item for item in channels if isinstance(item, Mapping) and str(item.get("id")) == channel_id),
+                        None,
+                    ) if isinstance(channels, list) else None
+                if not isinstance(channel_record, Mapping) or str(channel_record.get("kind") or "text").casefold() not in {"text", "announcement"}:
+                    await interaction.reply("Selecciona un canal de texto válido antes de activar esta función.", private=True)
+                    return
+            _change_server(server_id, lambda config: config.setdefault(section, {}).update({"enabled": action == "enable"}))
+            session["section"] = section
+            await _show_section(interaction, token, session)
+            return
         if action == "disable":
             keys = {
                 "welcome": "welcome",
@@ -1466,6 +1525,31 @@ def register_community_commands(bot: Bot) -> None:
             _DRAFTS.pop(token, None)
             await interaction.update(
                 cards=_community_card("Sugerencias configured", "Members can now use /suggest. Submissions are collected privately and published in this channel."),
+                buttons=[],
+                menus=[],
+            )
+        elif kind in {"anonymous", "confessions"}:
+            server_record = _cached_server(bot, str(draft["server_id"]))
+            channels = server_record.get("channels", []) if isinstance(server_record, Mapping) else []
+            selected_channel = next(
+                (item for item in channels if isinstance(item, Mapping) and str(item.get("id")) == channel_id),
+                None,
+            ) if isinstance(channels, list) else None
+            if not isinstance(selected_channel, Mapping) or str(selected_channel.get("kind") or "text").casefold() not in {"text", "announcement"}:
+                await interaction.reply("Los mensajes anónimos solo se pueden publicar en canales de texto o anuncios.", private=True)
+                return
+            defaults = {"enabled": False, "channel_id": channel_id, "cooldown_seconds": 30 if kind == "anonymous" else 120}
+            def save_anonymous_channel(config):
+                existing = config.get(kind)
+                existing = dict(existing) if isinstance(existing, Mapping) else {}
+                existing.update(defaults)
+                existing["channel_id"] = channel_id
+                config[kind] = existing
+            _change_server(str(draft["server_id"]), save_anonymous_channel)
+            _DRAFTS.pop(token, None)
+            label = "Mensajes anónimos" if kind == "anonymous" else "Confesiones anónimas"
+            await interaction.update(
+                cards=_community_card(label + " · Canal guardado", f"Canal seleccionado: <#{channel_id}>. Activa la función desde el panel para permitir envíos."),
                 buttons=[],
                 menus=[],
             )
@@ -2356,6 +2440,79 @@ def register_community_commands(bot: Bot) -> None:
             await interaction.reply("Selecciona la acción test.", private=True)
             return
         await community_test(interaction, feature)
+
+    async def _publish_anonymous(interaction, *, kind: str, message: str) -> None:
+        server_id = _interaction_server_id(interaction)
+        user_id = _interaction_user_id(interaction)
+        if not server_id or not user_id:
+            await interaction.reply("Este comando solo funciona dentro de un servidor Matator.", private=True)
+            return
+        config = _server_config(server_id)
+        setting = config.get(kind, {})
+        setting = setting if isinstance(setting, Mapping) else {}
+        label = "mensajes anónimos" if kind == "anonymous" else "confesiones anónimas"
+        if setting.get("enabled") is not True:
+            await interaction.reply(f"Las {label} están desactivadas o aún no se configuraron en este servidor.", private=True)
+            return
+        channel_id = _valid_channel(bot, server_id, {"id": setting.get("channel_id")})
+        server_record = _cached_server(bot, server_id)
+        channels = server_record.get("channels", []) if isinstance(server_record, Mapping) else []
+        channel_record = next(
+            (item for item in channels if isinstance(item, Mapping) and str(item.get("id")) == str(channel_id)),
+            None,
+        ) if isinstance(channels, list) and channel_id else None
+        if not isinstance(channel_record, Mapping) or str(channel_record.get("kind") or "text").casefold() not in {"text", "announcement"}:
+            await interaction.reply(f"El canal de {label} ya no existe o no es un canal de texto. Avisa a la administración.", private=True)
+            return
+        body = str(message or "").strip()
+        if not body:
+            await interaction.reply("Escribe un mensaje antes de enviarlo.", private=True)
+            return
+        if len(body) > 1800:
+            await interaction.reply("El mensaje no puede superar los 1.800 caracteres.", private=True)
+            return
+        body = body.replace("@everyone", "@\u200beveryone").replace("@here", "@\u200bhere")
+        body = body.replace("<@", "[mención ").replace(">", "]")
+        default_cooldown = 30 if kind == "anonymous" else 120
+        minimum, maximum = (10, 600) if kind == "anonymous" else (30, 1800)
+        cooldown = min(maximum, max(minimum, int(setting.get("cooldown_seconds") or default_cooldown)))
+        cooldown_key = f"{server_id}:{user_id}:{kind}"
+        now = time.monotonic()
+        for key, sent_at in list(_ANONYMOUS_COOLDOWNS.items()):
+            if now - sent_at >= 1800:
+                _ANONYMOUS_COOLDOWNS.pop(key, None)
+        remaining = cooldown - (now - _ANONYMOUS_COOLDOWNS.get(cooldown_key, 0.0))
+        if remaining > 0:
+            await interaction.reply(f"Espera {int(remaining + 0.999)} segundos antes de volver a publicar.", private=True)
+            return
+        title = str(setting.get("title") or ("Mensaje anónimo" if kind == "anonymous" else "Confesión anónima"))[:100]
+        footer = str(setting.get("footer") or "Bixie · Comunidad")[:150]
+        card = _community_card(title, body, [{"name": "Bixie · Comunidad", "value": footer}])
+        await interaction.wait(content="Publicando tu mensaje sin mostrar tu identidad…", private=True)
+        try:
+            await bot.messages.send(channel_id, cards=card)
+        except Exception:
+            log.exception("No se pudo publicar un mensaje anónimo en Matator.")
+            await interaction.edit("No se pudo publicar el mensaje. No se guardó el texto ni se aplicó el tiempo de espera.")
+            return
+        _ANONYMOUS_COOLDOWNS[cooldown_key] = now
+        await interaction.edit("Tu mensaje se publicó sin mostrar tu identidad. El texto no se guardó junto a tu ID.")
+
+    @bot.command(
+        "anonymous",
+        "Publica un mensaje anónimo en el canal configurado de este servidor",
+        options=[{"name": "message", "about": "Texto que se publicará sin mostrar tu identidad", "kind": "text", "required": True}],
+    )
+    async def anonymous(interaction, message):
+        await _publish_anonymous(interaction, kind="anonymous", message=message)
+
+    @bot.command(
+        "confess",
+        "Publica una confesión anónima en el canal configurado",
+        options=[{"name": "message", "about": "Texto de la confesión; no se mostrará tu identidad", "kind": "text", "required": True}],
+    )
+    async def confess(interaction, message):
+        await _publish_anonymous(interaction, kind="confessions", message=message)
 
     @bot.command("suggest", "Envía una sugerencia a la comunidad mediante un mensaje privado")
     async def suggest(interaction):
