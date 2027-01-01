@@ -262,7 +262,7 @@ def register_role_schedule_commands(bot: Bot) -> None:
         "role-schedule",
         "Programa la asignación o retirada segura de un rol en este servidor Matator",
         options=[
-            {"name": "action", "about": "agregar, retirar, listar o cancelar", "kind": "text", "required": True},
+            {"name": "action", "about": "add, remove, list o cancel", "kind": "text", "required": True, "choices": ["add", "remove", "list", "cancel"]},
             {"name": "member", "about": "Miembro al que se aplicará el cambio programado", "kind": "person"},
             {"name": "role", "about": "Rol sin permisos privilegiados que quieres asignar o retirar", "kind": "role"},
             {"name": "minutes", "about": "Tiempo de espera antes del cambio (1–10.080 minutos)", "kind": "number"},

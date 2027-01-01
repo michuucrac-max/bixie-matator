@@ -1036,9 +1036,9 @@ def register_role_setup_commands(bot: Bot) -> None:
         "Crea y administra canales de estadísticas del servidor",
         options=[
             {"name": "action", "about": "Crear, editar, listar, eliminar o actualizar contadores", "kind": "text", "required": True,
-             "choices": ["crear", "editar", "listar", "eliminar", "actualizar"]},
+             "choices": ["create", "edit", "list", "delete", "refresh"]},
             {"name": "kind", "about": "Dato que mostrará el contador", "kind": "text", "required": False,
-             "choices": ["miembros", "personas", "bots", "canales", "roles", "rol"]},
+             "choices": ["members", "people", "bots", "channels", "roles", "role"]},
             {"name": "label", "about": "Etiqueta que aparecerá antes de la cifra", "kind": "text", "required": False},
             {"name": "channel_type", "about": "Tipo de canal nuevo", "kind": "text", "required": False,
              "choices": ["text", "voice", "forum"]},
@@ -1050,10 +1050,13 @@ def register_role_setup_commands(bot: Bot) -> None:
         server_id = await _authorise_counter(interaction)
         if not server_id:
             return
-        action = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action = {"create": "crear", "edit": "editar", "list": "listar", "delete": "eliminar", "refresh": "actualizar"}.get(action_raw, action_raw)
         kind_map = {
-            "miembros": "members", "personas": "humans", "bots": "bots",
-            "canales": "channels", "roles": "roles", "rol": "role",
+            "members": "members", "miembros": "members",
+            "people": "humans", "personas": "humans",
+            "bots": "bots", "channels": "channels", "canales": "channels",
+            "roles": "roles", "role": "role", "rol": "role",
         }
         state = _read_state()
         records = [
@@ -1198,7 +1201,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         options=[
             {"name": "channel", "about": "Canal de texto existente (déjalo vacío para abrir el asistente)", "kind": "channel", "required": False},
             {"name": "kind", "about": "Tipo de contador", "kind": "text", "required": False,
-             "choices": ["miembros", "canales", "roles"]},
+             "choices": ["members", "channels", "roles"]},
         ],
     )
     async def counter_setup(interaction, channel=None, kind=None):
@@ -1456,7 +1459,7 @@ def register_role_setup_commands(bot: Bot) -> None:
         await interaction.edit(message, buttons=[], menus=[])
     @bot.command(
         "counter-remove",
-        "Stop updating a channel counter and restore its previous name",
+        "Detiene un contador y restaura el nombre anterior del canal",
         options=[{"name": "channel", "about": "Canal cuyo nombre quieres restaurar", "kind": "channel", "required": True}],
     )
     async def counter_remove(interaction, channel):

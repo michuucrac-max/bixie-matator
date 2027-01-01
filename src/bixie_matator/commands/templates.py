@@ -228,7 +228,7 @@ def register_template_commands(bot: Bot) -> None:
         "channel-template",
         "Crea un conjunto predefinido de canales públicos de Matator",
         options=[
-            {"name": "action", "about": "consultar o aplicar", "kind": "text", "required": True},
+            {"name": "action", "about": "list o apply", "kind": "text", "required": True, "choices": ["list", "apply"]},
             {"name": "template", "about": "básico, comunidad, videojuegos o soporte público", "kind": "text"},
             {"name": "prefix", "about": "Prefijo corto opcional para cada canal creado", "kind": "text"},
         ],
@@ -319,7 +319,8 @@ def register_template_commands(bot: Bot) -> None:
         if not server_id:
             await _reply_failure(interaction, "No pude verificar el servidor actual de Matator.")
             return
-        action_value = str(action or "").strip().casefold()
+        action_raw = str(action or "").strip().casefold()
+        action_value = {"consultar": "list", "listar": "list", "aplicar": "apply"}.get(action_raw, action_raw)
         if action_value == "list":
             await interaction.reply(
                 "**Plantillas de roles**\n"

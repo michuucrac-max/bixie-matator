@@ -428,7 +428,7 @@ def register_bridge_commands(bot: Bot) -> None:
                 "kind": "text",
                 "required": True,
                 # matador-chat 0.5.x defines choices as plain strings, not Discord-style maps.
-                "choices": ["configurar", "estado", "desconectar"],
+                "choices": ["setup", "status", "disconnect"],
             },
             {
                 "name": "discord_invite",

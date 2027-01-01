@@ -386,6 +386,7 @@ async def _command(ctx: Any, bot: Any, action: str, reason: str = "") -> None:
         await ctx.reply("Este comando solo funciona dentro de un servidor Matator.", private=True)
         return
     action = str(action or "").strip().casefold()
+    action = {"open": "abrir", "close": "cerrar", "status": "estado"}.get(action, action)
     if action == "abrir":
         await ctx.wait(content="Creando tu canal privado de soporte…", private=True)
         try:
@@ -797,7 +798,7 @@ def register_ticket_commands(bot: Bot) -> None:
         "ticket",
         "Abre, consulta o cierra un ticket privado de soporte",
         options=[
-            {"name": "action", "about": "Abrir, cerrar o consultar", "kind": "text", "required": True, "choices": ["abrir", "cerrar", "estado"]},
+            {"name": "action", "about": "open, close o status", "kind": "text", "required": True, "choices": ["open", "close", "status"]},
             {"name": "reason", "about": "Motivo de apertura o cierre", "kind": "text"},
         ],
     )
