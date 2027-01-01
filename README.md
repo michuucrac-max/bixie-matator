@@ -56,6 +56,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/about` — shows information about this Matator instance.
 - `/help` — lists the available commands.
 - `/status` — shows whether the Matator process is online and its uptime.
+- `/diagnostics` — creates a private, read-only support report without exposing tokens, IDs or message content; the text alias is `b;diagnostico`.
 - Rotating Matator profile status — cycles 11 Bixie messages every 30 seconds using the native account API, with cached server/member/uptime placeholders; the online presence setting is left untouched.
 - Global Bixie profile banner — reuses the existing animated `profileBanner` attachment from Discord, refreshes its signed CDN URL, checks its real dimensions, and proportionally upscales undersized files to a 680 px width / 240 px height compatibility floor without cropping or dropping GIF frames. It uploads the prepared image to Matator media, applies it through `PATCH /me`, then confirms that `GET /me` returns a banner. Those dimensions are a compatibility target for the shared Bixie asset, not a Matator-published minimum. No new command or duplicate image is created.
 - `/embed` — opens a compact, step-by-step card builder with a private preview and publish controls.

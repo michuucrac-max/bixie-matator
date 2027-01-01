@@ -33,6 +33,9 @@ _PREFIXES = ("b;", "b!", "bixie ", "bix ")
 _COMMAND_ALIASES = {
     "ayuda": "help",
     "latencia": "ping",
+    "diagnostico": "diagnostics",
+    "diagnóstico": "diagnostics",
+    "diag": "diagnostics",
     "informacion": "about",
     "información": "about",
     "seguridad": "security",

@@ -136,6 +136,20 @@ class PrefixCommandTests(unittest.TestCase):
         }))
         self.assertIn("Pong", self.bot.messages.sent[-1][1])
 
+    def test_spanish_diagnostics_alias_uses_matator_support_report(self):
+        asyncio.run(self.handler({
+            "id": "diagnostics-command",
+            "server_id": "server-1",
+            "channel_id": "general",
+            "content": "b;diagnostico",
+            "author": {"id": "owner-id", "bot": False},
+        }))
+
+        response = self.bot.messages.sent[-1][1]
+        self.assertIn("Diagnóstico de Matator", response)
+        self.assertIn("Gateway cache: disponible", response)
+        self.assertNotIn("server-1", response)
+
     def test_prefix_purge_deletes_messages_and_persists_audit_case(self):
         asyncio.run(self.handler({
             "id": "purge-command",

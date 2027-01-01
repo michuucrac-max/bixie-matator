@@ -36,6 +36,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /help
 /ping
 /status
+/diagnostics
 /server
 /placeholders
 /community-setup
@@ -67,6 +68,7 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 # Matator text commands
 b;help
 b!ping
+b;diagnostico
 b;purge 25
 b;purge 25 @ExampleMember
 b;purgeall 250 confirmar
@@ -186,6 +188,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/about` | Describe this Matator instance. | Confirms that its runtime, commands and data are separate from the Discord bot. |
 | `/help` | List the registered commands. | Updated with the central command registry. |
 | `/status` | Show whether the process is online and its uptime. | Does not expose host details or internal process information. |
+| `/diagnostics` | Generate a private, read-only support report for the Matator runtime. | Shows Python/SDK versions, Gateway cache counts, current-server cache completeness and storage availability; never includes tokens, identifiers, member names or message content. |
 | `/server` | Show a read-only summary of the current Matator server's cached channels, roles and members. | Requires a verified server context; member count is labelled unavailable if the Server members cache is disabled. |
 | `/placeholders` | List the three variables supported in community welcome/farewell templates. | Private reply; does not claim support for Discord-only variables. |
 | `/upload-file` | Privately receive up to three attachments and forward them to a selected Matator text channel. | Requires Admin or Attach files. Files arrive in a DM, are size-limited to 8 MiB each / 16 MiB total, and executable extensions are rejected. The destination must be a text/announcement channel in the same server. |
