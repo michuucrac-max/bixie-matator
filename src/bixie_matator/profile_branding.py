@@ -55,7 +55,7 @@ async def download_profile_banner(source_url: str) -> tuple[bytes, str]:
             if not data:
                 raise ValueError("El adjunto del banner está vacío.")
             if len(data) > MAX_BANNER_BYTES:
-                raise ValueError("El GIF del banner supera el límite de 10 MB.")
+                raise ValueError("El GIF del banner supera el límite de 8 MB.")
             return data, content_type
 
 
