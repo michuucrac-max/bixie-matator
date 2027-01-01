@@ -42,7 +42,7 @@ def register_core_commands(bot: Bot) -> None:
             "/role-schedule · /channel-permissions · /role-template\n\n"
             "**Herramientas y conexiones**\n"
             "/embed · /emoji · /upload-file · /invite · /invites · /channel-template\n"
-            "/import · /bridge · /voice-rooms\n\n"
+            "/import · /bridge · /voice-rooms · /giveaway\n\n"
             "Las acciones usan nombres en inglés como en Discord; las explicaciones y respuestas están en español. "
             "Los comandos y datos de Matator son independientes de los de Discord. Usa /dashboard para abrir los paneles visuales.",
             private=True,
