@@ -109,6 +109,8 @@ def _default_server() -> dict[str, Any]:
         "warnings": [],
         "reports": [],
         "next_report": 1,
+        "cases": [],
+        "next_case": 1,
     }
 
 
@@ -140,6 +142,52 @@ def _change_server(server_id: str, change):
         result = change(config)
         _write_state_unlocked(state)
         return result
+
+
+def _append_case(
+    config: dict[str, Any],
+    action: str,
+    target_id: str,
+    moderator_id: str,
+    reason: str,
+    details: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Append one durable per-server moderation case to the security state."""
+
+    case_id = max(1, int(config.get("next_case") or 1))
+    entry = {
+        "id": case_id,
+        "action": str(action)[:80],
+        "target_id": str(target_id or ""),
+        "moderator_id": str(moderator_id or ""),
+        "reason": str(reason or "Sin motivo indicado")[:500],
+        "created_at": int(time.time()),
+    }
+    if details:
+        entry["details"] = dict(details)
+    cases = config.setdefault("cases", [])
+    cases.append(entry)
+    config["cases"] = cases[-1000:]
+    config["next_case"] = case_id + 1
+    return entry
+
+
+def record_moderation_case(
+    server_id: str,
+    action: str,
+    target_id: str,
+    moderator_id: str,
+    reason: str,
+    details: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Persist a moderation action in the server's local audit history."""
+
+    return _change_server(
+        str(server_id),
+        lambda config: _append_case(
+            config, action, target_id, moderator_id, reason, details
+        ),
+    )
 
 
 def _interaction_user_id(interaction: Any) -> str:
@@ -606,7 +654,7 @@ def register_security_commands(bot: Bot) -> None:
                 "kind": "text", "required": True,
                 "choices": [
                     "warn", "warnings", "clear-warnings", "timeout", "untimeout",
-                    "kick", "ban", "unban", "purge", "reports", "resolve-report",
+                    "kick", "ban", "unban", "purge", "cases", "case", "reports", "resolve-report",
                 ],
             },
             {"name": "member", "about": "Miembro afectado", "kind": "person"},
@@ -624,12 +672,14 @@ def register_security_commands(bot: Bot) -> None:
             "silenciar": "timeout", "retirar-silencio": "untimeout", "expulsar": "kick",
             "banear": "ban", "desbanear": "unban", "purgar": "purge",
             "reportes": "reports", "resolver-reporte": "resolve-report",
+            "historial": "cases", "casos": "cases", "caso": "case",
         }.get(action_raw, action_raw)
         permission = {
             "warn": MANAGE_SERVER, "warnings": MANAGE_SERVER, "clear-warnings": MANAGE_SERVER,
             "timeout": TIME_OUT_MEMBERS, "untimeout": TIME_OUT_MEMBERS,
             "kick": KICK_MEMBERS, "ban": BAN_MEMBERS, "unban": BAN_MEMBERS,
-            "purge": MANAGE_MESSAGES, "reports": MANAGE_SERVER, "resolve-report": MANAGE_SERVER,
+            "purge": MANAGE_MESSAGES, "cases": MANAGE_SERVER, "case": MANAGE_SERVER,
+            "reports": MANAGE_SERVER, "resolve-report": MANAGE_SERVER,
         }.get(action)
         if permission is None:
             await interaction.reply("Selecciona una acción de moderación válida.", private=True)
@@ -645,6 +695,45 @@ def register_security_commands(bot: Bot) -> None:
         moderator_id = _interaction_user_id(interaction)
         reason_text = str(reason or "").strip()[:500]
 
+        if action == "cases":
+            cases = _server_config(server_id).get("cases", [])
+            if not cases:
+                await interaction.reply("Todavía no hay acciones de moderación guardadas en este servidor.", private=True)
+                return
+            lines = [
+                f"#{item.get('id')} · {item.get('action')} · objetivo {item.get('target_id') or 'canal'} · "
+                f"moderador {item.get('moderator_id')} · "
+                f"{datetime.fromtimestamp(int(item.get('created_at', 0)), timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}"
+                for item in cases[-15:]
+            ]
+            await interaction.reply("**Historial de moderación (últimos 15)**\n" + "\n".join(lines), private=True)
+            return
+
+        if action == "case":
+            case_id = str(value or "").strip()
+            if not case_id.isdigit():
+                await interaction.reply("Indica el número de expediente en value.", private=True)
+                return
+            entry = next(
+                (item for item in _server_config(server_id).get("cases", [])
+                 if str(item.get("id")) == case_id),
+                None,
+            )
+            if not entry:
+                await interaction.reply(f"No existe el expediente #{case_id}.", private=True)
+                return
+            details = entry.get("details") if isinstance(entry.get("details"), Mapping) else {}
+            await interaction.reply(
+                f"**Expediente #{entry.get('id')} · {entry.get('action')}**\n"
+                f"Objetivo: {entry.get('target_id') or 'Canal/servidor'}\n"
+                f"Moderador: {entry.get('moderator_id')}\n"
+                f"Motivo: {entry.get('reason') or 'Sin motivo indicado'}\n"
+                f"Fecha: {datetime.fromtimestamp(int(entry.get('created_at', 0)), timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}\n"
+                f"Detalles: {json.dumps(details, ensure_ascii=False)[:700]}",
+                private=True,
+            )
+            return
+
         if action in {"warn", "warnings", "clear-warnings", "timeout", "untimeout", "kick", "ban", "unban"} and not member_id:
             await interaction.reply("Selecciona el miembro para esta acción.", private=True)
             return
@@ -657,13 +746,15 @@ def register_security_commands(bot: Bot) -> None:
 
         if action == "warn":
             def add_warning(config):
+                created_at = int(time.time())
                 config["warnings"].append({
                     "user_id": member_id,
                     "reason": reason_text,
                     "moderator_id": moderator_id,
-                    "created_at": int(time.time()),
+                    "created_at": created_at,
                 })
                 config["warnings"] = config["warnings"][-1000:]
+                _append_case(config, "warn", member_id, moderator_id, reason_text)
             try:
                 _change_server(server_id, add_warning)
             except Exception:
@@ -693,7 +784,11 @@ def register_security_commands(bot: Bot) -> None:
             def clear_warnings(config):
                 before = len(config["warnings"])
                 config["warnings"] = [item for item in config["warnings"] if str(item.get("user_id")) != member_id]
-                return before - len(config["warnings"])
+                removed = before - len(config["warnings"])
+                _append_case(config, "clear-warnings", member_id, moderator_id,
+                             reason_text or "Limpieza de advertencias",
+                             {"removed": removed})
+                return removed
             removed = _change_server(server_id, clear_warnings)
             await interaction.reply(f"Se eliminaron {removed} advertencia(s) registradas.", private=True)
             return
@@ -716,6 +811,7 @@ def register_security_commands(bot: Bot) -> None:
                 log.exception("Could not apply Matator member timeout.")
                 await interaction.edit("No se pudo aplicar el silencio temporal. No se realizó ninguna otra acción.")
                 return
+            record_moderation_case(server_id, "timeout", member_id, moderator_id, reason_text, {"minutes": duration})
             await _send_log(bot, _server_config(server_id), f"⏱️ Timeout\nMiembro ID: {member_id}\nDuración: {duration} min\nMotivo: {reason_text}\nModerador ID: {moderator_id}")
             await interaction.edit(f"Silencio temporal aplicado durante {duration} minuto(s).")
             return
@@ -731,6 +827,7 @@ def register_security_commands(bot: Bot) -> None:
                 log.exception("Could not remove Matator member timeout.")
                 await interaction.edit("No se pudo retirar el silencio temporal.")
                 return
+            record_moderation_case(server_id, "untimeout", member_id, moderator_id, reason_text or "Silencio temporal retirado")
             await _send_log(bot, _server_config(server_id), f"🔓 Silencio temporal retirado\nMiembro ID: {member_id}\nModerador ID: {moderator_id}")
             await interaction.edit("Se retiró el silencio temporal.")
             return
@@ -752,6 +849,7 @@ def register_security_commands(bot: Bot) -> None:
                 await interaction.edit("La acción de moderación no se pudo completar.")
                 return
             label = {"kick": "Miembro expulsado", "ban": "Miembro baneado", "unban": "Baneo retirado"}[action]
+            record_moderation_case(server_id, action, member_id, moderator_id, reason_text or label)
             await _send_log(bot, _server_config(server_id), f"🛡️ {label}\nMiembro ID: {member_id}\nMotivo: {reason_text or 'No indicado'}\nModerador ID: {moderator_id}")
             await interaction.edit(label + ".")
             return
@@ -785,6 +883,7 @@ def register_security_commands(bot: Bot) -> None:
                 log.exception("Matator message cleanup failed.")
                 await interaction.edit("La limpieza no se completó. Revisa el canal y los permisos del bot.")
                 return
+            record_moderation_case(server_id, "purge", channel_id, moderator_id, "Limpieza de mensajes", {"deleted": deleted, "requested": count})
             await _send_log(bot, _server_config(server_id), f"🧹 Limpieza de mensajes\nCanal ID: {channel_id}\nEliminados: {deleted}\nModerador ID: {moderator_id}")
             await interaction.edit(f"Se eliminaron {deleted} mensaje(s).")
             return
