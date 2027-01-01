@@ -4,13 +4,20 @@ from __future__ import annotations
 
 import logging
 import mimetypes
+from io import BytesIO
+from math import ceil
 from urllib.parse import urlsplit
 
 import aiohttp
+from PIL import Image, ImageSequence, UnidentifiedImageError
 
 log = logging.getLogger("bixie_matator.branding")
 
 MAX_BANNER_BYTES = 8 * 1024 * 1024
+# Keep the shared Bixie banner compatible with the 680 px profile-banner
+# width used by the source platform, without cropping or stretching its art.
+MIN_BANNER_WIDTH = 680
+MIN_BANNER_HEIGHT = 240
 _ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 
@@ -59,16 +66,139 @@ async def download_profile_banner(source_url: str) -> tuple[bytes, str]:
             return data, content_type
 
 
+def prepare_profile_banner(data: bytes, content_type: str) -> tuple[bytes, dict[str, int]]:
+    """Validate dimensions and upscale small images while preserving aspect ratio and GIF frames."""
+    try:
+        image = Image.open(BytesIO(data))
+    except (UnidentifiedImageError, OSError) as error:
+        raise ValueError("El archivo del banner no es una imagen válida.") from error
+
+    with image:
+        image_format = str(image.format or "").upper()
+        width, height = image.size
+        frame_count = int(getattr(image, "n_frames", 1))
+        if image_format not in {"PNG", "JPEG", "WEBP", "GIF"}:
+            raise ValueError("El formato real del banner no es PNG, JPEG, WebP o GIF.")
+        if width < 1 or height < 1:
+            raise ValueError("El banner tiene dimensiones inválidas.")
+        if width * height > 40_000_000 or frame_count > 600:
+            raise ValueError("El banner supera los límites de procesamiento de imagen.")
+
+        scale = max(
+            1.0,
+            MIN_BANNER_WIDTH / width,
+            MIN_BANNER_HEIGHT / height,
+        )
+        if scale == 1.0:
+            return data, {
+                "original_width": width,
+                "original_height": height,
+                "width": width,
+                "height": height,
+                "frames": frame_count,
+            }
+
+        target_size = (ceil(width * scale), ceil(height * scale))
+        durations: list[int] = []
+        resized_frames: list[Image.Image] = []
+
+        if image_format == "GIF" or frame_count > 1:
+            for frame in ImageSequence.Iterator(image):
+                duration = frame.info.get("duration", image.info.get("duration", 100))
+                durations.append(max(20, int(duration)))
+                resized_frames.append(
+                    frame.convert("RGBA").resize(target_size, Image.Resampling.LANCZOS)
+                )
+
+            output = BytesIO()
+            options = {
+                "save_all": True,
+                "append_images": resized_frames[1:],
+                "duration": durations,
+                "loop": image.info.get("loop", 0),
+            }
+            if image_format == "GIF":
+                resized_frames[0].save(
+                    output,
+                    format="GIF",
+                    disposal=2,
+                    optimize=True,
+                    **options,
+                )
+            else:
+                resized_frames[0].save(
+                    output,
+                    format=image_format,
+                    lossless=True,
+                    method=6,
+                    **options,
+                )
+        else:
+            mode = "RGB" if image_format == "JPEG" else "RGBA"
+            resized = image.convert(mode).resize(
+                target_size,
+                Image.Resampling.LANCZOS,
+            )
+            output = BytesIO()
+            save_options = {"quality": 95, "optimize": True} if image_format == "JPEG" else {"optimize": True}
+            resized.save(output, format=image_format, **save_options)
+
+        prepared = output.getvalue()
+        if len(prepared) > MAX_BANNER_BYTES:
+            raise ValueError(
+                "El banner adaptado supera el límite de 8 MB; no se enviará una versión demasiado pesada."
+            )
+
+        return prepared, {
+            "original_width": width,
+            "original_height": height,
+            "width": target_size[0],
+            "height": target_size[1],
+            "frames": frame_count,
+        }
+
+
 async def apply_profile_banner(bot, source_url: str) -> dict[str, object]:
-    """Upload the existing Bixie banner and set it on the global Matator bot profile."""
+    """Upload the existing Bixie banner, apply it and confirm it through GET /me."""
     data, content_type = await download_profile_banner(source_url)
+    data, dimensions = prepare_profile_banner(data, content_type)
+
+    if (
+        dimensions["width"] != dimensions["original_width"]
+        or dimensions["height"] != dimensions["original_height"]
+    ):
+        log.info(
+            "Prepared the Bixie banner from %dx%d to %dx%d; kept %d animation frame(s).",
+            dimensions["original_width"],
+            dimensions["original_height"],
+            dimensions["width"],
+            dimensions["height"],
+            dimensions["frames"],
+        )
+
     media_name = await bot.files.upload_media(data, content_type)
     if not isinstance(media_name, str) or not media_name.strip():
-        raise RuntimeError("Matator no devolvió el identificador de la imagen subida.")
+        raise RuntimeError("Matador no devolvió el identificador de la imagen subida.")
+
     await bot.account.edit_me(banner=media_name.strip())
+    profile = await bot.account.me()
+    confirmed_banner = profile.get("banner") if isinstance(profile, dict) else None
+    if not isinstance(confirmed_banner, str) or not confirmed_banner.strip():
+        raise RuntimeError(
+            "Matador no confirmó el campo banner en GET /me después de actualizarlo."
+        )
+
     log.info(
-        "Applied the existing Bixie profile banner to Matator (%d bytes, %s).",
+        "Confirmed the existing Bixie profile banner on Matator (%d bytes, %s, %dx%d, %d frame(s)).",
         len(data),
         content_type,
+        dimensions["width"],
+        dimensions["height"],
+        dimensions["frames"],
     )
-    return {"status": "applied", "bytes": len(data), "content_type": content_type}
+    return {
+        "status": "applied",
+        "bytes": len(data),
+        "content_type": content_type,
+        **dimensions,
+    }
