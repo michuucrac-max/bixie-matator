@@ -4,7 +4,7 @@ Bixie Matator is an independent, unofficial community implementation. It is not 
 
 This document describes commands currently registered in this repository; it is not a catalogue of every feature available on the Matador platform.
 
-For copyable command examples, form walkthroughs, Spanish explanations and troubleshooting, see [EXAMPLES.md](EXAMPLES.md). The slash-command identifiers themselves remain in English; the Spanish entries are translations of their meaning, not aliases.
+For copyable command examples, form walkthroughs, Spanish explanations and troubleshooting, see [EXAMPLES.md](EXAMPLES.md). Slash-command identifiers remain in English; text commands also accept the `b;` and `b!` prefixes and the documented Spanish aliases.
 
 ## Interaction behaviour and troubleshooting
 
@@ -58,7 +58,20 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /security-toggle action:enable
 /mod action:warnings member:@ExampleMember
 /mod action:warn member:@ExampleMember reason:Please review this behaviour
+/mod action:cases
+/mod action:case value:1
+/purge amount:25
+/purgeall amount:250 confirm:true
 /report reason:Please review this behaviour
+
+# Matator text commands
+b;help
+b!ping
+b;purge 25
+b;purge 25 @ExampleMember
+b;purgeall 250 confirmar
+b;mod cases
+b;mod case 1
 /autoreact action:add channel:#general emoji:🌸 keyword:hello
 /autoreact action:list
 /experience action:status
@@ -187,6 +200,9 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
 | `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |
 | `/mod` | Manage warnings, timeouts, kick/ban, reports and bounded message cleanup. | Checks the Matator permission needed for each action. Kick, ban, clear-warnings and purge require `confirm:true`; purge is limited to 50 messages. |
+| `/purge` | Delete up to 50 recent messages in the current text channel. | Requires Manage messages. Supports an optional target member and stores a moderation case. |
+| `/purgeall` | Delete up to 1,000 accessible messages from the current channel. | Requires Manage messages and explicit `confirm:true`; stores a moderation case. |
+| `/mod cases`, `/mod case` | Review the latest moderation cases or inspect one case by number. | Per-server records in `$MATATOR_HOME/.state/security.json`; requires Manage server. |
 | `/report` | Save a private report for moderator review. | Reports are scoped to the current Matator server and are not published in public chat. |
 | `/autoreact` | Add, list or remove automatic reactions in a text channel. | Requires Matator Admin or Manage server. Rules are stored per server, support optional keyword matching and add at most three configured reactions to one message. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
