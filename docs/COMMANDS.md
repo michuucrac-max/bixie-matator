@@ -28,6 +28,8 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 
 ```text
 /dashboard
+/tools
+/social
 /help
 /ping
 /status
@@ -120,26 +122,38 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 
 Action values use Discord-style identifiers (English), while command descriptions and replies remain in Spanish. The complete command inventory and platform parity map are in [DISCORD_MATATOR_MIGRATION.md](DISCORD_MATATOR_MIGRATION.md). Select members and roles using Matator's native pickers; `/embed` uses private forms and preview controls, and `/ticket` can publish its public panel through the dashboard.
 
+## Global Bixie profile banner
+
+When Matator starts, Bixie reuses the existing animated `profileBanner` image attachment already stored in the Discord image channel. The Discord process refreshes that attachment's signed CDN URL and passes only the image URL to the isolated Matator child process. Matator downloads the GIF with a size and host check, uploads it through its native media endpoint, then applies the returned media name with `bot.account.edit_me(banner=...)` (`PATCH /me`). It does not create a new command, copy Discord IDs into Matator state, or reuse Discord storage.
+
+This is a global Matator bot-profile setting, not a server banner. The API exposes a `banner` field for the bot's own profile; the SDK method accepts additional keyword fields even though its short docstring omits that field. If the upload or profile update is rejected, the existing Matator banner is left unchanged and the failure is logged.
+
 ## Rotating profile status
 
-Bixie rotates its custom Matator profile status after the Gateway sends `READY`. It uses the SDK's native `bot.account.edit_me(status=...)` operation and moves to the next message every 60 seconds by default.
+Bixie rotates its custom Matator profile status after the Gateway sends `READY`. It uses the native `bot.account.edit_me(status=...)` operation and moves to the next of 11 messages every 30 seconds by default. The messages mirror the expanded Bixie Discord rotation. Matator supports one custom status string, not Discord's separate Playing, Watching, Listening or Streaming activity types.
 
 Default messages include:
 
-- `keeping your community cosy ✨`
-- `try /help to see what I can do`
-- `watching over the server 🐾`
-- `making Matator a little brighter 💜`
-- `powered by Bixie`
+- `{servers} servidores · {members} miembros`
+- `Explorando el océano de Bixie 🌊`
+- `Las ideas de la comunidad · /help`
+- `Las nuevas aventuras de la comunidad`
+- `Compitiendo por una comunidad más bonita`
+- `🌊 Nadando entre {members} personitas`
+- `Creando nuevas aventuras`
+- `Escuchando a quienes hacen crecer Bixie`
+- `💜 Siempre cerca de tu comunidad`
+- `Bixie está activa hace {uptime} min`
+- `Acompañando a la comunidad en directo`
 
 Configure the rotation in Altare's environment:
 
 ~~~env
 MATATOR_ROTATING_STATUSES=Welcome to Bixie | try /help | keeping your community cosy
-MATATOR_STATUS_INTERVAL=60
+MATATOR_STATUS_INTERVAL=30
 ~~~
 
-Separate messages with `|`. The interval is clamped to 15–3,600 seconds. Leave the statuses variable blank to use the defaults, or set it to `off` to disable rotation. Status text is limited to 100 characters per message.
+Separate custom messages with `|`. The interval is clamped to 15–3,600 seconds. Leave the statuses variable blank to use the defaults, or set it to `off` to disable rotation. Status text is limited to 100 characters per message. `{servers}` and `{members}` use Matator's own Gateway cache; when any server member list is incomplete, the member placeholder reads `sin datos`. `{uptime}` is the Matator process uptime in minutes.
 
 This changes the bot's custom profile status text. It does not toggle the online/idle presence. The rotation starts once the Matator Gateway is ready and avoids launching a second rotation loop after a Gateway reconnect.
 ## Command catalogue
@@ -158,6 +172,8 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/invites` | List the invite records returned by Matador for this server. | Requires Admin or Create invites. Private reply; URLs and codes are displayed only when present in the API response. |
 | `/profile` | Show a member's Matator server profile, cached roles and Bixie XP level. | Requires the selected member to be present in the Gateway member cache; uses a private response. It does not provide social customization or follower features. |
 | `/dashboard` | Open the private, interactive Matator control panel. | Menu sessions are bound to the user and server and expire after 15 minutes. Pending systems are labelled honestly and cannot be activated from placeholder controls. |
+| `/tools` | Open the native tools panel directly. | Routes to the working Matator card, emoji, file-upload and counter handlers; it does not duplicate their implementation. |
+| `/social` | Open the Matator social/profile hub. | Provides the available private profile lookup; customization, followers and other social modules remain explicitly marked as pending. |
 | `/security` | Inspect this server's native security settings. | Requires Matator Admin or Manage server. |
 | `/security-config` | Enable or configure anti-spam, links, invites, caps, mentions, blocked words, Honeypot and exemptions. | Requires Matator Admin or Manage server; channel and role selections are validated against this server's cache. |
 | `/mod` | Manage warnings, timeouts, kick/ban, reports and bounded message cleanup. | Checks the Matator permission needed for each action. Kick, ban, clear-warnings and purge require `confirm:true`; purge is limited to 50 messages. |
