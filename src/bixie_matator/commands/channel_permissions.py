@@ -47,10 +47,7 @@ _ACTIONS = [
     "list", "status", "set", "private", "allow-role",
     "remove-role", "public", "sync-category", "unsync-category",
 ]
-_ACTION_CHOICES = [
-    "consultar", "estado", "cambiar", "privatizar", "autorizar-rol",
-    "retirar-rol", "hacer-publico", "sincronizar-categoria", "dejar-de-sincronizar",
-]
+_ACTION_CHOICES = list(_ACTIONS)
 _STATE_LOCK = threading.RLock()
 
 
@@ -795,11 +792,11 @@ async def _set_channel_permission(
     _change_state(persist)
 
 
-def register_channel_permission_commands(bot: Bot, *, expose_legacy_command: bool = False) -> None:
-    """Register category-sync events; channel management is exposed in /dashboard.
+def register_channel_permission_commands(bot: Bot, *, expose_legacy_command: bool = True) -> None:
+    """Register /channel-permissions and native category-sync event handlers.
 
-    The standalone slash command is retained only as an explicit compatibility
-    opt-in for migration tests or deployments that still need the old interface.
+    The dashboard uses the same validated operations; this command provides a
+    direct Matator-native slash-command entry point as well.
     """
     command_decorator = (
         bot.command

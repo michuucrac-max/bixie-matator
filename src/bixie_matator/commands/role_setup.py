@@ -766,6 +766,10 @@ def register_role_setup_commands(bot: Bot) -> None:
         }
         await _show_role_picker(interaction, bot, token)
 
+    @bot.command("interactionrole", "Crea un panel de roles por reacción con controles nativos")
+    async def interactionrole(interaction):
+        await role_setup(interaction)
+
     @bot.menu("bixie_role_setup_pick")
     async def pick_reaction_role(interaction):
         token = str(getattr(interaction, "argument", "") or "")

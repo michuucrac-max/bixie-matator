@@ -159,7 +159,8 @@ async def _command(ctx: Any, action: str, item: str = "", member: Any = None, am
     if not server_id or not user_id:
         await ctx.reply("Este comando solo funciona dentro de un servidor Matator.", private=True)
         return
-    action = str(action or "").strip().casefold()
+    action_raw = str(action or "").strip().casefold()
+    action = {"balance": "saldo", "work": "trabajar", "daily": "diario", "inventory": "inventario", "shop": "tienda", "buy": "comprar", "history": "historial", "grant": "conceder"}.get(action_raw, action_raw)
     config = _config(server_id)
 
     if action == "conceder":
@@ -495,7 +496,7 @@ def register_economy_commands(bot: Bot) -> None:
         "Consulta saldo, trabaja, reclama recompensas, compra o administra moneda virtual",
         options=[
             {"name": "action", "about": "Saldo, trabajar, diario, inventario, tienda, comprar, historial o conceder", "kind": "text", "required": True,
-             "choices": ["saldo", "trabajar", "diario", "inventario", "tienda", "comprar", "historial", "conceder"]},
+             "choices": ["balance", "work", "daily", "inventory", "shop", "buy", "history", "grant"]},
             {"name": "item", "about": "ID o nombre del artículo", "kind": "text"},
             {"name": "member", "about": "Miembro que recibirá la concesión", "kind": "person"},
             {"name": "amount", "about": "Cantidad positiva de moneda virtual", "kind": "number"},
