@@ -50,7 +50,7 @@ The project registers a modular, test-server-only command catalogue:
 - `/help` — lists the available commands.
 - `/status` — shows whether the Matator process is online and its uptime.
 - Rotating Matator profile status — cycles 11 Bixie messages every 30 seconds using the native account API, with cached server/member/uptime placeholders; the online presence setting is left untouched.
-- Global Bixie profile banner — reuses the existing animated `profileBanner` attachment from Discord, refreshes its signed CDN URL, uploads the GIF to Matator media and applies it through `PATCH /me` when the Matator Gateway is ready. No new command or duplicate image is created.
+- Global Bixie profile banner — reuses the existing animated `profileBanner` attachment from Discord, refreshes its signed CDN URL, checks its real dimensions, and proportionally upscales undersized files to a 680 px width / 240 px height compatibility floor without cropping or dropping GIF frames. It uploads the prepared image to Matator media, applies it through `PATCH /me`, then confirms that `GET /me` returns a banner. Those dimensions are a compatibility target for the shared Bixie asset, not a Matator-published minimum. No new command or duplicate image is created.
 - `/embed` — opens a compact, step-by-step card builder with a private preview and publish controls.
 - `/role-create` — creates a role with no permissions by default; optional permissions are restricted to the checked Matator safe allow-list.
 - `/role-rename` — renames a selected role.
