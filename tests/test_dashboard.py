@@ -107,10 +107,26 @@ class DashboardTests(unittest.TestCase):
         self.environment.stop()
         self.temporary.cleanup()
 
+    def test_tools_and_social_commands_open_their_native_panels(self):
+        async def run():
+            tools_interaction = FakeInteraction()
+            await self.bot._handlers[("command", "tools")](tools_interaction)
+            self.assertTrue(tools_interaction.updates)
+            self.assertEqual(tools_interaction.updates[-1][1]["cards"][0]["title"], "Herramientas")
+
+            social_interaction = FakeInteraction()
+            await self.bot._handlers[("command", "social")](social_interaction)
+            self.assertTrue(social_interaction.updates)
+            self.assertEqual(social_interaction.updates[-1][1]["cards"][0]["title"], "Social y perfiles")
+
+        asyncio.run(run())
+
     def test_registers_one_native_dashboard_command_and_menu(self):
         names = [item["name"] for item in self.bot._definitions]
-        self.assertEqual(names, ["dashboard"])
+        self.assertEqual(names, ["dashboard", "tools", "social"])
         self.assertIn(("command", "dashboard"), self.bot._handlers)
+        self.assertIn(("command", "tools"), self.bot._handlers)
+        self.assertIn(("command", "social"), self.bot._handlers)
         self.assertIn(("menu", "bixie_dashboard_section"), self.bot._handlers)
         self.assertIn(("form", "bixie_dashboard_role_create"), self.bot._handlers)
         self.assertIn(("form", "bixie_dashboard_role_rename"), self.bot._handlers)
