@@ -21,24 +21,15 @@ class FakeFiles:
         return "u-bixie-profile-banner"
 
 
-class FakeAccount:
-    def __init__(self):
-        self.updates = []
-        self.banner = ""
-
-    async def edit_me(self, **fields):
-        self.updates.append(fields)
-        self.banner = fields.get("banner", self.banner)
-        return {"banner": self.banner}
-
-    async def me(self):
-        return {"banner": self.banner}
-
-
 class FakeBot:
     def __init__(self):
         self.files = FakeFiles()
-        self.account = FakeAccount()
+        self.requests = []
+        self.patch_response = {"banner": "u-bixie-profile-banner"}
+
+    async def request(self, method, route, **options):
+        self.requests.append((method, route, options))
+        return self.patch_response
 
 
 def make_gif(size=(508, 335)):
@@ -128,7 +119,10 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(content_type, "image/gif")
         self.assertEqual(prepared.size, (680, 449))
         self.assertEqual(prepared.n_frames, 2)
-        self.assertEqual(bot.account.updates, [{"banner": "u-bixie-profile-banner"}])
+        self.assertEqual(
+            bot.requests,
+            [("PATCH", "/me", {"body": {"banner": "u-bixie-profile-banner"}})],
+        )
         self.assertEqual(result["status"], "applied")
         self.assertEqual(result["content_type"], "image/gif")
         self.assertEqual(result["width"], 680)
@@ -147,35 +141,38 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
                     bot,
                     "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
                 )
-        self.assertEqual(bot.account.updates, [])
+        self.assertEqual(bot.requests, [])
 
-    async def test_api_returning_the_previous_banner_is_not_reported_as_success(self):
+    async def test_patch_response_without_banner_is_not_reported_as_success(self):
         bot = FakeBot()
-        bot.account.banner = "old-profile-banner"
-        bot.account.edit_me = AsyncMock()
+        bot.patch_response = {}
         with patch(
             "bixie_matator.profile_branding.download_profile_banner",
             new=AsyncMock(return_value=(make_gif(), "image/gif")),
         ):
-            with self.assertRaisesRegex(RuntimeError, "banner anterior"):
+            with self.assertRaisesRegex(RuntimeError, "PATCH /me"):
                 await apply_profile_banner(
                     bot,
                     "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
                 )
-        self.assertEqual(bot.account.banner, "old-profile-banner")
+        self.assertEqual(
+            bot.requests,
+            [("PATCH", "/me", {"body": {"banner": "u-bixie-profile-banner"}})],
+        )
 
-    async def test_unconfirmed_banner_is_reported_as_failure(self):
+    async def test_patch_response_with_empty_banner_is_not_reported_as_success(self):
         bot = FakeBot()
-        bot.account.me = AsyncMock(return_value={"banner": ""})
+        bot.patch_response = {"banner": ""}
         with patch(
             "bixie_matator.profile_branding.download_profile_banner",
             new=AsyncMock(return_value=(make_gif(), "image/gif")),
         ):
-            with self.assertRaisesRegex(RuntimeError, "no confirmó"):
+            with self.assertRaisesRegex(RuntimeError, "PATCH /me"):
                 await apply_profile_banner(
                     bot,
                     "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
                 )
+
 
 
 if __name__ == "__main__":
