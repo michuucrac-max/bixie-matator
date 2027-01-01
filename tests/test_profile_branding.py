@@ -62,15 +62,15 @@ def make_gif(size=(508, 335)):
 class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
     def test_image_format_is_detected_from_bytes_not_the_filename(self):
         self.assertEqual(
-            _detect_image_content_type(b"GIF89a\\x00\\x00"),
+            _detect_image_content_type(b"GIF89a\x00\x00"),
             "image/gif",
         )
         self.assertEqual(
-            _detect_image_content_type(b"\\x89PNG\\r\\n\\x1a\\nrest"),
+            _detect_image_content_type(b"\x89PNG\r\n\x1a\nrest"),
             "image/png",
         )
         self.assertEqual(
-            _detect_image_content_type(b"\\xff\\xd8\\xffrest"),
+            _detect_image_content_type(b"\xff\xd8\xffrest"),
             "image/jpeg",
         )
         self.assertEqual(
