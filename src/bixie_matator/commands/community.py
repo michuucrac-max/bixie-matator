@@ -1563,6 +1563,111 @@ def register_community_commands(bot: Bot) -> None:
             buttons=[],
         )
 
+    @bot.command(
+        "verification",
+        "Configura y administra los paneles CAPTCHA de verificación",
+        options=[
+            {"name": "action", "about": "setup, status, panel o disable", "kind": "text", "required": True,
+             "choices": ["setup", "status", "panel", "disable"]},
+            {"name": "panel_id", "about": "ID del panel mostrado por status; opcional para desactivar todos", "kind": "text"},
+        ],
+    )
+    async def verification(interaction, action, panel_id=None):
+        server_id = await _authorise_manage_server(interaction)
+        if not server_id:
+            return
+        action_value = str(action or "").strip().casefold()
+        config = _server_config(server_id)
+        panels = _verification_panels(config)
+        selected_id = str(panel_id or "").strip()
+
+        if action_value == "status":
+            if not panels:
+                await interaction.reply("No hay paneles CAPTCHA activos en este servidor. Usa /verification action:setup para configurar uno.", private=True)
+                return
+            lines = [
+                f"• **{str(item.get('name') or 'Panel CAPTCHA')}** · ID `{item.get('id')}` · canal `{item.get('channel_id')}` · rol {item.get('role_name') or 'sin rol'} · método {item.get('method') or 'no disponible'}"
+                for item in panels[:20]
+            ]
+            await interaction.reply("**Paneles CAPTCHA activos**\\n" + "\\n".join(lines), private=True)
+            return
+
+        if action_value == "disable":
+            if selected_id and selected_id.casefold() != "all":
+                if not _panel_by_id(config, selected_id):
+                    await interaction.reply("No encontré ese panel CAPTCHA. Ejecuta /verification action:status para consultar sus IDs.", private=True)
+                    return
+                def remove_one(current):
+                    current["verification_panels"] = [
+                        item for item in _verification_panels(current)
+                        if str(item.get("id")) != selected_id
+                    ]
+                    current.pop("verification", None)
+                _change_server(server_id, remove_one)
+                await interaction.reply(f"Se desactivó el panel CAPTCHA `{selected_id}`. Su mensaje ya no inicia desafíos ni asigna roles.", private=True)
+                return
+            def clear_all(current):
+                current["verification_panels"] = []
+                current.pop("verification", None)
+            _change_server(server_id, clear_all)
+            await interaction.reply("Se desactivaron todos los paneles CAPTCHA de este servidor. Los mensajes anteriores ya no conceden roles.", private=True)
+            return
+
+        if action_value not in {"setup", "panel"}:
+            await interaction.reply("Selecciona setup, status, panel o disable.", private=True)
+            return
+
+        token = _new_setup_session(interaction, server_id)
+        session = _SETUP_SESSIONS[token]
+        session["section"] = "verification"
+        if action_value == "panel" and selected_id:
+            selected = _panel_by_id(config, selected_id)
+            if not selected:
+                await interaction.reply("No encontré ese panel CAPTCHA. Ejecuta /verification action:status para consultar sus IDs.", private=True)
+                return
+            menus = [{
+                "id": f"bixie_community_panel_action:{token}:{selected_id}",
+                "hint": "Selecciona una acción para este panel",
+                "choices": [{"value": "disable", "label": "Desactivar este panel"}],
+            }, *_community_navigation_menu(token, [("back", "Volver a la configuración de verificación")])]
+            await interaction.reply(
+                cards=_community_card(
+                    f"Panel CAPTCHA · {selected.get('name') or 'Sin nombre'}",
+                    f"Canal: {selected.get('channel_id')}\\nRol de verificación: {selected.get('role_name')}\\nMétodo: {selected.get('method')}\\n"
+                    f"Expiración: {selected.get('expires_seconds')} segundos\\nIntentos: {selected.get('max_attempts')}\\nID: `{selected_id}`",
+                ),
+                menus=menus,
+                private=True,
+            )
+            return
+
+        summary = "\\n".join(
+            f"• {item.get('name') or 'Panel CAPTCHA'} · ID `{item.get('id')}` · {item.get('role_name') or 'sin rol'}"
+            for item in panels
+        ) or "Todavía no hay paneles CAPTCHA configurados."
+        menus = _community_navigation_menu(token, [
+            ("verification_new", "Crear panel CAPTCHA"),
+            ("verification_disable_all", "Desactivar todos los paneles"),
+            ("back", "Volver a la configuración de comunidad"),
+        ])
+        if panels:
+            menus.append({
+                "id": f"bixie_community_panel_manage:{token}",
+                "hint": "Selecciona un panel CAPTCHA para administrar",
+                "choices": [
+                    {"value": str(item.get("id")), "label": str(item.get("name") or "Panel CAPTCHA")[:80]}
+                    for item in panels[:25]
+                ],
+            })
+        await interaction.reply(
+            cards=_community_card(
+                "Bixie · Verificación CAPTCHA",
+                "Configura el canal, el rol seguro, el método CAPTCHA, el tiempo de expiración y el límite de intentos.\\n\\n" + summary,
+            ),
+            menus=menus,
+            private=True,
+        )
+
     # ── Prueba comunitaria: real per-feature tests plus optional diagnostics ───
 
     @bot.command(

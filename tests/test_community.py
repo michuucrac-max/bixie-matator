@@ -227,13 +227,42 @@ class CommunityTests(unittest.TestCase):
 
     def test_registration_uses_shared_community_panels_and_discord_test_alias(self):
         names = [item["name"] for item in self.bot._definitions]
-        self.assertEqual(names, ["community-setup", "community-test", "community", "suggest", "introduce"])
+        self.assertEqual(names, ["community-setup", "community-test", "community", "verification", "suggest", "introduce"])
         self.assertNotIn("verification-setup", names)
         self.assertNotIn("welcome-setup", names)
         self.assertNotIn("community-status", names)
         self.assertIn("MEMBER_JOIN", self.bot._events)
         self.assertIn("MEMBER_LEAVE", self.bot._events)
         self.assertIn("MESSAGE_CREATE", self.bot._events)
+
+    def test_verification_status_lists_active_panels_with_ids(self):
+        _change_server("server-1", lambda config: config.update({"verification_panels": [{
+            "id": "panel-1", "name": "Entry", "channel_id": "rules", "message_id": "message-1",
+            "role_id": "verified", "role_name": "Verified", "method": "buttons", "expires_seconds": 300, "max_attempts": 5, "enabled": True,
+        }]}))
+        interaction = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "verification")](interaction, action="status"))
+        self.assertTrue(interaction.replies[0][1]["private"])
+        self.assertIn("panel-1", interaction.replies[0][0])
+        self.assertIn("Entry", interaction.replies[0][0])
+
+    def test_verification_setup_opens_existing_captcha_configuration_panel(self):
+        interaction = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "verification")](interaction, action="setup"))
+        self.assertTrue(interaction.replies[0][1]["private"])
+        self.assertIn("Verificación CAPTCHA", interaction.replies[0][1]["cards"][0]["title"])
+        menu_ids = [item["id"].split(":")[0] for item in interaction.replies[0][1]["menus"]]
+        self.assertIn("bixie_community_navigation", menu_ids)
+
+    def test_verification_disable_only_removes_the_selected_panel(self):
+        _change_server("server-1", lambda config: config.update({"verification_panels": [
+            {"id": "panel-1", "name": "Entry", "channel_id": "rules", "message_id": "m1", "enabled": True},
+            {"id": "panel-2", "name": "Special", "channel_id": "rules", "message_id": "m2", "enabled": True},
+        ]}))
+        interaction = self.interaction()
+        asyncio.run(self.bot._handlers[("command", "verification")](interaction, action="disable", panel_id="panel-1"))
+        panels = _read_state()["servers"]["server-1"]["verification_panels"]
+        self.assertEqual([item["id"] for item in panels], ["panel-2"])
 
     def test_community_setup_requires_admin_or_manage_server(self):
         handler = self.bot._handlers[("command", "community-setup")]

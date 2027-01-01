@@ -21,12 +21,12 @@ class CommandRegistryTests(unittest.TestCase):
             names,
             [
                 "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "security", "security-config", "security-toggle", "mod", "report", "autoreact",
-                "community-setup", "community-test", "community", "suggest", "introduce", "birthday",
+                "community-setup", "community-test", "community", "verification", "suggest", "introduce", "birthday",
                 "status", "server", "placeholders", "upload-file", "emoji", "invite", "invites", "embed",
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
                 "role-setup", "interactionrole", "autorole-add", "autorole-remove", "autorole-list",
-                "counter", "counter-setup", "counter-remove", "channel-permissions", "role-schedule", "channel-template", "role-template", "import", "bridge", "ticket", "economy",
+                "counter", "counter-setup", "counter-remove", "channel-permissions", "role-schedule", "channel-template", "role-template", "import", "bridge", "ticket", "economy", "voice-rooms",
             ],
         )
         self.assertEqual(len(names), len(set(names)))
@@ -56,6 +56,8 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(choices("economy"), ["balance", "work", "daily", "inventory", "shop", "buy", "history", "grant"])
         self.assertEqual(choices("channel-permissions"), ["list", "status", "set", "private", "allow-role", "remove-role", "public", "sync-category", "unsync-category"])
         self.assertEqual(choices("community"), ["test"])
+        self.assertEqual(choices("verification"), ["setup", "status", "panel", "disable"])
+        self.assertEqual(choices("voice-rooms"), ["setup", "status", "disable", "invite", "remove-member"])
         self.assertEqual(choices("emoji"), ["list", "add", "delete"])
         self.assertEqual(choices("channel-template", "template"), ["minimal", "community", "gaming", "support-public"])
         self.assertEqual(choices("role-template", "template"), ["minimal", "community", "creator"])
@@ -80,6 +82,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "community-setup"),
             ("command", "community-test"),
             ("command", "community"),
+            ("command", "verification"),
             ("command", "suggest"),
             ("command", "introduce"),
             ("command", "birthday"),
@@ -111,6 +114,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "counter-remove"),
             ("command", "import"),
             ("command", "bridge"),
+            ("command", "voice-rooms"),
             ("command", "ticket"),
             ("command", "economy"),
             ("menu", "bixie_dashboard_section"),
