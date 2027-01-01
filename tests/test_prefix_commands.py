@@ -33,10 +33,6 @@ class FakeCache:
                     {"user": {"id": "member-a", "username": "ExampleMember"}, "roles": []},
                     {"user": {"id": "member-b", "username": "AnotherMember"}, "roles": []},
                 ],
-                "members": [
-                    {"user": {"id": "bixie-bot"}, "roles": ["bot-role"]},
-                    {"user": {"id": "owner-id"}, "roles": []},
-                ],
             }
         }
 
