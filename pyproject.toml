@@ -16,6 +16,9 @@ dependencies = [
   "aiohttp>=3.9,<4.0"
 ]
 
+[project.optional-dependencies]
+voice = ["matador-chat[voice]>=0.5.0,<0.6.0"]
+
 [project.scripts]
 bixie-matator = "bixie_matator.main:run"
 
