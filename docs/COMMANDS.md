@@ -202,7 +202,7 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/mod` | Manage warnings, timeouts, kick/ban, reports and bounded message cleanup. | Checks the Matator permission needed for each action. Kick, ban, clear-warnings and purge require `confirm:true`; purge is limited to 50 messages. |
 | `/purge` | Delete up to 50 recent messages in the current text channel. | Requires Manage messages. Supports an optional target member and stores a moderation case. |
 | `/purgeall` | Delete up to 1,000 accessible messages from the current channel. | Requires Manage messages and explicit `confirm:true`; stores a moderation case. |
-| `/mod cases`, `/mod case` | Review the latest moderation cases or inspect one case by number. | Per-server records in `$MATATOR_HOME/.state/security.json`; requires Manage server. |
+| `/mod action:cases`, `/mod action:case value:1` | Review the latest moderation cases or inspect one case by number. | Per-server records in `$MATATOR_HOME/.state/security.json`; requires Manage server. Text forms are `b;mod cases` and `b;mod case 1`. |
 | `/report` | Save a private report for moderator review. | Reports are scoped to the current Matator server and are not published in public chat. |
 | `/autoreact` | Add, list or remove automatic reactions in a text channel. | Requires Matator Admin or Manage server. Rules are stored per server, support optional keyword matching and add at most three configured reactions to one message. |
 | `/embed` | Open the compact embed-card wizard. | Uses short private steps and a preview; nothing is published until the user selects Publish card. |
