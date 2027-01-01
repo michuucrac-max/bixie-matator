@@ -2481,7 +2481,8 @@ def register_community_commands(bot: Bot) -> None:
         for key, sent_at in list(_ANONYMOUS_COOLDOWNS.items()):
             if now - sent_at >= 1800:
                 _ANONYMOUS_COOLDOWNS.pop(key, None)
-        remaining = cooldown - (now - _ANONYMOUS_COOLDOWNS.get(cooldown_key, 0.0))
+        last_sent = _ANONYMOUS_COOLDOWNS.get(cooldown_key)
+        remaining = cooldown - (now - last_sent) if last_sent is not None else 0
         if remaining > 0:
             await interaction.reply(f"Espera {int(remaining + 0.999)} segundos antes de volver a publicar.", private=True)
             return
