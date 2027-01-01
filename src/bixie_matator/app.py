@@ -13,6 +13,7 @@ from .commands import register_all_commands
 from .commands.bridge import install_bridge_runtime
 from .config import Settings
 from .presence import rotate_statuses
+from .profile_branding import apply_profile_banner
 
 log = logging.getLogger("bixie_matator")
 
@@ -128,10 +129,11 @@ def create_bot(settings: Settings) -> Bot:
             )
 
     status_rotation_task: asyncio.Task | None = None
+    profile_banner_applied = False
 
     @bot.on("READY")
     async def on_ready(event):
-        nonlocal status_rotation_task
+        nonlocal status_rotation_task, profile_banner_applied
         cached_servers = getattr(getattr(bot, "cache", None), "servers", {})
         cached_servers = cached_servers if isinstance(cached_servers, Mapping) else {}
         configured_server = str(settings.test_server_id or "").strip()
@@ -162,6 +164,18 @@ def create_bot(settings: Settings) -> Bot:
                 "roles and channels in this Gateway cache.",
                 configured_server,
             )
+
+        if settings.profile_banner_url and not profile_banner_applied:
+            try:
+                await apply_profile_banner(bot, settings.profile_banner_url)
+                profile_banner_applied = True
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception(
+                    "Could not apply the existing Bixie global profile banner to Matator. "
+                    "The current banner was left unchanged."
+                )
         if not cached_servers:
             log.warning(
                 "The READY event left Matator's server cache empty. Check whether the Matator bot "
