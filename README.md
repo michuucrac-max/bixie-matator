@@ -36,7 +36,7 @@ Bixie defers slow commands and component callbacks before calling remote Matator
 
 ## Current status
 
-Security settings, reports and moderation cases are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic reaction rules use `$MATATOR_HOME/.state/auto-reactions.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits. Successful actions are recorded as numbered server-scoped cases and can be reviewed with `/mod cases` and `/mod case`.
+Security settings, reports and moderation cases are stored separately per Matator server in `$MATATOR_HOME/.state/security.json`. Automatic reaction rules use `$MATATOR_HOME/.state/auto-reactions.json`. Automatic filters only remove the flagged message and write an optional moderation log; they never issue automatic kicks or bans. Manual moderation actions use Matator's native member and message APIs and enforce Matator permission bits. Successful actions are recorded as numbered server-scoped cases and can be reviewed with `/mod action:cases` and `/mod action:case value:1`, or from text with `b;mod cases` and `b;mod case 1`.
 
 Matator also accepts text commands independently of Discord. Use `b;` or `b!` before any registered command; the text router calls Matator's own registered command handler and uses Matator permissions and storage. Message Content must be enabled for the bot in the Matator developer settings.
 
