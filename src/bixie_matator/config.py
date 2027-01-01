@@ -21,6 +21,7 @@ class Settings:
     log_level: str
     rotating_statuses: tuple[str, ...]
     status_rotation_interval: int
+    profile_banner_url: str | None = None
     dashboard_oauth_client_id: str | None = None
     dashboard_oauth_client_secret: str | None = None
     dashboard_base_url: str | None = None
@@ -72,11 +73,12 @@ class Settings:
             ))
 
         try:
-            status_rotation_interval = int(source.get("MATATOR_STATUS_INTERVAL", "60"))
+            status_rotation_interval = int(source.get("MATATOR_STATUS_INTERVAL", "30"))
         except (TypeError, ValueError):
-            status_rotation_interval = 60
+            status_rotation_interval = 30
         status_rotation_interval = max(15, min(3600, status_rotation_interval))
 
+        profile_banner_url = source.get("BIXIE_MATATOR_PROFILE_BANNER_URL", "").strip() or None
         dashboard_base_url = source.get("MATATOR_DASHBOARD_URL", "").strip().rstrip("/") or None
         dashboard_oauth_client_id = (
             source.get("MATATOR_DASHBOARD_OAUTH_CLIENT_ID", "").strip()
@@ -99,6 +101,7 @@ class Settings:
             log_level=log_level,
             rotating_statuses=rotating_statuses,
             status_rotation_interval=status_rotation_interval,
+            profile_banner_url=profile_banner_url,
             dashboard_oauth_client_id=dashboard_oauth_client_id,
             dashboard_oauth_client_secret=dashboard_oauth_client_secret,
             dashboard_base_url=dashboard_base_url,
