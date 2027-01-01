@@ -1791,27 +1791,43 @@ async def _autoreact_remove_selected(interaction: Any, bot: Any, token: str) -> 
 
 
 
+async def _open_dashboard_entry(interaction: Any, bot: Bot, section: str | None = None) -> None:
+    server_id = _server_id(interaction)
+    user_id = _user_id(interaction)
+    if not server_id or not user_id:
+        await interaction.reply(
+            "No pude verificar el usuario y el servidor Matator. No se abrió ningún panel.",
+            private=True,
+        )
+        return
+    _prune_sessions()
+    token = secrets.token_urlsafe(9)
+    _SESSIONS[token] = {
+        "created_at": time.monotonic(),
+        "user_id": user_id,
+        "server_id": server_id,
+    }
+    if section:
+        opened = await open_dashboard_extra(interaction, bot, token, section)
+        if opened:
+            return
+    await _show_home(interaction, bot, token, update=False)
+
+
 def register_dashboard_commands(bot: Bot) -> None:
-    """Register the private, server-scoped Matator dashboard."""
+    """Register the private, server-scoped Matator dashboard and its Discord-style entry points."""
 
     @bot.command("dashboard", "Abre el panel de control de Bixie en este servidor")
     async def dashboard(interaction):
-        server_id = _server_id(interaction)
-        user_id = _user_id(interaction)
-        if not server_id or not user_id:
-            await interaction.reply(
-                "No pude verificar el usuario y el servidor Matator. No se abrió ningún panel.",
-                private=True,
-            )
-            return
-        _prune_sessions()
-        token = secrets.token_urlsafe(9)
-        _SESSIONS[token] = {
-            "created_at": time.monotonic(),
-            "user_id": user_id,
-            "server_id": server_id,
-        }
-        await _show_home(interaction, bot, token, update=False)
+        await _open_dashboard_entry(interaction, bot)
+
+    @bot.command("tools", "Abre directamente las herramientas de Bixie en Matator")
+    async def tools(interaction):
+        await _open_dashboard_entry(interaction, bot, "tools")
+
+    @bot.command("social", "Abre el centro social y los perfiles disponibles en Matator")
+    async def social(interaction):
+        await _open_dashboard_entry(interaction, bot, "social")
 
     @bot.menu("bixie_dashboard_section")
     async def dashboard_section(interaction):
