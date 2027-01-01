@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from unittest.mock import AsyncMock, patch
 from types import SimpleNamespace
 
 from bixie_matator.app import _cached_server_diagnostics, _event_server_summary, create_bot
@@ -53,6 +54,37 @@ class GatewayCacheDiagnosticTests(unittest.TestCase):
 
 
 
+class ProfileBannerLifecycleTests(unittest.TestCase):
+    def test_ready_applies_the_existing_profile_banner_once_per_process(self):
+        banner_url = (
+            "https://cdn.discordapp.com/attachments/"
+            "1578097808995782769/1586470292425806035/banner.gif?signature=valid"
+        )
+        settings = Settings(
+            token="test-token",
+            app_id="test-app",
+            test_server_id="test-server",
+            allow_global_commands=False,
+            log_level="INFO",
+            rotating_statuses=(),
+            status_rotation_interval=30,
+            profile_banner_url=banner_url,
+        )
+        bot = create_bot(settings)
+        ready_handler = bot._events["READY"][-1]
+
+        async def run():
+            with patch(
+                "bixie_matator.app.apply_profile_banner",
+                new=AsyncMock(return_value={"status": "applied"}),
+            ) as apply_banner:
+                await ready_handler({})
+                await ready_handler({})
+                apply_banner.assert_awaited_once_with(bot, banner_url)
+
+        asyncio.run(run())
+
+
 class InteractionRoutingDiagnosticTests(unittest.TestCase):
     def setUp(self):
         settings = Settings(
@@ -62,7 +94,7 @@ class InteractionRoutingDiagnosticTests(unittest.TestCase):
             allow_global_commands=False,
             log_level="INFO",
             rotating_statuses=(),
-            status_rotation_interval=60,
+            status_rotation_interval=30,
         )
         self.bot = create_bot(settings)
         self.handler = self.bot._events["INTERACTION"][-1]
