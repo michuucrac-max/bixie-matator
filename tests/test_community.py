@@ -212,6 +212,7 @@ class CommunityTests(unittest.TestCase):
         community._ACTIVE_CAPTCHAS.clear()
         community._ACTIVE_CAPTCHA_KEYS.clear()
         community._VERIFY_COOLDOWNS.clear()
+        community._ANONYMOUS_COOLDOWNS.clear()
 
         self.bot = Bot("test-token", app="test-app", test_server="test-server")
         self.bot.cache = FakeCache()
