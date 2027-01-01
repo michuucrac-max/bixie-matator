@@ -20,7 +20,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(
             names,
             [
-                "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "security", "security-config", "security-toggle", "mod", "report", "autoreact",
+                "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "tools", "social", "security", "security-config", "security-toggle", "mod", "report", "autoreact",
                 "community-setup", "verification", "community-test", "community", "anonymous", "confess", "suggest", "introduce", "birthday",
                 "status", "server", "placeholders", "upload-file", "emoji", "invite", "invites", "embed",
                 "role-create", "role-rename", "role-delete",
@@ -76,6 +76,8 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "leaderboard"),
             ("command", "profile"),
             ("command", "dashboard"),
+            ("command", "tools"),
+            ("command", "social"),
             ("command", "security"),
             ("command", "security-config"),
             ("command", "security-toggle"),
