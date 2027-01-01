@@ -51,6 +51,23 @@ class SettingsTests(unittest.TestCase):
         self.assertGreaterEqual(len(settings.rotating_statuses), 3)
         self.assertEqual(settings.status_rotation_interval, 30)
 
+    def test_legacy_five_status_environment_is_migrated_to_new_defaults(self):
+        settings = Settings.from_env({
+            "MATADOR_TOKEN": "test-token",
+            "MATADOR_TEST_SERVER_ID": "server-123",
+            "MATATOR_ROTATING_STATUSES": (
+                "keeping your community cosy ✨ | "
+                "try /help to see what I can do | "
+                "watching over the server 🐾 | "
+                "making Matator a little brighter 💜 | "
+                "powered by Bixie"
+            ),
+            "MATATOR_STATUS_INTERVAL": "60",
+        })
+
+        self.assertEqual(len(settings.rotating_statuses), 11)
+        self.assertEqual(settings.status_rotation_interval, 30)
+
     def test_profile_banner_url_is_read_from_bixie_process_environment(self):
         settings = Settings.from_env({
             "MATADOR_TOKEN": "test-token",
