@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import mimetypes
 from io import BytesIO
 from math import ceil
 from urllib.parse import urlsplit
@@ -19,6 +18,19 @@ MAX_BANNER_BYTES = 8 * 1024 * 1024
 MIN_BANNER_WIDTH = 680
 MIN_BANNER_HEIGHT = 240
 _ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+
+
+def _detect_image_content_type(data: bytes) -> str | None:
+    """Identify supported image formats from their binary signatures, not filenames."""
+    if data.startswith((b"GIF87a", b"GIF89a")):
+        return "image/gif"
+    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+        return "image/png"
+    if data.startswith(b"\\xff\\xd8\\xff"):
+        return "image/jpeg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
 
 
 def _validate_source_url(value: str):
@@ -51,19 +63,44 @@ async def download_profile_banner(source_url: str) -> tuple[bytes, str]:
             if declared_size > MAX_BANNER_BYTES:
                 raise ValueError("El GIF del banner supera el límite de 8 MB.")
 
-            content_type = str(response.headers.get("Content-Type", "")).split(";", 1)[0].strip().lower()
-            if content_type not in _ALLOWED_TYPES:
-                guessed, _ = mimetypes.guess_type(final_url.path)
-                content_type = guessed if guessed in _ALLOWED_TYPES else ""
-            if not content_type:
-                raise ValueError("El adjunto del banner no es PNG, JPEG, WebP o GIF.")
+            response_content_type = (
+                str(response.headers.get("Content-Type", ""))
+                .split(";", 1)[0]
+                .strip()
+                .lower()
+            )
 
             data = await response.content.read(MAX_BANNER_BYTES + 1)
             if not data:
                 raise ValueError("El adjunto del banner está vacío.")
             if len(data) > MAX_BANNER_BYTES:
                 raise ValueError("El GIF del banner supera el límite de 8 MB.")
-            return data, content_type
+
+            # Discord can return an HTML error document for an unavailable signed
+            # attachment URL. Never trust the ".gif" suffix to relabel that page
+            # as an image; inspect the actual bytes before Pillow receives them.
+            detected_content_type = _detect_image_content_type(data)
+            if detected_content_type not in _ALLOWED_TYPES:
+                raise ValueError(
+                    "Discord CDN no entregó una imagen válida "
+                    f"(HTTP {response.status}, Content-Type: "
+                    f"{response_content_type or 'ausente'}, {len(data)} bytes). "
+                    "El enlace del adjunto puede haber caducado o la respuesta puede "
+                    "ser una página de error; vuelve a obtener el adjunto desde el canal de imágenes."
+                )
+
+            if (
+                response_content_type in _ALLOWED_TYPES
+                and response_content_type != detected_content_type
+            ):
+                log.warning(
+                    "The Discord banner response declared %s but its file signature is %s; "
+                    "using the detected format.",
+                    response_content_type,
+                    detected_content_type,
+                )
+
+            return data, detected_content_type
 
 
 def prepare_profile_banner(data: bytes, content_type: str) -> tuple[bytes, dict[str, int]]:
