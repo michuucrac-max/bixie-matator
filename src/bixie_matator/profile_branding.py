@@ -10,7 +10,7 @@ import aiohttp
 
 log = logging.getLogger("bixie_matator.branding")
 
-MAX_BANNER_BYTES = 10 * 1024 * 1024
+MAX_BANNER_BYTES = 8 * 1024 * 1024
 _ALLOWED_TYPES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 
@@ -42,7 +42,7 @@ async def download_profile_banner(source_url: str) -> tuple[bytes, str]:
             except (TypeError, ValueError):
                 declared_size = 0
             if declared_size > MAX_BANNER_BYTES:
-                raise ValueError("El GIF del banner supera el límite de 10 MB.")
+                raise ValueError("El GIF del banner supera el límite de 8 MB.")
 
             content_type = str(response.headers.get("Content-Type", "")).split(";", 1)[0].strip().lower()
             if content_type not in _ALLOWED_TYPES:
