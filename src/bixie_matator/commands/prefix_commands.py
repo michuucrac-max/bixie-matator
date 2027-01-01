@@ -226,6 +226,61 @@ class PrefixInteraction:
         return await self.bot.messages.delete(self.channel_id, self._pending_message_id)
 
 
+def _resolve_member_option(bot: Any, server_id: str, value: Any) -> dict[str, str]:
+    """Resolve a numeric ID or an unambiguous cached member name to a Matator ID."""
+
+    candidate = extract_option_id(value)
+    if not candidate:
+        raise ValueError("Selecciona un miembro válido o escribe su ID.")
+    cache = getattr(bot, "cache", None)
+    getter = getattr(cache, "server", None)
+    server = getter(server_id) if callable(getter) else None
+    if not isinstance(server, Mapping):
+        servers = _read(cache, "servers", {})
+        server = servers.get(server_id) if isinstance(servers, Mapping) else None
+    if not isinstance(server, Mapping):
+        if candidate.isdigit():
+            return {"id": candidate}
+        raise ValueError("No pude resolver el miembro porque el servidor aún no está en la caché.")
+
+    members = server.get("members") or []
+    direct = [
+        item for item in members
+        if isinstance(item, Mapping)
+        and str(_read(_read(item, "user", {}), "id", "") or "") == candidate
+    ]
+    if len(direct) == 1:
+        return {"id": candidate}
+
+    normalized = candidate.lstrip("@").casefold()
+    matches = []
+    for item in members:
+        if not isinstance(item, Mapping):
+            continue
+        user = item.get("user") if isinstance(item.get("user"), Mapping) else {}
+        names = {
+            str(user.get(key) or "").casefold()
+            for key in ("username", "name", "display_name", "global_name")
+        }
+        names.add(str(item.get("nick") or "").casefold())
+        names.discard("")
+        if normalized in names:
+            member_id = str(user.get("id") or item.get("user_id") or "")
+            if member_id:
+                matches.append(member_id)
+
+    unique_ids = list(dict.fromkeys(matches))
+    if len(unique_ids) == 1:
+        return {"id": unique_ids[0]}
+    if len(unique_ids) > 1:
+        raise ValueError("Ese nombre coincide con varios miembros; usa su ID de Matator.")
+    if candidate.isdigit():
+        return {"id": candidate}
+    raise ValueError(
+        "No encontré ese miembro en la caché de Matator. Usa un nombre visible o su ID."
+    )
+
+
 def _convert_option(option: Mapping[str, Any], value: Any) -> Any:
     if value is None:
         return None
@@ -579,6 +634,8 @@ def register_prefix_commands(bot: Bot) -> None:
                 if definition is None:
                     raise ValueError("El comando no tiene una definición disponible.")
                 options = _parse_options(definition, tokens)
+            if "member" in options and options["member"] is not None and server_id:
+                options["member"] = _resolve_member_option(bot, server_id, options["member"])
             handler_parameters = inspect.signature(handler).parameters
             for name, parameter in handler_parameters.items():
                 if name == "interaction" or name in options:
