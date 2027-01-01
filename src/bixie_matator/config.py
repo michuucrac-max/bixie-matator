@@ -6,7 +6,7 @@ import os
 from dataclasses import dataclass
 from typing import Mapping
 
-from .presence import DEFAULT_ROTATING_STATUSES
+from .presence import DEFAULT_ROTATING_STATUSES, LEGACY_DEFAULT_ROTATING_STATUSES
 
 
 _TRUE_VALUES = {"1", "true", "yes", "on"}
@@ -61,20 +61,29 @@ class Settings:
             log_level = "INFO"
 
         raw_statuses = source.get("MATATOR_ROTATING_STATUSES")
+        migrated_legacy_statuses = False
         if raw_statuses is None or not raw_statuses.strip():
             rotating_statuses = DEFAULT_ROTATING_STATUSES
         elif raw_statuses.strip().casefold() in {"off", "false", "0", "disabled"}:
             rotating_statuses = ()
         else:
-            rotating_statuses = tuple(dict.fromkeys(
+            parsed_statuses = tuple(dict.fromkeys(
                 item.strip()[:100]
                 for item in raw_statuses.split("|")
                 if item.strip()
             ))
+            if parsed_statuses == LEGACY_DEFAULT_ROTATING_STATUSES:
+                rotating_statuses = DEFAULT_ROTATING_STATUSES
+                migrated_legacy_statuses = True
+            else:
+                rotating_statuses = parsed_statuses
 
+        raw_interval = source.get("MATATOR_STATUS_INTERVAL", "30")
         try:
-            status_rotation_interval = int(source.get("MATATOR_STATUS_INTERVAL", "30"))
+            status_rotation_interval = int(raw_interval)
         except (TypeError, ValueError):
+            status_rotation_interval = 30
+        if migrated_legacy_statuses and str(raw_interval).strip() == "60":
             status_rotation_interval = 30
         status_rotation_interval = max(15, min(3600, status_rotation_interval))
 
