@@ -21,7 +21,7 @@ class CommandRegistryTests(unittest.TestCase):
             names,
             [
                 "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "security", "security-config", "security-toggle", "mod", "report", "autoreact",
-                "community-setup", "community-test", "community", "verification", "suggest", "introduce", "birthday",
+                "community-setup", "verification", "community-test", "community", "suggest", "introduce", "birthday",
                 "status", "server", "placeholders", "upload-file", "emoji", "invite", "invites", "embed",
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
@@ -57,7 +57,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(choices("channel-permissions"), ["list", "status", "set", "private", "allow-role", "remove-role", "public", "sync-category", "unsync-category"])
         self.assertEqual(choices("community"), ["test"])
         self.assertEqual(choices("verification"), ["setup", "status", "panel", "disable"])
-        self.assertEqual(choices("voice-rooms"), ["setup", "status", "disable", "invite", "remove-member"])
+        self.assertEqual(choices("voice-rooms"), ["setup", "status", "disable", "invite", "remove-member", "delete"])
         self.assertEqual(choices("emoji"), ["list", "add", "delete"])
         self.assertEqual(choices("channel-template", "template"), ["minimal", "community", "gaming", "support-public"])
         self.assertEqual(choices("role-template", "template"), ["minimal", "community", "creator"])
@@ -193,6 +193,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("menu", "bixie_role_setup_action"),
             ("menu", "bixie_embed_publish"),
             ("menu", "bixie_import_decision"),
+            ("menu", "bixie_voice_room_create"),
         }
         self.assertEqual(set(self.bot._handlers), expected)
         self.assertEqual(len(self.bot._handlers), len(expected))

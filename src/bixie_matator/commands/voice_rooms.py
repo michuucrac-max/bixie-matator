@@ -480,12 +480,20 @@ def register_voice_room_commands(bot: Bot) -> None:
                 else:
                     await bot.channels.delete_overwrite(channel_id, member_id)
                 def update_room(saved):
-                    item = _room_index(saved, server_id, channel_id)
+                    server_record = saved.get("servers", {}).get(server_id)
+                    raw_rooms = server_record.get("rooms", []) if isinstance(server_record, Mapping) else []
+                    item = next((
+                        record for record in raw_rooms
+                        if isinstance(record, dict) and str(record.get("channel_id")) == channel_id
+                    ), None) if isinstance(raw_rooms, list) else None
                     if not item:
                         raise ValueError("La sala ya no está registrada.")
                     allowed = list(item.get("allowed_user_ids", []))
-                    if action_value == "invite" and member_id not in allowed:
-                        allowed.append(member_id)
+                    if action_value == "invite":
+                        if member_id not in allowed and len(allowed) >= 25:
+                            raise ValueError("Una sala privada admite como máximo 25 invitados.")
+                        if member_id not in allowed:
+                            allowed.append(member_id)
                     if action_value == "remove-member":
                         allowed = [value for value in allowed if value != member_id]
                     item["allowed_user_ids"] = allowed[:25]

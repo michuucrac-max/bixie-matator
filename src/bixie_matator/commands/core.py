@@ -30,7 +30,7 @@ def register_core_commands(bot: Bot) -> None:
             "**Panel y utilidades**\n"
             "/dashboard · /help · /ping · /about · /status · /server · /placeholders\n\n"
             "**Comunidad y seguridad**\n"
-            "/community-setup · /community-test · /community · /suggest · /introduce · /birthday\n"
+            "/community-setup · /community-test · /community · /verification · /suggest · /introduce · /birthday\n"
             "/security · /security-config · /security-toggle · /mod · /report · /autoreact\n\n"
             "**Experiencia y perfiles**\n"
             "/experience · /rankup · /rank · /leaderboard · /profile\n\n"
@@ -42,7 +42,7 @@ def register_core_commands(bot: Bot) -> None:
             "/role-schedule · /channel-permissions · /role-template\n\n"
             "**Herramientas y conexiones**\n"
             "/embed · /emoji · /upload-file · /invite · /invites · /channel-template\n"
-            "/import · /bridge\n\n"
+            "/import · /bridge · /voice-rooms\n\n"
             "Las acciones usan nombres en inglés como en Discord; las explicaciones y respuestas están en español. "
             "Los comandos y datos de Matator son independientes de los de Discord. Usa /dashboard para abrir los paneles visuales.",
             private=True,

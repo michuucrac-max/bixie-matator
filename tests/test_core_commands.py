@@ -49,6 +49,8 @@ class CoreCommandTests(unittest.TestCase):
             "/dashboard",
             "/community-setup",
             "/community-test",
+            "/verification",
+            "/voice-rooms",
             "/suggest",
             "/introduce",
             "/role-setup",

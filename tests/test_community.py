@@ -227,7 +227,7 @@ class CommunityTests(unittest.TestCase):
 
     def test_registration_uses_shared_community_panels_and_discord_test_alias(self):
         names = [item["name"] for item in self.bot._definitions]
-        self.assertEqual(names, ["community-setup", "community-test", "community", "verification", "suggest", "introduce"])
+        self.assertEqual(names, ["community-setup", "verification", "community-test", "community", "suggest", "introduce"])
         self.assertNotIn("verification-setup", names)
         self.assertNotIn("welcome-setup", names)
         self.assertNotIn("community-status", names)
