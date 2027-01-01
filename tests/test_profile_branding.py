@@ -1,9 +1,13 @@
 import unittest
+from io import BytesIO
 from unittest.mock import AsyncMock, patch
+
+from PIL import Image, ImageSequence
 
 from bixie_matator.profile_branding import (
     _validate_source_url,
     apply_profile_banner,
+    prepare_profile_banner,
 )
 
 
@@ -19,15 +23,39 @@ class FakeFiles:
 class FakeAccount:
     def __init__(self):
         self.updates = []
+        self.banner = ""
 
     async def edit_me(self, **fields):
         self.updates.append(fields)
+        self.banner = fields.get("banner", self.banner)
+        return {"banner": self.banner}
+
+    async def me(self):
+        return {"banner": self.banner}
 
 
 class FakeBot:
     def __init__(self):
         self.files = FakeFiles()
         self.account = FakeAccount()
+
+
+def make_gif(size=(508, 335)):
+    frames = [
+        Image.new("RGBA", size, (80, 40, 160, 255)),
+        Image.new("RGBA", size, (100, 60, 180, 255)),
+    ]
+    output = BytesIO()
+    frames[0].save(
+        output,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        duration=[80, 120],
+        loop=0,
+        disposal=2,
+    )
+    return output.getvalue()
 
 
 class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
@@ -39,9 +67,31 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ValueError, "CDN de Discord"):
             _validate_source_url("https://example.com/banner.gif")
 
-    async def test_banner_is_uploaded_and_applied_to_global_matator_profile(self):
+    def test_small_animated_gif_is_upscaled_without_losing_frames_or_timing(self):
+        prepared, dimensions = prepare_profile_banner(make_gif(), "image/gif")
+        image = Image.open(BytesIO(prepared))
+        self.assertEqual(image.format, "GIF")
+        self.assertEqual(image.size, (680, 449))
+        self.assertEqual(image.n_frames, 2)
+        self.assertEqual(dimensions["original_width"], 508)
+        self.assertEqual(dimensions["original_height"], 335)
+        self.assertEqual(dimensions["width"], 680)
+        self.assertEqual(dimensions["height"], 449)
+        self.assertEqual(dimensions["frames"], 2)
+        durations = [frame.info.get("duration") for frame in ImageSequence.Iterator(image)]
+        self.assertEqual(durations, [80, 120])
+
+    def test_image_already_large_enough_is_not_reencoded(self):
+        source = make_gif((800, 300))
+        prepared, dimensions = prepare_profile_banner(source, "image/gif")
+        self.assertEqual(prepared, source)
+        self.assertEqual(dimensions["width"], 800)
+        self.assertEqual(dimensions["height"], 300)
+        self.assertEqual(dimensions["frames"], 2)
+
+    async def test_banner_is_uploaded_applied_and_confirmed_on_global_matator_profile(self):
         bot = FakeBot()
-        image = b"GIF89a-test-image"
+        image = make_gif()
         with patch(
             "bixie_matator.profile_branding.download_profile_banner",
             new=AsyncMock(return_value=(image, "image/gif")),
@@ -51,18 +101,24 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
                 "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
             )
 
-        self.assertEqual(bot.files.uploads, [(image, "image/gif")])
+        uploaded, content_type = bot.files.uploads[0]
+        prepared = Image.open(BytesIO(uploaded))
+        self.assertEqual(content_type, "image/gif")
+        self.assertEqual(prepared.size, (680, 449))
+        self.assertEqual(prepared.n_frames, 2)
         self.assertEqual(bot.account.updates, [{"banner": "u-bixie-profile-banner"}])
         self.assertEqual(result["status"], "applied")
-        self.assertEqual(result["bytes"], len(image))
         self.assertEqual(result["content_type"], "image/gif")
+        self.assertEqual(result["width"], 680)
+        self.assertEqual(result["height"], 449)
+        self.assertEqual(result["frames"], 2)
 
     async def test_missing_media_name_does_not_change_profile(self):
         bot = FakeBot()
         bot.files.upload_media = AsyncMock(return_value="")
         with patch(
             "bixie_matator.profile_branding.download_profile_banner",
-            new=AsyncMock(return_value=(b"gif", "image/gif")),
+            new=AsyncMock(return_value=(make_gif(), "image/gif")),
         ):
             with self.assertRaisesRegex(RuntimeError, "identificador"):
                 await apply_profile_banner(
@@ -70,6 +126,19 @@ class ProfileBrandingTests(unittest.IsolatedAsyncioTestCase):
                     "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
                 )
         self.assertEqual(bot.account.updates, [])
+
+    async def test_unconfirmed_banner_is_reported_as_failure(self):
+        bot = FakeBot()
+        bot.account.me = AsyncMock(return_value={"banner": ""})
+        with patch(
+            "bixie_matator.profile_branding.download_profile_banner",
+            new=AsyncMock(return_value=(make_gif(), "image/gif")),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "no confirmó"):
+                await apply_profile_banner(
+                    bot,
+                    "https://cdn.discordapp.com/attachments/1578097808995782769/1586470292425806035/banner.gif?sig=ok",
+                )
 
 
 if __name__ == "__main__":
