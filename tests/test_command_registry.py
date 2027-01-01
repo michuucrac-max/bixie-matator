@@ -26,7 +26,7 @@ class CommandRegistryTests(unittest.TestCase):
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
                 "role-setup", "interactionrole", "autorole-add", "autorole-remove", "autorole-list",
-                "counter", "counter-setup", "counter-remove", "channel-permissions", "role-schedule", "channel-template", "role-template", "import", "bridge", "ticket", "economy", "voice-rooms", "giveaway", "automessage", "babel",
+                "counter", "counter-setup", "counter-remove", "channel-permissions", "role-schedule", "channel-template", "role-template", "import", "bridge", "ticket", "economy", "voice-rooms", "voice", "giveaway", "automessage", "babel",
             ],
         )
         self.assertEqual(len(names), len(set(names)))
@@ -58,6 +58,7 @@ class CommandRegistryTests(unittest.TestCase):
         self.assertEqual(choices("community"), ["test"])
         self.assertEqual(choices("verification"), ["setup", "status", "panel", "disable"])
         self.assertEqual(choices("voice-rooms"), ["setup", "status", "disable", "invite", "remove-member", "delete"])
+        self.assertEqual(choices("voice"), ["join", "leave", "status"])
         self.assertEqual(choices("giveaway"), ["start", "end", "list"])
         self.assertEqual(choices("automessage"), ["add", "edit", "remove", "list"])
         self.assertEqual(choices("babel", "shape"), ["sheet", "heart", "circle", "puppy", "flower"])
@@ -122,6 +123,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "import"),
             ("command", "bridge"),
             ("command", "voice-rooms"),
+            ("command", "voice"),
             ("command", "giveaway"),
             ("command", "automessage"),
             ("command", "babel"),
