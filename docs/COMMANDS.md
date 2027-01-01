@@ -112,6 +112,8 @@ The SDK and API references are maintained outside Bixie. Use the API documentati
 /automessage action:edit channel:#general phrase:hello response:Hello {user}!
 /automessage action:list
 /automessage action:remove channel:#general phrase:hello
+/anonymous message:Hola, comunidad
+/confess message:Quiero compartir algo de forma anónima
 ```
 
 Action values use Discord-style identifiers (English), while command descriptions and replies remain in Spanish. The complete command inventory and platform parity map are in [DISCORD_MATATOR_MIGRATION.md](DISCORD_MATATOR_MIGRATION.md). Select members and roles using Matator's native pickers; `/embed` uses private forms and preview controls, and `/ticket` can publish its public panel through the dashboard.
@@ -190,6 +192,8 @@ This changes the bot's custom profile status text. It does not toggle the online
 | `/verification` | Open the CAPTCHA administration panel, list active panels, inspect one panel or disable one/all panels. | Actions: `setup`, `status`, `panel`, `disable`. Reuses the native CAPTCHA builder and panel records from Community Setup. |
 | `/giveaway` | Create, list or end a free community giveaway. | Actions: `start`, `list`, `end`. One free entry per member, 1–10 winners, 1–10,080 minutes, no paid entries, stakes or betting. |
 | `/automessage` | Configure automatic text replies for selected channels and phrases. | Actions: `add`, `edit`, `remove`, `list`. Supports `{user}`, `{server}`, `{role}`; per-user/per-rule 30-second cooldown; mentions are rendered as plain text. |
+| `/anonymous` | Publish a text-only anonymous message to the configured channel. | The public card and persistent community configuration do not include the sender ID. Member cooldown (default 30 seconds) is held in process memory only. |
+| `/confess` | Publish a text-only anonymous confession to the configured channel. | Separate channel and cooldown (default 120 seconds); no sender ID is attached to the public card or stored with the text. |
 | `/economy` | Use the server-local economy. | Actions: `balance`, `work`, `daily`, `inventory`, `shop`, `buy`, `history`, `grant`; this is a limited Matator implementation, not full global Discord economy parity. |
 
 The catalogue is assembled only by `commands/registry.py`. The experience module registers `/experience`, `/rankup`, `/rank` and `/leaderboard`. Each feature module exposes one registration function, and the registry includes only modules with working handlers and tests. Do not register a feature a second time from `app.py`.

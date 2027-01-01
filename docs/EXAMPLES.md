@@ -23,6 +23,8 @@ This guide explains commands registered by Matator. Action values use Discord-st
 /automessage action:edit channel:#general phrase:hello response:Hello {user}!
 /automessage action:list
 /automessage action:remove channel:#general phrase:hello
+/anonymous message:Hola, comunidad
+/confess message:Quiero compartir algo de forma anónima
 ```
 
 Run setup in the Matator server and select the Matator text channel that should receive Discord messages. Then configure the Discord side with `/bridge setup`, select the Discord text channel that should receive Matator messages, and supply the Matator invite link and server ID. Both selected channels and both server IDs must match before messages flow. Each user has a five-second cooldown.
@@ -35,7 +37,7 @@ Matator commands are Matador application commands and start with `/`. They are n
 
 ## 2. Command list and Spanish meanings
 
-The following 55 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
+The following 57 commands are registered in Matator's own registry. Action values are English identifiers following the Discord style; descriptions, validation messages and replies remain Spanish. This list does not import or synchronize the Discord command registry.
 
 | Exact Matator command | Meaning in Spanish | Actions or scope |
 | --- | --- | --- |
@@ -46,12 +48,14 @@ The following 55 commands are registered in Matator's own registry. Action value
 | `/status` | Estado del proceso | Muestra estado y tiempo activo. |
 | `/server` | Resumen del servidor | Canales, roles y miembros en caché. |
 | `/placeholders` | Variables de mensajes | Lista variables comunitarias compatibles. |
-| `/community-setup` | Configurar comunidad | Bienvenida, despedida, CAPTCHA, sugerencias, presentaciones y actividades. |
+| `/community-setup` | Configurar comunidad | Bienvenida, despedida, CAPTCHA, canales para mensajes anónimos y confesiones, sugerencias, presentaciones y actividades. |
 | `/community-test` | Probar comunidad | `welcome`, `goodbye`, `verification`, `suggestions`, `introductions`, `reaction-roles`, `counters`, `embed`. |
 | `/community` | Probar comunidad como Discord | `action:test` y una función opcional. |
 | `/verification` | Administrar CAPTCHA | `setup`, `status`, `panel`, `disable`; usa los mismos paneles y pruebas que Community Setup. |
 | `/giveaway` | Sorteos gratuitos | `start`, `end`, `list`; una participación gratuita por persona, hasta 10 ganadores y cierre automático. Sin pagos ni apuestas. |
 | `/automessage` | Respuestas automáticas | `add`, `edit`, `remove`, `list`; reglas por canal y frase, con variables `{user}`, `{server}`, `{role}` y 30 s de espera por miembro/regla. |
+| `/anonymous` | Mensaje anónimo | Publica texto sin adjuntar el ID del remitente a la tarjeta o a la configuración persistente. | 
+| `/confess` | Confesión anónima | Igual que `/anonymous`, con canal y pausa separados. |
 | `/suggest` | Sugerencia | Formulario privado y tarjeta con votos. |
 | `/introduce` | Presentación | Publica presentación con formulario privado. |
 | `/birthday` | Cumpleaños | `set`, `remove`, `status`, `set-channel`, `clear-channel`, `set-timezone`. |
@@ -96,6 +100,8 @@ The following 55 commands are registered in Matator's own registry. Action value
 | `/bridge` | Bixie Relay | `setup`, `status`, `disconnect`; relay de texto entre plataformas. |
 
 La lista refleja el registro actual (`src/bixie_matator/commands/registry.py`). Las funciones que aparecen en el catálogo Discord y no están aquí siguen pendientes o requieren APIs que Matator no ofrece.
+
+Los canales de `/anonymous` y `/confess` se configuran desde `/community-setup`. La pausa por miembro es temporal y vive en memoria; se reinicia cuando el proceso Matator se reinicia. Las tarjetas públicas no muestran ni guardan el ID del remitente junto al texto, aunque Matator sigue procesando la interacción que recibe.
 
 ## 3. Quick checks
 
