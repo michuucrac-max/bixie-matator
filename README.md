@@ -190,18 +190,18 @@ Bixie Matator also includes an optional authenticated web dashboard. It is enabl
 
 For the Bixie-managed Altare deployment, the public dashboard and OAuth callback are:
 
-- Dashboard: `https://bixie.go.altare.global/matator/`
-- OAuth2 redirect URI: `https://bixie.go.altare.global/matator/auth/callback`
+- Dashboard: `https://bixiematator.go.altare.global/`
+- OAuth2 redirect URI: `https://bixiematator.go.altare.global/auth/callback`
 
 Use these protected variables:
 
 ```env
-MATATOR_DASHBOARD_URL=https://bixie.go.altare.global/matator
+MATATOR_DASHBOARD_URL=https://bixiematator.go.altare.global
 MATATOR_DASHBOARD_OAUTH_CLIENT_ID=
 MATATOR_DASHBOARD_OAUTH_CLIENT_SECRET=
 ```
 
-When started by Bixie, the dashboard binds privately to `127.0.0.1:10001` and Bixie's existing Express application proxies `/matator/` to it. Do not expose port 10001 as a separate public Altare port. Register the exact callback URL above in the Matador developer portal. Dashboard sessions are held in process memory, so restarting Matator can require users to sign in again. This web dashboard is a Bixie feature, not an official Matador panel.
+When started by Bixie, the dashboard binds privately to `127.0.0.1:10001` and Bixie's Express application proxies the dedicated `bixiematator.go.altare.global` hostname to it. Do not expose port 10001 as a separate public Altare port. Register the exact callback URL above in the Matador developer portal. Dashboard sessions are held in process memory, so restarting Matator can require users to sign in again. This web dashboard is a Bixie feature, not an official Matador panel.
 
 No Discord token needs to be added to Matator's environment manually. The Discord import bridge obtains access through the existing Node.js Discord client. Keep the Discord bot token in the existing protected `TOKEN` variable and never paste it into Matator.
 
