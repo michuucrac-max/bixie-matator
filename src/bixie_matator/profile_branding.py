@@ -180,12 +180,28 @@ async def apply_profile_banner(bot, source_url: str) -> dict[str, object]:
     if not isinstance(media_name, str) or not media_name.strip():
         raise RuntimeError("Matador no devolvió el identificador de la imagen subida.")
 
+    previous_profile = await bot.account.me()
+    previous_banner = previous_profile.get("banner") if isinstance(previous_profile, dict) else None
+
     await bot.account.edit_me(banner=media_name.strip())
     profile = await bot.account.me()
     confirmed_banner = profile.get("banner") if isinstance(profile, dict) else None
     if not isinstance(confirmed_banner, str) or not confirmed_banner.strip():
         raise RuntimeError(
             "Matador no confirmó el campo banner en GET /me después de actualizarlo."
+        )
+
+    confirmed_value = confirmed_banner.strip().rstrip("/")
+    previous_value = str(previous_banner or "").strip().rstrip("/")
+    media_reference = media_name.strip().removeprefix("u-")
+    refers_to_uploaded_media = (
+        confirmed_value == media_name.strip()
+        or confirmed_value.endswith("/" + media_name.strip())
+        or confirmed_value.endswith("/" + media_reference)
+    )
+    if previous_value == confirmed_value and not refers_to_uploaded_media:
+        raise RuntimeError(
+            "Matador devolvió el banner anterior en GET /me; el nuevo GIF no quedó aplicado."
         )
 
     log.info(
