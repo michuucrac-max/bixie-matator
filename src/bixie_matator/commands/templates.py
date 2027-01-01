@@ -309,7 +309,7 @@ def register_template_commands(bot: Bot) -> None:
         "role-template",
         "Crea roles predefinidos de Matator con permisos limitados",
         options=[
-            {"name": "action", "about": "consultar o aplicar", "kind": "text", "required": True},
+            {"name": "action", "about": "list o apply", "kind": "text", "required": True, "choices": ["list", "apply"]},
             {"name": "template", "about": "básico, comunidad o creador", "kind": "text"},
             {"name": "prefix", "about": "Prefijo corto opcional para cada rol nuevo", "kind": "text"},
         ],

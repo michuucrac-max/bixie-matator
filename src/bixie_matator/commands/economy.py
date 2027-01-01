@@ -218,7 +218,7 @@ async def _command(ctx: Any, action: str, item: str = "", member: Any = None, am
         ]
         await ctx.reply(
             "**Tienda del servidor**\\n" + ("\\n".join(lines) if lines else "La tienda todavía no tiene artículos.")
-            + "\\n\\nCompra con /economy action:comprar item:ID.",
+            + "\\n\\nCompra con /economy action:buy item:ID.",
             private=True,
         )
         return
@@ -495,7 +495,7 @@ def register_economy_commands(bot: Bot) -> None:
         "economy",
         "Consulta saldo, trabaja, reclama recompensas, compra o administra moneda virtual",
         options=[
-            {"name": "action", "about": "Saldo, trabajar, diario, inventario, tienda, comprar, historial o conceder", "kind": "text", "required": True,
+            {"name": "action", "about": "balance, work, daily, inventory, shop, buy, history o grant", "kind": "text", "required": True,
              "choices": ["balance", "work", "daily", "inventory", "shop", "buy", "history", "grant"]},
             {"name": "item", "about": "ID o nombre del artículo", "kind": "text"},
             {"name": "member", "about": "Miembro que recibirá la concesión", "kind": "person"},

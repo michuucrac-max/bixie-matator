@@ -821,17 +821,13 @@ def register_channel_permission_commands(bot: Bot, *, expose_legacy_command: boo
                 "name": "permission",
                 "about": "Permiso que quieres modificar",
                 "kind": "text",
-                "choices": [
-                    "ver_canal", "enviar_mensajes", "leer_historial", "adjuntar_archivos",
-                    "anadir_reacciones", "mencionar_a_todos", "gestionar_mensajes",
-                    "gestionar_canal", "crear_invitaciones",
-                ],
+                "choices": list(CHANNEL_PERMISSION_TABLE),
             },
             {
                 "name": "mode",
                 "about": "Permitir, denegar o heredar este permiso",
                 "kind": "text",
-                "choices": ["permitir", "denegar", "heredar"],
+                "choices": ["allow", "deny", "inherit"],
             },
         ],
     )

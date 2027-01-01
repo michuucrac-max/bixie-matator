@@ -21,7 +21,7 @@ class CommandRegistryTests(unittest.TestCase):
             names,
             [
                 "ping", "about", "help", "experience", "rankup", "rank", "leaderboard", "profile", "dashboard", "security", "security-config", "security-toggle", "mod", "report", "autoreact",
-                "community-setup", "community-test", "suggest", "introduce", "birthday",
+                "community-setup", "community-test", "community", "suggest", "introduce", "birthday",
                 "status", "server", "placeholders", "upload-file", "emoji", "invite", "invites", "embed",
                 "role-create", "role-rename", "role-delete",
                 "role-assign", "role-remove", "roles",
@@ -60,6 +60,7 @@ class CommandRegistryTests(unittest.TestCase):
             ("command", "autoreact"),
             ("command", "community-setup"),
             ("command", "community-test"),
+            ("command", "community"),
             ("command", "suggest"),
             ("command", "introduce"),
             ("command", "birthday"),

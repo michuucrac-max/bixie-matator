@@ -1573,7 +1573,7 @@ def register_community_commands(bot: Bot) -> None:
             "about": "Función que quieres probar; déjalo vacío para ejecutar el diagnóstico completo",
             "kind": "text",
             "required": False,
-            "choices": ["bienvenida", "despedida", "verificación", "sugerencias", "presentaciones", "roles-por-reacción", "contadores", "tarjetas"],
+            "choices": ["welcome", "goodbye", "verification", "suggestions", "introductions", "reaction-roles", "counters", "embed"],
         }],
     )
     async def community_test(interaction, feature=None):
@@ -1584,6 +1584,7 @@ def register_community_commands(bot: Bot) -> None:
         feature = {
             "bienvenida": "welcome",
             "despedida": "farewell",
+            "goodbye": "farewell",
             "verificación": "verification",
             "verificacion": "verification",
             "sugerencias": "suggestions",
@@ -2237,6 +2238,19 @@ def register_community_commands(bot: Bot) -> None:
             else:
                 await interaction.edit("No pude abrir un mensaje privado. Revisa la configuración de mensajes directos de Matator.")
         return None
+
+    @bot.command(
+        "community",
+        "Prueba una función comunitaria, como el comando /community test de Discord",
+        options=[{"name": "action", "about": "test", "kind": "text", "required": True, "choices": ["test"]},
+                 {"name": "feature", "about": "Función comunitaria que quieres probar", "kind": "text",
+                  "choices": ["welcome", "goodbye", "verification", "suggestions", "introductions", "reaction-roles", "counters", "embed"]}],
+    )
+    async def community(interaction, action, feature=None):
+        if str(action or "").strip().casefold() != "test":
+            await interaction.reply("Selecciona la acción test.", private=True)
+            return
+        await community_test(interaction, feature)
 
     @bot.command("suggest", "Envía una sugerencia a la comunidad mediante un mensaje privado")
     async def suggest(interaction):
