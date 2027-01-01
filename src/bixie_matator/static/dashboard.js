@@ -1,7 +1,7 @@
 const BASE_PATH=(()=>{const base=document.querySelector("base");try{return new URL(base?.href||"./",window.location.href).pathname.replace(/\/?$/,"/");}catch{return "/";}})();
 const appPath=value=>BASE_PATH+String(value||"").replace(/^\/+/, "");
 const S={me:null,servers:[],sid:"",d:null,section:"home",csrf:""};
-const NAV=[["home","⌂","Inicio"],["community","◈","Comunidad"],["security","⬡","Seguridad"],["experience","✦","Experiencia y niveles"],["tickets","▤","Tickets"],["economy","◇","Economía"],["automation","⟳","Automatizaciones"],["birthday","☼","Funciones personales"],["roles","♙","Roles y permisos"],["server","▦","Servidor"]];
+const NAV=[["home","⌂","Inicio","General"],["community","◈","Comunidad","Comunidad"],["security","⬡","Seguridad"],["experience","✦","Experiencia y niveles","Funciones"],["tickets","▤","Tickets"],["economy","◇","Economía"],["automation","⟳","Automatizaciones"],["birthday","☼","Funciones personales"],["roles","♙","Roles y permisos","Administración"],["server","▦","Servidor"]];
 const PERMS=[["view_channel","Ver canal"],["send_messages","Enviar mensajes"],["read_history","Leer historial"],["attach_files","Adjuntar archivos"],["add_reactions","Añadir reacciones"],["mention_everyone","Mencionar a todos"],["manage_messages","Gestionar mensajes"],["manage_channel","Gestionar canal"],["create_invites","Crear invitaciones"]];
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
