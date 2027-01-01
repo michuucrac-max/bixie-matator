@@ -447,6 +447,10 @@ def _message_violation(
 async def _handle_message(bot: Any, message: Any) -> None:
     if not isinstance(message, Mapping):
         return
+    # A prefix invocation is a command, not content for AutoMod filters.
+    command_text = str(message.get("content") or "").lstrip().casefold()
+    if command_text.startswith(("b;", "b!", "bix ", "bixie ")):
+        return
     server_id = _server_for_message(bot, message)
     if not server_id:
         return
@@ -867,9 +871,9 @@ def register_security_commands(bot: Bot) -> None:
                 await interaction.reply("Ejecuta /mod con la acción purgar dentro de un canal de texto.", private=True)
                 return
             await interaction.wait(content=f"Eliminando hasta {count} mensajes…", private=True)
+            deleted = 0
             try:
                 recent = await bot.messages.list(channel_id)
-                deleted = 0
                 for item in (recent or [])[:count]:
                     message_id = str(item.get("id") or "") if isinstance(item, Mapping) else ""
                     if not message_id:
@@ -877,11 +881,29 @@ def register_security_commands(bot: Bot) -> None:
                     await bot.messages.delete(channel_id, message_id)
                     deleted += 1
             except ApiError as error:
-                await interaction.edit(f"Matator rechazó la limpieza (HTTP {error.status}). Se eliminaron {deleted if 'deleted' in locals() else 0} mensaje(s) antes del error.")
+                if deleted:
+                    try:
+                        record_moderation_case(
+                            server_id, "purge", channel_id, moderator_id,
+                            "Limpieza parcial de mensajes",
+                            {"deleted": deleted, "requested": count, "partial": True},
+                        )
+                    except Exception:
+                        log.exception("Could not persist the partial Matator purge case.")
+                await interaction.edit(f"Matator rechazó la limpieza (HTTP {error.status}). Se eliminaron {deleted} mensaje(s) antes del error.")
                 return
             except Exception:
+                if deleted:
+                    try:
+                        record_moderation_case(
+                            server_id, "purge", channel_id, moderator_id,
+                            "Limpieza parcial de mensajes",
+                            {"deleted": deleted, "requested": count, "partial": True},
+                        )
+                    except Exception:
+                        log.exception("Could not persist the partial Matator purge case.")
                 log.exception("Matator message cleanup failed.")
-                await interaction.edit("La limpieza no se completó. Revisa el canal y los permisos del bot.")
+                await interaction.edit("La limpieza no se completó. Se guardó el resultado parcial cuando fue posible.")
                 return
             record_moderation_case(server_id, "purge", channel_id, moderator_id, "Limpieza de mensajes", {"deleted": deleted, "requested": count})
             await _send_log(bot, _server_config(server_id), f"🧹 Limpieza de mensajes\nCanal ID: {channel_id}\nEliminados: {deleted}\nModerador ID: {moderator_id}")
