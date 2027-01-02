@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
+import os
 import secrets
 import time
 from collections.abc import Mapping
@@ -14,6 +16,7 @@ from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
+from cryptography.fernet import Fernet, InvalidToken
 from matador import ApiError, OAuthApp, Permissions
 
 from .commands import auto_react, birthday, channel_permissions, community, economy, experience, security, tickets
@@ -127,6 +130,123 @@ def _state_config(state: Mapping[str, Any], server_id: str) -> dict[str, Any]:
     return dict(value) if isinstance(value, Mapping) else {}
 
 
+def _dashboard_session_paths() -> tuple[Path, Path]:
+    home = Path(os.environ.get("MATATOR_HOME", ".")).expanduser()
+    state_dir = home / ".state"
+    return state_dir / "dashboard-sessions.enc", state_dir / "dashboard-session.key"
+
+
+def _dashboard_session_cipher() -> Fernet:
+    store_path, key_path = _dashboard_session_paths()
+    key_path.parent.mkdir(parents=True, exist_ok=True)
+    if not key_path.exists():
+        if store_path.exists():
+            raise RuntimeError(
+                "La clave de las sesiones de Matator no está disponible. "
+                "Se conserva el archivo cifrado para evitar invalidar las sesiones silenciosamente."
+            )
+        generated_key = Fernet.generate_key()
+        try:
+            descriptor = os.open(str(key_path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            key = key_path.read_bytes().strip()
+        else:
+            with os.fdopen(descriptor, "wb") as key_file:
+                key_file.write(generated_key + b"\\n")
+                key_file.flush()
+                os.fsync(key_file.fileno())
+            key = generated_key
+    else:
+        key = key_path.read_bytes().strip()
+    try:
+        os.chmod(key_path, 0o600)
+        return Fernet(key)
+    except (OSError, ValueError) as error:
+        raise RuntimeError("No se pudo abrir la clave cifrada de las sesiones de Matator.") from error
+
+
+_SESSION_FIELDS = (
+    "user",
+    "access_token",
+    "refresh_token",
+    "access_expires_at",
+    "expires_at",
+    "csrf_token",
+    "servers_cache",
+)
+
+
+def _load_dashboard_sessions() -> dict[str, dict[str, Any]]:
+    store_path, _key_path = _dashboard_session_paths()
+    if not store_path.exists():
+        return {}
+    try:
+        decrypted = _dashboard_session_cipher().decrypt(store_path.read_bytes())
+        payload = json.loads(decrypted.decode("utf-8"))
+    except (InvalidToken, UnicodeDecodeError, json.JSONDecodeError, OSError) as error:
+        raise RuntimeError(
+            "No se pudieron recuperar las sesiones cifradas de Matator. "
+            "El archivo se conserva para evitar cerrar las sesiones por accidente."
+        ) from error
+    if not isinstance(payload, dict) or payload.get("version") != 1 or not isinstance(payload.get("sessions"), dict):
+        raise RuntimeError("El archivo de sesiones de Matator tiene un formato no compatible.")
+
+    now = time.time()
+    restored: dict[str, dict[str, Any]] = {}
+    for session_id, record in payload["sessions"].items():
+        if not isinstance(record, dict):
+            continue
+        try:
+            if float(record.get("expires_at", 0)) <= now:
+                continue
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(record.get("user"), dict) or not record.get("access_token"):
+            continue
+        session = {field: record.get(field) for field in _SESSION_FIELDS}
+        session["refresh_lock"] = asyncio.Lock()
+        restored[str(session_id)] = session
+    return restored
+
+
+async def _persist_dashboard_sessions(app: web.Application) -> None:
+    async with app["dashboard_sessions_lock"]:
+        now = time.time()
+        sessions = {}
+        for session_id, session in app["dashboard_sessions"].items():
+            if not isinstance(session, dict):
+                continue
+            try:
+                if float(session.get("expires_at", 0)) <= now:
+                    continue
+            except (TypeError, ValueError):
+                continue
+            sessions[str(session_id)] = {field: session.get(field) for field in _SESSION_FIELDS}
+
+        payload = json.dumps(
+            {"version": 1, "sessions": sessions},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        encrypted = _dashboard_session_cipher().encrypt(payload)
+        store_path, _key_path = _dashboard_session_paths()
+        store_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = store_path.with_name(store_path.name + "." + secrets.token_hex(6) + ".tmp")
+        descriptor = os.open(str(temporary_path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(descriptor, "wb") as session_file:
+                session_file.write(encrypted)
+                session_file.flush()
+                os.fsync(session_file.fileno())
+            os.replace(temporary_path, store_path)
+            os.chmod(store_path, 0o600)
+        finally:
+            try:
+                temporary_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def _session_from(request: web.Request) -> dict[str, Any] | None:
     token = request.cookies.get(SESSION_COOKIE, "")
     if not token:
@@ -150,18 +270,23 @@ async def _active_session(request: web.Request) -> dict[str, Any]:
         async with lock:
             if float(session.get("access_expires_at", 0)) <= time.time() + 60:
                 refresh_token = str(session.get("refresh_token") or "")
+                session_id = request.cookies.get(SESSION_COOKIE, "")
                 if not refresh_token:
-                    request.app["dashboard_sessions"].pop(request.cookies.get(SESSION_COOKIE, ""), None)
+                    request.app["dashboard_sessions"].pop(session_id, None)
+                    await _persist_dashboard_sessions(request.app)
                     raise web.HTTPUnauthorized(text="La sesión venció. Inicia sesión de nuevo.")
                 try:
                     refreshed = await request.app["oauth"].refresh(refresh_token)
                 except Exception:
-                    request.app["dashboard_sessions"].pop(request.cookies.get(SESSION_COOKIE, ""), None)
+                    request.app["dashboard_sessions"].pop(session_id, None)
+                    await _persist_dashboard_sessions(request.app)
                     raise web.HTTPUnauthorized(text="La sesión venció. Inicia sesión de nuevo.")
                 session["access_token"] = str(refreshed.get("access_token") or "")
                 session["refresh_token"] = str(refreshed.get("refresh_token") or refresh_token)
                 session["access_expires_at"] = time.time() + int(refreshed.get("expires_in") or 3600)
                 session["servers_cache"] = None
+                # Save a rotated refresh token before another process restart.
+                await _persist_dashboard_sessions(request.app)
     return session
 
 
@@ -757,6 +882,8 @@ async def _oauth_callback(request: web.Request) -> web.Response:
         "refresh_lock": asyncio.Lock(),
         "servers_cache": None,
     }
+    # Persist the encrypted session before sending its browser cookie.
+    await _persist_dashboard_sessions(request.app)
     response = web.HTTPFound(request.app["dashboard_home_path"])
     secure = request.app["secure_cookies"]
     response.set_cookie(SESSION_COOKIE, session_id, httponly=True, secure=secure, samesite="Lax", max_age=SESSION_MAX_AGE, path="/")
@@ -776,6 +903,7 @@ async def _logout(request: web.Request) -> web.Response:
     except Exception:
         log.info("Matator token revocation did not complete during dashboard logout.")
     request.app["dashboard_sessions"].pop(token, None)
+    await _persist_dashboard_sessions(request.app)
     response = _json({"ok": True})
     response.del_cookie(SESSION_COOKIE, path="/")
     return response
@@ -804,7 +932,11 @@ async def _security_headers(request: web.Request, handler):
 
 
 async def _cleanup(app: web.Application) -> None:
-    # Keep refresh tokens valid across process restarts; only close the HTTP client.
+    # Persist active sessions and any rotated refresh tokens before shutdown.
+    try:
+        await _persist_dashboard_sessions(app)
+    except Exception:
+        log.exception("Could not persist Matator dashboard sessions during shutdown.")
     await app["oauth"].close()
 
 
@@ -824,7 +956,8 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
     app = web.Application(middlewares=[_security_headers], client_max_size=256 * 1024)
     app["bot"] = bot
     app["oauth"] = oauth_client
-    app["dashboard_sessions"] = {}
+    app["dashboard_sessions_lock"] = asyncio.Lock()
+    app["dashboard_sessions"] = _load_dashboard_sessions()
     app["dashboard_base_path"] = base_path
     app["dashboard_home_path"] = base_path + "/" if base_path else "/"
     app["secure_cookies"] = base_url.startswith("https://")
