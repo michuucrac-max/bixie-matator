@@ -69,7 +69,7 @@ Keep `MATADOR_TEST_SERVER_ID` set during development. Do not test an incomplete 
 
 ## Security and platform limits
 
-Plugin approval is a trust decision, **not a Python sandbox**. Plugins execute inside the Matator Python process, can access its environment and can call APIs exposed to that process. The manifest capabilities describe intended behaviour and are checked by the helper API; they do not isolate arbitrary Python code. Only install and approve source that has been reviewed.
+Plugin approval is a trust decision, **not a Python sandbox**. Plugins execute inside the Matator Python process, can access its environment and can call APIs exposed to that process. The manifest capabilities describe intended behaviour and are checked by the helper API; they do not isolate arbitrary Python code. Only install and approve source that has been reviewed. Approval is bound to a SHA-256 fingerprint of the plugin files; changing the source invalidates approval and requires a fresh review.
 
 BixiePL does not bypass Matator server permissions, bot permissions, account restrictions, platform feature flags, or server-side API access controls. It can expose API and SDK functionality that Matator supports but Bixie Matator has not yet integrated. It cannot make unsupported platform features available or grant additional rights.
 
