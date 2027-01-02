@@ -454,6 +454,22 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
                 "cooldown_seconds": int((community_config.get("confessions") or {}).get("cooldown_seconds") or 120) if isinstance(community_config.get("confessions"), Mapping) else 120,
             },
             "suggestions": len(community_config.get("suggestions") or []),
+            "suggestion_list": [
+                {
+                    "channel_id": str(item.get("channel_id") or ""),
+                    "message_id": str(item.get("message_id") or ""),
+                    "text": str(item.get("text") or "")[:2000],
+                    "author_id": str(item.get("author_id") or ""),
+                    "author_name": str(item.get("author_name") or "Miembro de la comunidad"),
+                    "status": str(item.get("status") or "open"),
+                    "up_votes": sum(1 for value in (item.get("votes") or {}).values() if value == "up") if isinstance(item.get("votes"), Mapping) else 0,
+                    "down_votes": sum(1 for value in (item.get("votes") or {}).values() if value == "down") if isinstance(item.get("votes"), Mapping) else 0,
+                    "created_at": int(item.get("created_at") or 0),
+                    "reviewed_at": int(item.get("reviewed_at") or 0),
+                }
+                for item in community_config.get("suggestions", [])
+                if isinstance(item, Mapping)
+            ][-100:],
         },
         "experience": {
             "enabled": bool(experience_config.get("enabled")),
@@ -1554,6 +1570,43 @@ async def _save_community_action(bot: Any, server_id: str, payload: Mapping[str,
             raise ValueError("Selecciona un canal de texto y completa un título y un texto de anuncio válidos.")
         await bot.messages.send(channel_id, cards=[{"title": title, "text": text_value, "color": community._DEFAULT_CARD_COLOUR}])
         return {"published": True, "type": "announcement"}
+    if action == "suggestion_review":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        message_id = str(payload.get("message_id") or "").strip()
+        status = str(payload.get("status") or "").strip().casefold()
+        if status not in {"accepted", "declined"}:
+            raise ValueError("Selecciona aceptar o rechazar la sugerencia.")
+        if not _valid_channel(bot, server_id, channel_id, kinds={"text", "announcement"}):
+            raise ValueError("El canal de la sugerencia no pertenece a este servidor.")
+        result: dict[str, Any] = {"record": None}
+        def review(config_value):
+            record = next((
+                item for item in config_value.get("suggestions", [])
+                if isinstance(item, dict)
+                and str(item.get("channel_id") or "") == channel_id
+                and str(item.get("message_id") or "") == message_id
+                and str(item.get("status") or "open") == "open"
+            ), None)
+            if record is None:
+                return
+            record["status"] = status
+            record["reviewed_at"] = int(time.time())
+            result["record"] = dict(record)
+        community._change_server(server_id, review)
+        record = result["record"]
+        if not record:
+            raise ValueError("La sugerencia no existe, ya fue revisada o no pertenece a este servidor.")
+        try:
+            await bot.messages.edit(
+                channel_id,
+                message_id,
+                cards=[community._suggestion_card(record)],
+                menus=[],
+                buttons=[],
+            )
+        except Exception:
+            log.exception("Community suggestion review was saved but the public card could not be updated.")
+        return {"reviewed": True, "status": status, "message_id": message_id}
     if action == "event":
         name = str(payload.get("name") or "").strip()
         place = str(payload.get("place") or "").strip()
