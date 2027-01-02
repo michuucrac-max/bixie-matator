@@ -6,6 +6,11 @@ This document describes commands currently registered in this repository; it is 
 
 For copyable command examples, form walkthroughs, Spanish explanations and troubleshooting, see [EXAMPLES.md](EXAMPLES.md). Slash-command identifiers remain in English; text commands also accept the `b;` and `b!` prefixes and the documented Spanish aliases.
 
+
+## Web dashboard
+
+The OAuth dashboard, explicit server picker, searchable server list and 25 administrative sections are documented in [DASHBOARD.md](DASHBOARD.md). The dashboard has its own Matator session and server permissions; it does not share Bixie Discord sessions or server IDs.
+
 ## Interaction behaviour and troubleshooting
 
 Matator sends chat commands and component actions through the Gateway `INTERACTION` event. Bixie uses native Matator handlers for commands, menus and other components; a Discord-style payload or event is not interchangeable. The SDK requires the first acknowledgement within five seconds. Slow operations must call `interaction.wait(...)` first, then complete with `interaction.edit(...)` within fifteen minutes. For menus/buttons that update the original card, defer with `update=True` and finish with `edit`; do not call `reply` or `update` again after deferring. The PATCH response only supports content, cards, buttons and menus. Forms require every field to be filled in.
@@ -16,11 +21,11 @@ Read [MATATOR_INTERACTIONS.md](MATATOR_INTERACTIONS.md) for the current `matador
 
 - [Python package on PyPI](https://pypi.org/project/matador-chat/)
 - [Python library documentation](https://matador.bjarnos.dev/)
-- [Python library source](/matador?doc=sdk)
+- [Python library source](https://bixiehub.go.altare.global/docs/?doc=matador-sdk)
 - [REST API documentation](https://matador.bjarnos.dev/api/)
 - [REST API OpenAPI specification](https://matador.bjarnos.dev/api/openapi.json)
 - [Matador-hosted Python integration page](http://matador.chat/i/python)
-- [Expanded SDK/API and compatibility guide](/matador?doc=reference)
+- [Expanded SDK/API and compatibility guide](https://bixiehub.go.altare.global/docs/?doc=matador-api)
 
 The SDK and API references are maintained outside Bixie. Use the API documentation and OpenAPI schema for route details; do not infer HTTP routes or payload fields from SDK helper names. A platform-hosted Python integration listing does not indicate that this bot or its library is official.
 
