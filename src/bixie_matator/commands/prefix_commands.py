@@ -321,6 +321,17 @@ def _convert_option(option: Mapping[str, Any], value: Any) -> Any:
     return text
 
 
+def _option_key(key_text: str, option_definitions: Mapping[str, Any]) -> str:
+    """Resolve English or Spanish option names against this command's schema."""
+
+    normalized = key_text.casefold()
+    key = _OPTION_ALIASES.get(normalized, key_text.replace("-", "_"))
+    if key not in option_definitions and normalized in {"usuario", "miembro"}:
+        if "person" in option_definitions:
+            return "person"
+    return key
+
+
 def _parse_options(
     definition: Mapping[str, Any],
     raw_tokens: list[str],
@@ -343,7 +354,7 @@ def _parse_options(
                 key_text, value = key_text.split("=", 1)
                 next_value: Any = value
             else:
-                key = _OPTION_ALIASES.get(key_text.casefold(), key_text.replace("-", "_"))
+                key = _option_key(key_text, by_name)
                 option = by_name.get(key)
                 if option and str(option.get("kind") or "").casefold() == "flag":
                     next_value = True
@@ -352,7 +363,7 @@ def _parse_options(
                     next_value = tokens[index]
                 else:
                     next_value = True
-            key = _OPTION_ALIASES.get(key_text.casefold(), key_text.replace("-", "_"))
+            key = _option_key(key_text, by_name)
             if key not in by_name:
                 raise ValueError(f"No conozco la opción --{key_text}.")
             named[key] = next_value
@@ -639,8 +650,11 @@ def register_prefix_commands(bot: Bot) -> None:
                 if definition is None:
                     raise ValueError("El comando no tiene una definición disponible.")
                 options = _parse_options(definition, tokens)
-            if "member" in options and options["member"] is not None and server_id:
-                options["member"] = _resolve_member_option(bot, server_id, options["member"])
+            for member_option in ("member", "person"):
+                if member_option in options and options[member_option] is not None and server_id:
+                    options[member_option] = _resolve_member_option(
+                        bot, server_id, options[member_option]
+                    )
             handler_parameters = inspect.signature(handler).parameters
             for name, parameter in handler_parameters.items():
                 if name == "interaction" or name in options:
