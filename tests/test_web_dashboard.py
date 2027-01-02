@@ -225,6 +225,111 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             "new-refresh-token",
         )
 
+
+    async def test_security_dashboard_saves_thresholds_and_exemptions(self):
+        response = await self.login()
+        payload = await response.json()
+        saved = await self.client.post(
+            "/api/servers/server-1/security",
+            json={
+                "enabled": True,
+                "rules": {"spam": True, "links": True},
+                "spam_limit": 9,
+                "spam_window_seconds": 12,
+                "max_mentions": 7,
+                "caps_min_characters": 18,
+                "caps_percent": 88,
+                "exempt_channels": ["general"],
+                "exempt_roles": ["support-role"],
+                "blocked_words": ["mal ejemplo"],
+                "allowed_domains": ["example.com"],
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(saved.status, 200)
+        dashboard = (await saved.json())["dashboard"]
+        self.assertEqual(dashboard["security"]["spam_limit"], 9)
+        self.assertEqual(dashboard["security"]["max_mentions"], 7)
+        self.assertEqual(dashboard["security"]["exempt_channels"], ["general"])
+        self.assertEqual(dashboard["security"]["exempt_roles"], ["support-role"])
+
+        from bixie_matator.commands import security
+        config = security._server_config("server-1")
+        self.assertEqual(config["spam_window_seconds"], 12)
+        self.assertEqual(config["caps_min_characters"], 18)
+        self.assertEqual(config["caps_percent"], 88)
+
+    async def test_automessages_dashboard_saves_scoped_rules_and_neutralizes_mentions(self):
+        response = await self.login()
+        payload = await response.json()
+        saved = await self.client.post(
+            "/api/servers/server-1/automessages",
+            json={
+                "rules": [{
+                    "channel_id": "general",
+                    "trigger": "hola bixie",
+                    "response": "Hola @everyone, consulta la guía.",
+                    "role_id": "support-role",
+                }],
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(saved.status, 200)
+        dashboard = (await saved.json())["dashboard"]
+        self.assertEqual(len(dashboard["automessages"]), 1)
+        self.assertEqual(dashboard["automessages"][0]["trigger"], "hola bixie")
+
+        from bixie_matator.commands import automessages
+        rules = automessages._read_state()["servers"]["server-1"]
+        self.assertEqual(len(rules), 1)
+        self.assertNotIn("@everyone", rules[0]["response"])
+        self.assertEqual(rules[0]["role_id"], "support-role")
+
+    async def test_experience_dashboard_saves_safe_level_reward(self):
+        response = await self.login()
+        payload = await response.json()
+        saved = await self.client.post(
+            "/api/servers/server-1/experience",
+            json={
+                "enabled": True,
+                "announce_channel_id": "general",
+                "level_rewards": [{"level": 5, "role_id": "support-role"}],
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(saved.status, 200)
+        dashboard = (await saved.json())["dashboard"]
+        self.assertEqual(dashboard["experience"]["level_rewards"][0]["level"], 5)
+        self.assertEqual(dashboard["experience"]["level_rewards"][0]["role_id"], "support-role")
+
+    async def test_ticket_dashboard_saves_panel_and_custom_types(self):
+        response = await self.login()
+        payload = await response.json()
+        saved = await self.client.post(
+            "/api/servers/server-1/tickets",
+            json={
+                "enabled": False,
+                "staff_roles": [],
+                "log_channel_id": "staff-log",
+                "panel_channel_id": "general",
+                "ticket_types": {
+                    "ayuda_tecnica": {
+                        "label": "Ayuda técnica",
+                        "description": "Consultas técnicas del servidor",
+                        "emoji": "🛠️",
+                    },
+                },
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(saved.status, 200)
+        dashboard = (await saved.json())["dashboard"]
+        self.assertEqual(dashboard["tickets"]["panel_channel_id"], "general")
+        self.assertEqual(
+            dashboard["tickets"]["ticket_types"]["ayuda_tecnica"]["label"],
+            "Ayuda técnica",
+        )
+
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
         payload = await response.json()
