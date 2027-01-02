@@ -1498,7 +1498,7 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
         redirect_uri,
         secret=settings.dashboard_oauth_client_secret,
     )
-    app = web.Application(middlewares=[_security_headers], client_max_size=256 * 1024)
+    app = web.Application(middlewares=[_security_headers], client_max_size=6 * 1024 * 1024)
     app["bot"] = bot
     app["oauth"] = oauth_client
     app["dashboard_sessions_lock"] = asyncio.Lock()
