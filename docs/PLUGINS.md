@@ -59,7 +59,7 @@ A plugin's synchronous `setup(context)` registers its handlers. The supported he
 - `context.storage`, with global or per-server keys
 - `context.on_shutdown(callback)`
 
-Declare the relevant capability in the manifest. Scheduled task intervals must be between 15 seconds and 24 hours. Plugin data is namespaced by plugin id and server id.
+Declare the relevant capability in the manifest. Scheduled task intervals must be between 15 seconds and 24 hours. Plugin data is namespaced by plugin id and server id. The optional `context.bot` attribute is a limited registration facade with the same capability checks; it is not the raw SDK bot or manager.
 
 ## Compatibility and registration
 
@@ -69,7 +69,9 @@ Keep `MATADOR_TEST_SERVER_ID` set during development. Do not test an incomplete 
 
 ## Security and platform limits
 
-Plugin approval is a trust decision, **not a Python sandbox**. Plugins execute inside the Matator Python process, can access its environment and can call APIs exposed to that process. The manifest capabilities describe intended behaviour and are checked by the helper API; they do not isolate arbitrary Python code. Only install and approve source that has been reviewed. Approval is bound to a SHA-256 fingerprint of the plugin files; changing the source invalidates approval and requires a fresh review.
+Plugin approval is a trust decision, **not a Python sandbox**. Plugins execute inside the Matator Python process and can access its environment and APIs available to that process. BixiePL does not expose the raw SDK bot or manager through the public plugin context: `context.bot` is a limited registration facade, and its methods enforce declared capabilities. This is an API guardrail against accidental access, not protection against malicious Python; plugins can still use introspection or import modules directly. Only install and approve reviewed source. Approval is bound to a SHA-256 fingerprint; changing source requires a fresh review.
+
+Scheduled tasks track their health, use progressive backoff after exceptions, and stop after five consecutive failures. Reload the plugin to retry a stopped task. Synchronous task callbacks still run on Matator's event loop and must remain short; task supervision is not a CPU or memory sandbox.
 
 BixiePL does not bypass Matator server permissions, bot permissions, account restrictions, platform feature flags, or server-side API access controls. It can expose API and SDK functionality that Matator supports but Bixie Matator has not yet integrated. It cannot make unsupported platform features available or grant additional rights.
 
