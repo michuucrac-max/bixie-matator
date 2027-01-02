@@ -25,8 +25,8 @@ function community(){let d=S.d.community,w=d.welcome||{},f=d.farewell||{},a=d.an
 
 function bindCommunity(){
  const run=async payload=>{try{let r=await api("/api/servers/"+encodeURIComponent(S.sid)+"/community",{method:"POST",body:payload});S.d=r.dashboard;toast("La acción comunitaria se completó.");render();}catch(e){toast(e.message,true);}};
- $("[data-verification-disable]").forEach(b=>b.onclick=()=>{if(confirm("¿Desactivar este panel CAPTCHA? Su mensaje dejará de iniciar verificaciones."))run({action:"verification_disable",panel_id:b.dataset.verificationDisable});});
- $("[data-review-suggestion]").forEach(b=>b.onclick=()=>{let status=b.dataset.reviewSuggestion,label=status==="accepted"?"aceptar":"rechazar";if(confirm("¿Quieres "+label+" esta sugerencia?"))run({action:"suggestion_review",channel_id:b.dataset.channelId,message_id:b.dataset.messageId,status});});
+ $$("[data-verification-disable]").forEach(b=>b.onclick=()=>{if(confirm("¿Desactivar este panel CAPTCHA? Su mensaje dejará de iniciar verificaciones."))run({action:"verification_disable",panel_id:b.dataset.verificationDisable});});
+ $$("[data-review-suggestion]").forEach(b=>b.onclick=()=>{let status=b.dataset.reviewSuggestion,label=status==="accepted"?"aceptar":"rechazar";if(confirm("¿Quieres "+label+" esta sugerencia?"))run({action:"suggestion_review",channel_id:b.dataset.channelId,message_id:b.dataset.messageId,status});});
  $("#com-verification-disable-all").onclick=()=>{if(confirm("¿Desactivar todos los paneles CAPTCHA de este servidor?"))run({action:"verification_disable_all"});};
  $("#com-verification-create").onclick=()=>run({action:"verification_create",name:$("#vc-name").value.trim(),channel_id:$("#vc-channel").value,role_id:$("#vc-role").value,title:$("#vc-title").value.trim(),rules:$("#vc-rules").value,method:$("#vc-method").value,expires_seconds:$("#vc-expires").value,max_attempts:$("#vc-attempts").value});
  $("#com-poll-publish").onclick=()=>run({action:"poll",channel_id:$("#poll-channel").value,question:$("#poll-question").value.trim(),choices:$("#poll-choices").value,hours:$("#poll-hours").value});
