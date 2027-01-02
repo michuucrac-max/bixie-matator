@@ -1,5 +1,6 @@
 import asyncio
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from types import SimpleNamespace
@@ -634,6 +635,23 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(rejected.status, 400)
         self.bot.channels.edit.assert_not_awaited()
+
+    def test_dashboard_starts_with_searchable_server_picker(self):
+        dashboard_js = (
+            Path(__file__).resolve().parents[1]
+            / "src"
+            / "bixie_matator"
+            / "static"
+            / "dashboard.js"
+        ).read_text(encoding="utf-8")
+        self.assertIn("function serverPicker()", dashboard_js)
+        self.assertIn('id="server-search"', dashboard_js)
+        self.assertIn('id="server-search-empty"', dashboard_js)
+        self.assertIn('$("#change-server").onclick=serverPicker;', dashboard_js)
+        boot = dashboard_js[dashboard_js.index("async function boot()"):dashboard_js.index('document.addEventListener("DOMContentLoaded",boot)')]
+        self.assertIn("serverPicker();", boot)
+        self.assertNotIn("await loadServer(S.servers[0].id)", boot)
+        self.assertIn('href="https://bixiehub.go.altare.global/"', dashboard_js)
 
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
