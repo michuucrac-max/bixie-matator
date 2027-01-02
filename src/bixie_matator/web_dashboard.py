@@ -152,7 +152,7 @@ def _dashboard_session_cipher() -> Fernet:
             key = key_path.read_bytes().strip()
         else:
             with os.fdopen(descriptor, "wb") as key_file:
-                key_file.write(generated_key + b"\\n")
+                key_file.write(generated_key + b"\n")
                 key_file.flush()
                 os.fsync(key_file.fileno())
             key = generated_key
