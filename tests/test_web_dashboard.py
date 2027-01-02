@@ -406,6 +406,81 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await disabled.json())["dashboard"]["role_setup"]["reaction_panels"], [])
         self.bot.messages.edit.assert_awaited_once()
 
+
+    async def test_dashboard_diagnostics_is_read_only_and_redacted(self):
+        await self.login()
+        response = await self.client.get("/api/servers/server-1/diagnostics")
+        self.assertEqual(response.status, 200)
+        data = await response.json()
+        self.assertIn("Bixie", data["report"])
+        self.assertIn("Almacenamiento:", data["report"])
+        self.assertNotIn("access-token", data["report"])
+        self.assertIn("server", data["dashboard"])
+
+    async def test_dashboard_uploads_safe_files_to_a_validated_channel(self):
+        await self.login()
+        self.bot.messages = SimpleNamespace(send=AsyncMock())
+        from aiohttp import FormData
+        form = FormData()
+        form.add_field("channel_id", "general")
+        form.add_field("files", b"document content", filename="guia.txt", content_type="text/plain")
+        uploaded = await self.client.post(
+            "/api/servers/server-1/uploads",
+            data=form,
+        )
+        self.assertEqual(uploaded.status, 200)
+        data = await uploaded.json()
+        self.assertEqual(data["result"]["uploaded"], 1)
+        self.bot.messages.send.assert_awaited_once()
+        args, kwargs = self.bot.messages.send.await_args
+        self.assertEqual(args[0], "general")
+        self.assertEqual(kwargs["files"], [("guia.txt", b"document content")])
+
+    async def test_dashboard_discord_import_requires_preview_and_rechecks_source(self):
+        response = await self.login()
+        payload = await response.json()
+        snapshot = {
+            "guild": {"id": "123456789012345678", "name": "Discord origen"},
+            "roles": [
+                {"id": "123456789012345678", "name": "@everyone", "permissions": "0", "position": 0},
+                {"id": "role-1", "name": "Miembros", "permissions": "0", "position": 1},
+            ],
+            "channels": [
+                {"id": "category-1", "name": "Comunidad", "type": 4, "position": 0},
+                {"id": "channel-1", "name": "general", "type": 0, "position": 1, "parent_id": "category-1"},
+            ],
+        }
+        report = {
+            "roles_created": 1, "roles_updated": 0, "roles_missing": 0, "roles_reordered": False,
+            "channels_created": 2, "categories_created": 1, "channels_updated": 0, "categories_updated": 0,
+            "channels_reordered": False, "role_colours_sent": 0, "role_colours_skipped": 0,
+            "unsupported_permissions": 0, "channels_without_parent": 0, "failed_resources": 0,
+        }
+        with patch("bixie_matator.web_dashboard.imports.fetch_discord_snapshot", new_callable=AsyncMock, return_value=snapshot), patch(
+            "bixie_matator.web_dashboard.import_discord_structure",
+            new_callable=AsyncMock,
+            return_value=report,
+        ) as apply_import:
+            preview = await self.client.post(
+                "/api/servers/server-1/import",
+                json={"action": "preview", "invite_url": "https://discord.gg/example", "source_server_id": "123456789012345678"},
+                headers={"X-CSRF-Token": payload["csrf_token"]},
+            )
+            self.assertEqual(preview.status, 200)
+            preview_data = (await preview.json())["result"]["preview"]
+            self.assertEqual(preview_data["source_name"], "Discord origen")
+            self.assertEqual(preview_data["counts"]["categories"], 1)
+
+            confirmed = await self.client.post(
+                "/api/servers/server-1/import",
+                json={"action": "confirm", "token": preview_data["token"]},
+                headers={"X-CSRF-Token": payload["csrf_token"]},
+            )
+            self.assertEqual(confirmed.status, 200)
+            self.assertEqual((await confirmed.json())["result"]["report"], report)
+            apply_import.assert_awaited_once()
+
+
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
         payload = await response.json()
