@@ -553,6 +553,41 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(report["resolved_by"], "member-1")
 
 
+
+    async def test_dashboard_can_assign_and_remove_member_roles(self):
+        response = await self.login()
+        payload = await response.json()
+        self.bot.members = SimpleNamespace(
+            add_role=AsyncMock(),
+            remove_role=AsyncMock(),
+        )
+        assigned = await self.client.post(
+            "/api/servers/server-1/roles",
+            json={"action": "assign", "member_id": "member-2", "role_id": "support-role"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(assigned.status, 200)
+        self.bot.members.add_role.assert_awaited_once_with("server-1", "member-2", "support-role")
+        removed = await self.client.post(
+            "/api/servers/server-1/roles",
+            json={"action": "remove", "member_id": "member-2", "role_id": "support-role"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(removed.status, 200)
+        self.bot.members.remove_role.assert_awaited_once_with("server-1", "member-2", "support-role")
+
+    async def test_dashboard_rejects_assigning_a_role_outside_the_selected_server(self):
+        response = await self.login()
+        payload = await response.json()
+        self.bot.members = SimpleNamespace(add_role=AsyncMock())
+        rejected = await self.client.post(
+            "/api/servers/server-1/roles",
+            json={"action": "assign", "member_id": "member-2", "role_id": "foreign-role"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(rejected.status, 400)
+        self.bot.members.add_role.assert_not_awaited()
+
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
         payload = await response.json()
