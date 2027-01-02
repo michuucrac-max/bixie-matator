@@ -15,7 +15,8 @@ dependencies = [
   "python-dotenv>=1.0,<2.0",
   "aiohttp>=3.9,<4.0",
   "cryptography>=42,<50",
-  "Pillow>=10,<13"
+  "Pillow>=10,<13",
+  "bixiepl @ git+https://github.com/michuucrac-max/bixiepl.git@90426badb1f1b59e57582fd8c840a1f8626ae421"
 ]
 
 [project.optional-dependencies]
