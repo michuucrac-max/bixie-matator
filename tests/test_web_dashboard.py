@@ -481,6 +481,39 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             apply_import.assert_awaited_once()
 
 
+
+    async def test_dashboard_moderation_records_warnings_and_resolves_reports(self):
+        response = await self.login()
+        payload = await response.json()
+        warned = await self.client.post(
+            "/api/servers/server-1/moderation",
+            json={"action": "warn", "member_id": "member-9", "reason": "Repetición de spam"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(warned.status, 200)
+        dashboard = (await warned.json())["dashboard"]
+        self.assertEqual(dashboard["moderation"]["warnings"][-1]["user_id"], "member-9")
+        self.assertEqual(dashboard["moderation"]["cases"][-1]["action"], "warn")
+
+        from bixie_matator.commands import security
+        security._change_server("server-1", lambda config: config["reports"].append({
+            "id": 7, "author_id": "member-2", "target_id": "member-9",
+            "reason": "Reporte de prueba", "created_at": 100,
+            "status": "open", "channel_id": "general",
+        }))
+        resolved = await self.client.post(
+            "/api/servers/server-1/moderation",
+            json={"action": "resolve-report", "report_id": "7", "confirm": True},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(resolved.status, 200)
+        data = (await resolved.json())["dashboard"]
+        self.assertEqual(data["moderation"]["open_reports"], 0)
+        report = next(item for item in data["moderation"]["reports"] if item["id"] == 7)
+        self.assertEqual(report["status"], "resolved")
+        self.assertEqual(report["resolved_by"], "member-1")
+
+
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
         payload = await response.json()
