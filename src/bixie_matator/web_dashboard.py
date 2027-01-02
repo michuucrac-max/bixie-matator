@@ -404,7 +404,7 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "announce_channel_id": str(experience_config.get("announce_channel_id") or ""),
             "level_rewards": [
                 {"level": int(level), "role_id": str(item.get("role_id") or ""), "role_name": str(item.get("role_name") or "")}
-                for level, item in sorted((experience_config.get("level_rewards") or {}).items(), key=lambda pair: int(pair[0]))
+                for level, item in sorted((experience_config.get("level_rewards") or {}).items(), key=lambda pair: int(pair[0]) if str(pair[0]).isdigit() else 10_000)
                 if str(level).isdigit() and isinstance(item, Mapping) and item.get("role_id")
             ],
             "members_count": len(experience_config.get("members", {})) if isinstance(experience_config.get("members"), Mapping) else 0,
@@ -1091,8 +1091,6 @@ async def _save_module(request: web.Request) -> web.Response:
     permission_bits = (
         MANAGE_ROLES_BIT if module == "roles"
         else MANAGE_CHANNELS_BIT if module == "permissions"
-        else (MANAGE_ROLES_BIT | MANAGE_CHANNELS_BIT) if module == "templates"
-        else int(Permissions.CREATE_INVITES) if module == "invites"
         else ADMIN_BITS
     )
     server_access = await _require_server(request, session, server_id, ADMIN_BITS | permission_bits)
