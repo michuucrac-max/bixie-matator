@@ -330,6 +330,46 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             "Ayuda técnica",
         )
 
+
+    async def test_community_dashboard_saves_anonymous_and_confession_settings(self):
+        response = await self.login()
+        payload = await response.json()
+        saved = await self.client.post(
+            "/api/servers/server-1/community",
+            json={
+                "anonymous": {"enabled": True, "channel_id": "general", "cooldown_seconds": 45},
+                "confessions": {"enabled": False, "channel_id": "staff-log", "cooldown_seconds": 180},
+                "suggestion_channel_id": "general",
+                "introduction_channel_id": "staff-log",
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(saved.status, 200)
+        dashboard = (await saved.json())["dashboard"]
+        self.assertTrue(dashboard["community"]["anonymous"]["enabled"])
+        self.assertEqual(dashboard["community"]["anonymous"]["cooldown_seconds"], 45)
+        self.assertFalse(dashboard["community"]["confessions"]["enabled"])
+        self.assertEqual(dashboard["community"]["confessions"]["channel_id"], "staff-log")
+
+    async def test_dashboard_snapshot_includes_all_server_management_sections(self):
+        response = await self.login()
+        payload = await response.json()
+        dashboard = await self.client.get(
+            "/api/servers/server-1/dashboard",
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(dashboard.status, 200)
+        data = (await dashboard.json())["dashboard"]
+        for section in (
+            "community", "security", "experience", "tickets", "economy",
+            "autoreact", "automessages", "birthday", "role_schedules",
+            "templates", "invites", "voice_rooms", "bridge",
+            "giveaways", "emojis", "role_setup",
+        ):
+            self.assertIn(section, data)
+        self.assertIn("verification_list", data["community"])
+        self.assertIn("counters", data["role_setup"])
+
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
         payload = await response.json()
