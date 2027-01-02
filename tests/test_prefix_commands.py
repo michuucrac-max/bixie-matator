@@ -83,6 +83,18 @@ class FakeMessages:
         self.history = [item for item in self.history if item["id"] != message_id]
 
 
+class FakeMembers:
+    def __init__(self):
+        self.added_roles = []
+        self.removed_roles = []
+
+    async def add_role(self, server_id, member_id, role_id):
+        self.added_roles.append((server_id, member_id, role_id))
+
+    async def remove_role(self, server_id, member_id, role_id):
+        self.removed_roles.append((server_id, member_id, role_id))
+
+
 class PrefixCommandTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -94,6 +106,7 @@ class PrefixCommandTests(unittest.TestCase):
         self.bot = Bot("test-token", app="test-app", test_server="server-1")
         self.bot.cache = FakeCache()
         self.bot.messages = FakeMessages()
+        self.bot.members = FakeMembers()
         register_all_commands(self.bot)
         self.handler = self.bot._events["MESSAGE_CREATE"][-1]
 
@@ -181,6 +194,34 @@ class PrefixCommandTests(unittest.TestCase):
         self.assertEqual(self.bot.messages.deleted, [("general", "history-1")])
         cases = security_module._read_state()["servers"]["server-1"]["cases"]
         self.assertEqual(cases[0]["details"]["target_user_id"], "member-a")
+
+    def test_role_assign_prefix_resolves_cached_person_names(self):
+        asyncio.run(self.handler({
+            "id": "role-assign-command",
+            "server_id": "server-1",
+            "channel_id": "general",
+            "content": "b;role-assign @ExampleMember <@&bot-role>",
+            "author": {"id": "owner-id", "bot": False},
+        }))
+
+        self.assertEqual(
+            self.bot.members.added_roles,
+            [("server-1", "member-a", "bot-role")],
+        )
+
+    def test_role_remove_prefix_accepts_spanish_member_alias_for_person_option(self):
+        asyncio.run(self.handler({
+            "id": "role-remove-command",
+            "server_id": "server-1",
+            "channel_id": "general",
+            "content": "b;role-remove --miembro AnotherMember --rol bot-role",
+            "author": {"id": "owner-id", "bot": False},
+        }))
+
+        self.assertEqual(
+            self.bot.members.removed_roles,
+            [("server-1", "member-b", "bot-role")],
+        )
 
     def test_purgeall_requires_explicit_confirmation_and_is_bounded(self):
         asyncio.run(self.handler({
