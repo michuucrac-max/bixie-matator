@@ -418,7 +418,23 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "farewell": dict(farewell) if isinstance(farewell, Mapping) else None,
             "suggestion_channel_id": str(community_config.get("suggestion_channel_id") or ""),
             "introduction_channel_id": str(community_config.get("introduction_channel_id") or ""),
-            "verification_panels": len(community_config.get("verification_panels") or []),
+            "verification_panels": len(community._verification_panels(community_config)),
+            "verification_list": [
+                {"id": str(item.get("id") or ""), "name": str(item.get("name") or "Panel CAPTCHA"),
+                 "channel_id": str(item.get("channel_id") or ""), "role_name": str(item.get("role_name") or ""),
+                 "method": str(item.get("method") or "buttons"), "enabled": bool(item.get("enabled", True))}
+                for item in community._verification_panels(community_config)
+            ][:20],
+            "anonymous": {
+                "enabled": bool((community_config.get("anonymous") or {}).get("enabled")) if isinstance(community_config.get("anonymous"), Mapping) else False,
+                "channel_id": str((community_config.get("anonymous") or {}).get("channel_id") or "") if isinstance(community_config.get("anonymous"), Mapping) else "",
+                "cooldown_seconds": int((community_config.get("anonymous") or {}).get("cooldown_seconds") or 30) if isinstance(community_config.get("anonymous"), Mapping) else 30,
+            },
+            "confessions": {
+                "enabled": bool((community_config.get("confessions") or {}).get("enabled")) if isinstance(community_config.get("confessions"), Mapping) else False,
+                "channel_id": str((community_config.get("confessions") or {}).get("channel_id") or "") if isinstance(community_config.get("confessions"), Mapping) else "",
+                "cooldown_seconds": int((community_config.get("confessions") or {}).get("cooldown_seconds") or 120) if isinstance(community_config.get("confessions"), Mapping) else 120,
+            },
             "suggestions": len(community_config.get("suggestions") or []),
         },
         "experience": {
@@ -834,6 +850,29 @@ def _save_community(bot: Any, server_id: str, payload: Mapping[str, Any]) -> Non
         if channel_id and not _valid_channel(bot, server_id, channel_id):
             raise ValueError(f"El canal {key} debe pertenecer a este servidor.")
         changes[key] = channel_id or None
+
+    for key, default_cooldown in (("anonymous", 30), ("confessions", 120)):
+        if key not in payload:
+            continue
+        raw = payload.get(key)
+        if raw is None or raw is False:
+            changes[key] = None
+            continue
+        if not isinstance(raw, Mapping):
+            raise ValueError(f"La configuración de {key} no es válida.")
+        channel_id = str(raw.get("channel_id") or "").strip()
+        enabled = bool(raw.get("enabled"))
+        if channel_id and not _valid_channel(bot, server_id, channel_id):
+            raise ValueError(f"El canal de {key} debe ser de texto o anuncios en este servidor.")
+        if enabled and not channel_id:
+            raise ValueError(f"Selecciona un canal antes de activar {key}.")
+        try:
+            cooldown = int(raw.get("cooldown_seconds", default_cooldown))
+        except (TypeError, ValueError):
+            raise ValueError("El enfriamiento debe ser un número entero de segundos.")
+        if not 5 <= cooldown <= 86_400:
+            raise ValueError("El enfriamiento debe estar entre 5 y 86.400 segundos.")
+        changes[key] = {"enabled": enabled, "channel_id": channel_id or None, "cooldown_seconds": cooldown}
     community._change_server(server_id, lambda config: config.update(changes))
 
 
@@ -1295,6 +1334,132 @@ async def _save_role_setup(bot: Any, server_id: str, payload: Mapping[str, Any])
 
 
 
+
+async def _save_community_action(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    if action == "verification_create":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        role_id = str(payload.get("role_id") or "").strip()
+        role_info = community._valid_automation_role(bot, server_id, {"id": role_id})
+        if not _valid_channel(bot, server_id, channel_id):
+            raise ValueError("Selecciona un canal de texto o anuncios válido para el panel CAPTCHA.")
+        if not role_info:
+            raise ValueError("Selecciona un rol de verificación seguro, sin permisos privilegiados.")
+        name = str(payload.get("name") or "").strip()
+        title = str(payload.get("title") or "").strip()
+        rules_text = str(payload.get("rules") or "").strip()
+        method = community._normalise_captcha_method(payload.get("method"))
+        try:
+            expires = int(payload.get("expires_seconds", 300))
+            attempts = int(payload.get("max_attempts", 5))
+        except (TypeError, ValueError):
+            raise ValueError("La expiración y los intentos deben ser números enteros.")
+        if not name or len(name) > 64 or not title or len(title) > 100:
+            raise ValueError("El nombre debe tener hasta 64 caracteres y el título hasta 100.")
+        if len(rules_text) > 3500:
+            raise ValueError("Las reglas admiten hasta 3.500 caracteres.")
+        if not method or not 60 <= expires <= 1800 or not 1 <= attempts <= 10:
+            raise ValueError("Elige un método CAPTCHA, una expiración entre 60 y 1.800 segundos y entre 1 y 10 intentos.")
+        config = community._server_config(server_id)
+        current_panels = community._verification_panels(config)
+        if len(current_panels) >= community._MAX_VERIFICATION_PANELS:
+            raise ValueError(f"Este servidor ya tiene el máximo de {community._MAX_VERIFICATION_PANELS} paneles CAPTCHA.")
+        panel = {
+            "id": secrets.token_hex(8), "name": name, "channel_id": channel_id,
+            "role_id": role_info[0], "role_name": role_info[1], "title": title,
+            "rules": rules_text, "method": method, "expires_seconds": expires,
+            "max_attempts": attempts, "message_id": "", "enabled": True,
+            "created_at": int(time.time()),
+        }
+        message = await bot.messages.send(
+            channel_id,
+            cards=[{
+                "title": title, "text": rules_text, "color": community._DEFAULT_CARD_COLOUR,
+                "fields": [{
+                    "name": "Verificación",
+                    "value": f"Completa el CAPTCHA de tipo { {'buttons': 'secuencia de palabras', 'code': 'código privado', 'math': 'prueba matemática'}.get(method, 'no disponible') } para recibir **{role_info[1]}**.",
+                }],
+            }],
+            menus=[{
+                "id": "bixie_community_verify",
+                "hint": "Iniciar el desafío de verificación",
+                "choices": [{"value": "start", "label": "Verificar"}],
+            }],
+            buttons=[],
+        )
+        message_id = str(message.get("id") or "") if isinstance(message, Mapping) else ""
+        if not message_id:
+            raise RuntimeError("Matator no devolvió el ID del mensaje del panel CAPTCHA.")
+        panel["message_id"] = message_id
+        def save_panel(config_value):
+            panels = community._verification_panels(config_value)
+            if len(panels) >= community._MAX_VERIFICATION_PANELS:
+                raise ValueError("Se alcanzó el máximo de paneles CAPTCHA activos.")
+            config_value["verification_panels"] = panels + [panel]
+            config_value.pop("verification", None)
+        community._change_server(server_id, save_panel)
+        return {"created": panel}
+    if action in {"verification_disable", "verification_disable_all"}:
+        panel_id = str(payload.get("panel_id") or "").strip()
+        removed = {"count": 0}
+        def disable_panels(config_value):
+            current = community._verification_panels(config_value)
+            if action == "verification_disable_all":
+                removed["count"] = len(current)
+                updated = []
+            else:
+                updated = [item for item in current if str(item.get("id") or "") != panel_id]
+                removed["count"] = len(current) - len(updated)
+                if not removed["count"]:
+                    raise ValueError("No encontré ese panel CAPTCHA activo en este servidor.")
+            config_value["verification_panels"] = updated
+            config_value.pop("verification", None)
+        community._change_server(server_id, disable_panels)
+        return {"disabled": removed["count"]}
+    if action == "poll":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        question = str(payload.get("question") or "").strip()
+        raw_choices = payload.get("choices")
+        choices = [str(item).strip().replace("@everyone", "@ everyone").replace("@here", "@ here") for item in raw_choices] if isinstance(raw_choices, list) else [item.strip().replace("@everyone", "@ everyone").replace("@here", "@ here") for item in str(raw_choices or "").split("|")]
+        choices = [item for item in choices if item]
+        try:
+            hours = int(payload.get("hours", 24))
+        except (TypeError, ValueError):
+            raise ValueError("La duración de la encuesta debe ser un número entero.")
+        if not _valid_channel(bot, server_id, channel_id):
+            raise ValueError("Selecciona un canal de texto o anuncios de este servidor.")
+        if not 1 <= len(question) <= 250 or not 2 <= len(choices) <= 10 or any(len(item) > 80 for item in choices):
+            raise ValueError("Una encuesta necesita una pregunta y entre 2 y 10 opciones de hasta 80 caracteres.")
+        if len({item.casefold() for item in choices}) != len(choices):
+            raise ValueError("Las opciones de la encuesta deben ser únicas.")
+        if not 1 <= hours <= 168:
+            raise ValueError("La duración debe estar entre 1 y 168 horas.")
+        await bot.messages.send(channel_id, poll={"question": question, "choices": choices, "hours": hours})
+        return {"published": True, "type": "poll"}
+    if action == "announce":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        title = str(payload.get("title") or "").strip()
+        text_value = str(payload.get("text") or "").strip().replace("@everyone", "@ everyone").replace("@here", "@ here")
+        if not _valid_channel(bot, server_id, channel_id) or not 1 <= len(title) <= 100 or not 1 <= len(text_value) <= 3500:
+            raise ValueError("Selecciona un canal de texto y completa un título y un texto de anuncio válidos.")
+        await bot.messages.send(channel_id, cards=[{"title": title, "text": text_value, "color": community._DEFAULT_CARD_COLOUR}])
+        return {"published": True, "type": "announcement"}
+    if action == "event":
+        name = str(payload.get("name") or "").strip()
+        place = str(payload.get("place") or "").strip()
+        try:
+            starts = community._parse_aware_datetime(payload.get("starts_at"))
+            ends = community._parse_aware_datetime(payload.get("ends_at"))
+        except (TypeError, ValueError) as error:
+            raise ValueError("Usa fechas ISO 8601 con zona horaria, por ejemplo 2027-01-02T18:00:00-05:00.") from error
+        if not name or len(name) > 100 or not place or len(place) > 200:
+            raise ValueError("El evento necesita un nombre y una ubicación de hasta 200 caracteres.")
+        if starts <= int(time.time()) or ends <= starts:
+            raise ValueError("El evento debe comenzar en el futuro y terminar después de su inicio.")
+        await bot.events.create(server_id, name=name, starts=starts, ends=ends, place=place)
+        return {"created": True, "name": name}
+    raise ValueError("Acción comunitaria no reconocida.")
+
 async def _server_dashboard(request: web.Request) -> web.Response:
     session = await _active_session(request)
     server_id = request.match_info["server_id"]
@@ -1345,7 +1510,10 @@ async def _save_module(request: web.Request) -> web.Response:
         elif module == "economy":
             _save_economy(server_id, payload)
         elif module == "community":
-            _save_community(bot, server_id, payload)
+            if payload.get("action"):
+                action_result = await _save_community_action(bot, server_id, payload)
+            else:
+                _save_community(bot, server_id, payload)
         elif module == "autoreact":
             _save_autoreact(bot, server_id, payload)
         elif module == "birthday":
