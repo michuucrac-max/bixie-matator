@@ -418,7 +418,8 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("server", data["dashboard"])
 
     async def test_dashboard_uploads_safe_files_to_a_validated_channel(self):
-        await self.login()
+        response = await self.login()
+        payload = await response.json()
         self.bot.messages = SimpleNamespace(send=AsyncMock())
         from aiohttp import FormData
         form = FormData()
@@ -427,6 +428,7 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         uploaded = await self.client.post(
             "/api/servers/server-1/uploads",
             data=form,
+            headers={"X-CSRF-Token": payload["csrf_token"]},
         )
         self.assertEqual(uploaded.status, 200)
         data = await uploaded.json()
