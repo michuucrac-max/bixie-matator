@@ -10,6 +10,7 @@ from importlib.metadata import PackageNotFoundError, version as package_version
 from matador import Bot
 
 from .commands import register_all_commands
+from bixiepl import PluginManager
 from .commands.bridge import install_bridge_runtime
 from .config import Settings
 from .presence import rotate_statuses
@@ -100,6 +101,16 @@ def create_bot(settings: Settings) -> Bot:
         )
 
     register_all_commands(bot)
+
+    plugin_manager = PluginManager(bot)
+    plugin_manager.register_management_commands()
+    setattr(bot, "plugin_manager", plugin_manager)
+    try:
+        loaded_plugins = plugin_manager.load_enabled()
+        log.info("BixiePL is ready; %d plugin(s) loaded.", len(loaded_plugins))
+    except Exception:
+        # A malformed plugin or plugin-state file must not prevent Matator core from starting.
+        log.exception("BixiePL could not load its saved plugins; Matator core will continue.")
     install_bridge_runtime(bot)
 
     # Matador sends command and component actions through INTERACTION. The
