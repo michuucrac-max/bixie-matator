@@ -520,6 +520,11 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "discord_server_id": str((relay_config or {}).get("discord_server_id") or ""),
             "discord_invite_url": str((relay_config or {}).get("discord_invite_url") or ""),
         },
+        "templates": {
+            "channel_templates": sorted(templates._CHANNEL_TEMPLATES),
+            "role_templates": sorted(templates._ROLE_TEMPLATES),
+        },
+        "invites": {"available": True},
         "giveaways": [
             {"message_id": str(item.get("message_id") or ""), "channel_id": str(item.get("channel_id") or ""),
              "prize": str(item.get("prize") or ""), "ends_at": int(item.get("ends_at") or 0),
