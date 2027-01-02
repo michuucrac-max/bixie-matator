@@ -350,9 +350,19 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
         for item in roles if isinstance(item, Mapping) and item.get("id")
     }
     reaction_panels = [
-        {"channel_id": str(item.get("channel_id") or ""), "message_id": str(item.get("message_id") or ""),
-         "roles": [{"emoji": str(entry.get("emoji") or ""), "role_id": str(entry.get("role_id") or ""), "role_name": str(entry.get("role_name") or "")}
-                   for entry in item.get("roles", []) if isinstance(entry, Mapping)}
+        {
+            "channel_id": str(item.get("channel_id") or ""),
+            "message_id": str(item.get("message_id") or ""),
+            "roles": [
+                {
+                    "emoji": str(entry.get("emoji") or ""),
+                    "role_id": str(entry.get("role_id") or ""),
+                    "role_name": str(entry.get("role_name") or ""),
+                }
+                for entry in item.get("roles", [])
+                if isinstance(entry, Mapping)
+            ],
+        }
         for item in role_setup_state.get("reaction_panels", [])
         if isinstance(item, Mapping) and str(item.get("server_id") or "") == server_id
     ][:50]
