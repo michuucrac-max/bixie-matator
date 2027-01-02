@@ -359,7 +359,8 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             headers={"X-CSRF-Token": payload["csrf_token"]},
         )
         self.assertEqual(dashboard.status, 200)
-        data = (await dashboard.json())["dashboard"]
+        data = await dashboard.json()
+        self.assertIn("server", data)
         for section in (
             "community", "security", "experience", "tickets", "economy",
             "autoreact", "automessages", "birthday", "role_schedules",
