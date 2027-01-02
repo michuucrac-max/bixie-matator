@@ -16,7 +16,7 @@ dependencies = [
   "aiohttp>=3.9,<4.0",
   "cryptography>=42,<50",
   "Pillow>=10,<13",
-  "bixiepl @ git+https://github.com/michuucrac-max/bixiepl.git@0f580a2815dafb248233ff880377c0a505e92ead"
+  "bixiepl @ git+https://github.com/michuucrac-max/bixiepl.git@416e4f075a4bb9cb16fd29168c7bf4a86c2901b7"
 ]
 
 [project.optional-dependencies]
