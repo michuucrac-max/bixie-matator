@@ -19,6 +19,8 @@ from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from matador import ApiError, OAuthApp, Permissions
 
+from ..discord_import import import_discord_structure
+
 from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, embeds, emoji, experience, giveaways, imports, invites, role_schedule, role_setup, security, templates, tickets, uploads, utility, voice_rooms
 from .commands.roles import extract_option_id
 
@@ -1612,9 +1614,7 @@ async def _save_import(bot: Any, server_id: str, user_id: str, payload: Mapping[
     )
     if imports._snapshot_digest(latest) != str(pending.get("snapshot_digest") or ""):
         raise ValueError("La estructura de Discord cambió después de la vista previa. No se importó nada; genera una nueva vista previa.")
-    report = await __import__("bixie_matator.discord_import", fromlist=["import_discord_structure"]).import_discord_structure(
-        bot, server_id, latest,
-    )
+    report = await import_discord_structure(bot, server_id, latest)
     return {"report": report}
 
 
