@@ -351,6 +351,43 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(dashboard["community"]["confessions"]["enabled"])
         self.assertEqual(dashboard["community"]["confessions"]["channel_id"], "staff-log")
 
+
+    async def test_dashboard_can_review_and_publish_suggestion_status(self):
+        response = await self.login()
+        payload = await response.json()
+        self.bot.messages = SimpleNamespace(edit=AsyncMock())
+        from bixie_matator.commands import community
+        community._change_server("server-1", lambda config: config.setdefault("suggestions", []).append({
+            "channel_id": "general",
+            "message_id": "suggestion-1",
+            "text": "Añadir un canal de recursos",
+            "author_id": "member-2",
+            "author_name": "Miembro",
+            "status": "open",
+            "votes": {"member-2": "up", "member-3": "up", "member-4": "down"},
+            "created_at": 100,
+        }))
+        reviewed = await self.client.post(
+            "/api/servers/server-1/community",
+            json={
+                "action": "suggestion_review",
+                "channel_id": "general",
+                "message_id": "suggestion-1",
+                "status": "accepted",
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(reviewed.status, 200)
+        data = (await reviewed.json())["dashboard"]["community"]
+        self.assertEqual(data["suggestion_list"][0]["status"], "accepted")
+        self.assertEqual(data["suggestion_list"][0]["up_votes"], 2)
+        self.assertEqual(data["suggestion_list"][0]["down_votes"], 1)
+        self.bot.messages.edit.assert_awaited_once()
+        args, kwargs = self.bot.messages.edit.await_args
+        self.assertEqual(args[:2], ("general", "suggestion-1"))
+        self.assertEqual(kwargs["cards"][0]["title"], "Sugerencia de la comunidad · Aceptada")
+        self.assertEqual(kwargs["menus"], [])
+
     async def test_dashboard_snapshot_includes_all_server_management_sections(self):
         response = await self.login()
         payload = await response.json()
