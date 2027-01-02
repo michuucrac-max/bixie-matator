@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 from aiohttp.test_utils import TestClient, TestServer
 
@@ -370,6 +370,41 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn(section, data)
         self.assertIn("verification_list", data["community"])
         self.assertIn("counters", data["role_setup"])
+
+
+    async def test_dashboard_can_publish_and_disable_reaction_role_panel(self):
+        response = await self.login()
+        payload = await response.json()
+        self.bot.messages = SimpleNamespace(
+            send=AsyncMock(return_value={"id": "reaction-message-1"}),
+            react=AsyncMock(),
+            edit=AsyncMock(),
+        )
+        created = await self.client.post(
+            "/api/servers/server-1/role_setup",
+            json={
+                "action": "reaction_panel_create",
+                "channel_id": "general",
+                "title": "Roles de la comunidad",
+                "roles": [{"role_id": "support-role", "emoji": "🎮"}],
+            },
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(created.status, 200)
+        data = await created.json()
+        self.assertEqual(data["result"]["seeded_reactions"], 1)
+        self.assertEqual(data["dashboard"]["role_setup"]["reaction_panels"][0]["message_id"], "reaction-message-1")
+        self.bot.messages.send.assert_awaited_once()
+        self.bot.messages.react.assert_awaited_once_with("general", "reaction-message-1", "🎮")
+
+        disabled = await self.client.post(
+            "/api/servers/server-1/role_setup",
+            json={"action": "reaction_panel_delete", "message_id": "reaction-message-1"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(disabled.status, 200)
+        self.assertEqual((await disabled.json())["dashboard"]["role_setup"]["reaction_panels"], [])
+        self.bot.messages.edit.assert_awaited_once()
 
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
