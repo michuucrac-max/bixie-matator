@@ -600,6 +600,71 @@ def _clean_text_list(value: Any, *, limit: int, max_length: int, label: str) -> 
     return result
 
 
+
+async def _save_channels(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    allowed_kinds = {"text", "announcement", "voice", "forum", "category"}
+
+    def clean_name(value: Any) -> str:
+        name = str(value or "").strip()
+        if not name or len(name) > 100:
+            raise ValueError("El nombre del canal debe tener entre 1 y 100 caracteres.")
+        if any(ord(char) < 32 or char in {"@", "#", "/", "\\", ":"} for char in name):
+            raise ValueError("El nombre del canal contiene caracteres no permitidos.")
+        return name
+
+    cache = _server_cache(bot, server_id)
+    cached_channels = cache.get("channels", []) if isinstance(cache, Mapping) else []
+    cached_channels = [item for item in cached_channels if isinstance(item, Mapping)]
+
+    if action == "create":
+        name = clean_name(payload.get("name"))
+        kind = str(payload.get("kind") or "text").strip().casefold()
+        if kind not in allowed_kinds:
+            raise ValueError("Selecciona un tipo de canal válido.")
+        if any(str(item.get("name") or "").casefold() == name.casefold() for item in cached_channels):
+            raise ValueError("Ya existe un canal con ese nombre en la caché actual.")
+        created = await bot.channels.create(server_id, name=name, kind=kind)
+        channel_id = str(created.get("id") or created.get("channel_id") or "") if isinstance(created, Mapping) else ""
+        if not channel_id:
+            raise RuntimeError("Matator no devolvió el ID del nuevo canal.")
+        return {"action": "create", "channel_id": channel_id, "name": name, "kind": kind}
+
+    channel_id = str(payload.get("channel_id") or "").strip()
+    if not _valid_channel(bot, server_id, channel_id, kinds=allowed_kinds):
+        raise ValueError("Selecciona un canal que pertenezca a este servidor.")
+    existing = next((item for item in cached_channels if str(item.get("id") or "") == channel_id), None)
+    if not isinstance(existing, Mapping):
+        raise ValueError("No se pudo verificar el canal en la caché actual de Matator.")
+
+    if action == "rename":
+        name = clean_name(payload.get("name"))
+        if any(
+            str(item.get("id") or "") != channel_id
+            and str(item.get("name") or "").casefold() == name.casefold()
+            for item in cached_channels
+        ):
+            raise ValueError("Ya existe otro canal con ese nombre.")
+        await bot.channels.edit(channel_id, name=name)
+        return {"action": "rename", "channel_id": channel_id, "name": name}
+
+    if action == "delete":
+        if payload.get("confirm") is not True:
+            raise ValueError("Confirma la eliminación del canal.")
+        if str(existing.get("kind") or existing.get("type") or "").casefold() == "category":
+            category_id = channel_id
+            children = [
+                str(item.get("name") or item.get("id") or "canal")
+                for item in cached_channels
+                if str(item.get("parent_id") or item.get("parentId") or "") == category_id
+            ]
+            if children:
+                raise ValueError("No se puede eliminar una categoría que todavía contiene canales. Mueve o elimina primero sus canales.")
+        await bot.channels.delete(channel_id)
+        return {"action": "delete", "channel_id": channel_id}
+
+    raise ValueError("Selecciona crear, renombrar o eliminar un canal.")
+
 async def _save_roles(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action") or "").strip().casefold()
     if action == "create":
@@ -1876,7 +1941,7 @@ async def _save_module(request: web.Request) -> web.Response:
     module = request.match_info["module"]
     permission_bits = (
         MANAGE_ROLES_BIT if module == "roles"
-        else MANAGE_CHANNELS_BIT if module == "permissions"
+        else MANAGE_CHANNELS_BIT if module in {"permissions", "channels"}
         else ADMIN_BITS
     )
     server_access = await _require_server(request, session, server_id, ADMIN_BITS | permission_bits)
@@ -1889,7 +1954,9 @@ async def _save_module(request: web.Request) -> web.Response:
     bot = request.app["bot"]
     action_result = None
     try:
-        if module == "roles":
+        if module == "channels":
+            action_result = await _save_channels(bot, server_id, payload)
+        elif module == "roles":
             action_result = await _save_roles(bot, server_id, payload)
         elif module == "permissions":
             await _save_channel_permissions(bot, server_id, payload)
