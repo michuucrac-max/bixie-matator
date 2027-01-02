@@ -600,14 +600,14 @@ def _clean_text_list(value: Any, *, limit: int, max_length: int, label: str) -> 
     return result
 
 
-async def _save_roles(bot: Any, server_id: str, payload: Mapping[str, Any]) -> None:
+async def _save_roles(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action") or "").strip().casefold()
     if action == "create":
         name = str(payload.get("name") or "").strip()
         if not name or len(name) > 100:
             raise ValueError("El nombre del rol debe tener entre 1 y 100 caracteres.")
         await bot.roles.create(server_id, name=name, permissions=Permissions(0))
-        return
+        return {"action": "create", "name": name}
     role_id = str(payload.get("role_id") or "").strip()
     if not _valid_role(bot, server_id, role_id):
         raise ValueError("Selecciona un rol existente de este servidor.")
@@ -616,13 +616,22 @@ async def _save_roles(bot: Any, server_id: str, payload: Mapping[str, Any]) -> N
         if not name or len(name) > 100:
             raise ValueError("El nombre del rol debe tener entre 1 y 100 caracteres.")
         await bot.roles.edit(server_id, role_id, name=name)
-        return
+        return {"action": "rename", "role_id": role_id, "name": name}
     if action == "delete":
         if payload.get("confirm") is not True:
             raise ValueError("Confirma la eliminación del rol.")
         await bot.roles.delete(server_id, role_id)
-        return
-    raise ValueError("Selecciona crear, renombrar o eliminar un rol.")
+        return {"action": "delete", "role_id": role_id}
+    if action in {"assign", "remove"}:
+        member_id = str(payload.get("member_id") or "").strip()
+        if not member_id:
+            raise ValueError("Escribe el ID del miembro al que quieres cambiar el rol.")
+        if action == "assign":
+            await bot.members.add_role(server_id, member_id, role_id)
+        else:
+            await bot.members.remove_role(server_id, member_id, role_id)
+        return {"action": action, "role_id": role_id, "member_id": member_id}
+    raise ValueError("Selecciona crear, renombrar, eliminar, asignar o retirar un rol.")
 
 
 async def _save_channel_permissions(bot: Any, server_id: str, payload: Mapping[str, Any]) -> None:
@@ -1881,7 +1890,7 @@ async def _save_module(request: web.Request) -> web.Response:
     action_result = None
     try:
         if module == "roles":
-            await _save_roles(bot, server_id, payload)
+            action_result = await _save_roles(bot, server_id, payload)
         elif module == "permissions":
             await _save_channel_permissions(bot, server_id, payload)
         elif module == "security":
