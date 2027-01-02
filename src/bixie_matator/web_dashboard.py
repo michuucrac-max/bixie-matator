@@ -1289,6 +1289,93 @@ async def _upload_emoji(request: web.Request) -> web.Response:
 async def _save_role_setup(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action") or "").strip().casefold()
     state = role_setup._read_state()
+    if action == "reaction_panel_create":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        if not _valid_channel(bot, server_id, channel_id):
+            raise ValueError("Selecciona un canal de texto válido para publicar el panel.")
+        raw_roles = payload.get("roles")
+        if not isinstance(raw_roles, list) or not 1 <= len(raw_roles) <= role_setup._MAX_PANEL_ROLES:
+            raise ValueError(f"Configura entre 1 y {role_setup._MAX_PANEL_ROLES} roles.")
+        entries = []
+        seen_roles = set()
+        seen_emojis = set()
+        for item in raw_roles:
+            if not isinstance(item, Mapping):
+                raise ValueError("Una asociación de emoji y rol tiene un formato incorrecto.")
+            role_id = str(item.get("role_id") or "").strip()
+            role_name = role_setup._role_name(bot, server_id, role_id)
+            emoji_value = role_setup._emoji_key(item.get("emoji"))
+            emoji_key = role_setup._emoji_match_key(emoji_value)
+            if not role_name:
+                raise ValueError("Todos los roles deben existir en este servidor y carecer de permisos privilegiados.")
+            if not role_setup._valid_unicode_emoji(emoji_value):
+                raise ValueError("Usa un único emoji Unicode válido por cada rol.")
+            if role_id in seen_roles or emoji_key in seen_emojis:
+                raise ValueError("No repitas roles ni emojis dentro del mismo panel.")
+            seen_roles.add(role_id)
+            seen_emojis.add(emoji_key)
+            entries.append({"emoji": emoji_value, "role_id": role_id, "role_name": role_name})
+        title = str(payload.get("title") or "Panel de roles").strip()[:100]
+        lines = [
+            title,
+            "Reacciona con el emoji junto al rol para recibirlo. Retira la reacción para perder el rol.",
+            "",
+        ]
+        lines.extend(f"{entry['emoji']}  {entry['role_name']}" for entry in entries)
+        message = await bot.messages.send(channel_id, "\n".join(lines))
+        message_id = role_setup._message_id(message)
+        if not message_id:
+            raise RuntimeError("Matator no devolvió el ID del nuevo panel de roles.")
+        panel = {"server_id": server_id, "channel_id": channel_id, "message_id": message_id, "roles": entries}
+        def save_panel(state):
+            state.setdefault("reaction_panels", [])
+            state["reaction_panels"] = [
+                item for item in state["reaction_panels"]
+                if not (
+                    str(item.get("server_id") or "") == server_id
+                    and str(item.get("channel_id") or "") == channel_id
+                    and str(item.get("message_id") or "") == message_id
+                )
+            ]
+            state["reaction_panels"].append(panel)
+        role_setup._change_state(save_panel)
+        seeded = 0
+        for entry in entries:
+            try:
+                await bot.messages.react(channel_id, message_id, entry["emoji"])
+                seeded += 1
+            except Exception:
+                log.exception("Could not seed dashboard reaction role emoji %s.", entry["emoji"])
+        return {"created": True, "channel_id": channel_id, "message_id": message_id, "seeded_reactions": seeded, "total_reactions": len(entries)}
+    if action == "reaction_panel_delete":
+        message_id = str(payload.get("message_id") or "").strip()
+        state = role_setup._read_state()
+        existing = next((
+            item for item in state.get("reaction_panels", [])
+            if isinstance(item, Mapping)
+            and str(item.get("server_id") or "") == server_id
+            and str(item.get("message_id") or "") == message_id
+        ), None)
+        if not message_id or not existing:
+            raise ValueError("Selecciona un panel de roles de este servidor.")
+        def remove_panel(current):
+            current["reaction_panels"] = [
+                item for item in current.get("reaction_panels", [])
+                if not (
+                    str(item.get("server_id") or "") == server_id
+                    and str(item.get("message_id") or "") == message_id
+                )
+            ]
+        role_setup._change_state(remove_panel)
+        try:
+            await bot.messages.edit(
+                str(existing.get("channel_id") or ""), message_id,
+                content="Este panel de roles por reacción fue desactivado por la administración.",
+                cards=[], menus=[], buttons=[],
+            )
+        except Exception:
+            log.info("Reaction-role panel %s was disabled in state, but its public message could not be edited.", message_id)
+        return {"disabled": message_id}
     if action in {"autorole_add", "autorole_remove"}:
         role_id = str(payload.get("role_id") or "").strip()
         role_name = role_setup._role_name(bot, server_id, role_id)
