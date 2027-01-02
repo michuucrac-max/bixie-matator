@@ -346,8 +346,8 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
     server_emoji = emoji._emoji_records(bot, server_id)
     server_role_ids = role_setup_state.get("autoroles", {}).get(server_id, [])
     server_role_names = {
-        str(role_id): str(item.get("name") or role_id)
-        for item in roles if str(item.get("id") or "") == str(role_id)
+        str(item.get("id") or ""): str(item.get("name") or item.get("id") or "")
+        for item in roles if isinstance(item, Mapping) and item.get("id")
     }
     reaction_panels = [
         {"channel_id": str(item.get("channel_id") or ""), "message_id": str(item.get("message_id") or ""),
@@ -1232,7 +1232,7 @@ async def _upload_emoji(request: web.Request) -> web.Response:
     return _json({"ok": True, "dashboard": refreshed, "result": {"created": normalised_name}})
 
 
-def _save_role_setup(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+async def _save_role_setup(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action") or "").strip().casefold()
     state = role_setup._read_state()
     if action in {"autorole_add", "autorole_remove"}:
