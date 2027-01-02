@@ -19,7 +19,7 @@ from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from matador import ApiError, OAuthApp, Permissions
 
-from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, experience, invites, role_schedule, security, templates, tickets, voice_rooms
+from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, embeds, emoji, experience, giveaways, invites, role_schedule, role_setup, security, templates, tickets, voice_rooms
 from .commands.roles import extract_option_id
 
 log = logging.getLogger("bixie_matator.web_dashboard")
@@ -341,6 +341,28 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
     scheduled_roles = role_schedule._schedule_list(server_id)
     voice_record = voice_rooms._server_record(voice_rooms._read_state(), server_id)
     relay_config = bridge._config_for_server(server_id)
+    giveaway_records = giveaways._read_state()["servers"].get(server_id, [])
+    role_setup_state = role_setup._read_state()
+    server_emoji = emoji._emoji_records(bot, server_id)
+    server_role_ids = role_setup_state.get("autoroles", {}).get(server_id, [])
+    server_role_names = {
+        str(role_id): str(item.get("name") or role_id)
+        for item in roles if str(item.get("id") or "") == str(role_id)
+    }
+    reaction_panels = [
+        {"channel_id": str(item.get("channel_id") or ""), "message_id": str(item.get("message_id") or ""),
+         "roles": [{"emoji": str(entry.get("emoji") or ""), "role_id": str(entry.get("role_id") or ""), "role_name": str(entry.get("role_name") or "")}
+                   for entry in item.get("roles", []) if isinstance(entry, Mapping)}
+        for item in role_setup_state.get("reaction_panels", [])
+        if isinstance(item, Mapping) and str(item.get("server_id") or "") == server_id
+    ][:50]
+    counter_records = [
+        {"channel_id": str(item.get("channel_id") or ""), "kind": str(item.get("kind") or ""),
+         "label": str(item.get("label") or ""), "role_id": str(item.get("role_id") or ""),
+         "original_name": str(item.get("original_name") or ""), "channel_kind": str(item.get("channel_kind") or "text")}
+        for item in role_setup_state.get("counters", [])
+        if isinstance(item, Mapping) and str(item.get("server_id") or "") == server_id
+    ][:100]
 
     welcome = community_config.get("welcome")
     farewell = community_config.get("farewell")
@@ -481,6 +503,21 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "matator_channel_id": str((relay_config or {}).get("matator_channel_id") or ""),
             "discord_server_id": str((relay_config or {}).get("discord_server_id") or ""),
             "discord_invite_url": str((relay_config or {}).get("discord_invite_url") or ""),
+        },
+        "giveaways": [
+            {"message_id": str(item.get("message_id") or ""), "channel_id": str(item.get("channel_id") or ""),
+             "prize": str(item.get("prize") or ""), "ends_at": int(item.get("ends_at") or 0),
+             "winner_count": int(item.get("winner_count") or 1), "entrants_count": len(item.get("entrants", [])) if isinstance(item.get("entrants"), list) else 0,
+             "status": str(item.get("status") or "active"), "winner_ids": list(item.get("winner_ids") or [])[:10]}
+            for item in giveaway_records if isinstance(item, Mapping)
+        ][:100],
+        "emojis": [{"name": str(item.get("name") or "")[:32], "animated": bool(item.get("animated"))}
+                   for item in server_emoji if item.get("name")][:200],
+        "role_setup": {
+            "autoroles": [{"role_id": str(role_id), "role_name": server_role_names.get(str(role_id), str(role_id))}
+                          for role_id in server_role_ids],
+            "reaction_panels": reaction_panels,
+            "counters": counter_records,
         },
     }
 
@@ -1075,6 +1112,193 @@ async def _save_bridge(bot: Any, server_id: str, payload: Mapping[str, Any]) -> 
         return {"configured": True, "active": bool(result.get("active"))}
     raise ValueError("Selecciona configurar, consultar o desconectar Relay.")
 
+
+def _save_giveaway(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    if action == "create":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        prize = str(payload.get("prize") or "").strip()
+        minutes = payload.get("minutes")
+        winners = payload.get("winners", 1)
+        for value, label in ((minutes, "La duración"), (winners, "La cantidad de ganadores")):
+            if isinstance(value, bool):
+                raise ValueError(label + " debe ser un número entero.")
+            try:
+                parsed = int(value)
+            except (TypeError, ValueError):
+                raise ValueError(label + " debe ser un número entero.")
+            if str(value).strip() != str(parsed):
+                raise ValueError(label + " debe ser un número entero.")
+            if label == "La duración":
+                minutes = parsed
+            else:
+                winners = parsed
+        record = giveaways._create(bot, server_id, channel_id, prize, minutes, winners)
+        return {"created": record}
+    if action == "finish":
+        message_id = str(payload.get("message_id") or "").strip()
+        if not message_id:
+            raise ValueError("Selecciona un sorteo activo para finalizar.")
+        result = giveaways._finish(bot, server_id, message_id)
+        if not result:
+            raise ValueError("No existe un sorteo activo con ese ID en este servidor.")
+        return {"finished": result["record"], "message_updated": result["message_error"] is None}
+    raise ValueError("Selecciona crear o finalizar un sorteo.")
+
+
+async def _save_embed(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    channel_id = str(payload.get("channel_id") or "").strip()
+    if not _valid_channel(bot, server_id, channel_id, kinds={"text", "announcement"}):
+        raise ValueError("Selecciona un canal de texto o anuncios de este servidor.")
+    options = dict(payload)
+    for key in ("title", "description", "field_name", "field_value"):
+        if key in options:
+            options[key] = str(options.get(key) or "").replace("@everyone", "@ everyone").replace("@here", "@ here")
+    card = embeds.build_embed_card(options)
+    message = await bot.messages.send(channel_id, cards=[card])
+    message_id = str(message.get("id") or "") if isinstance(message, Mapping) else ""
+    if not message_id:
+        raise RuntimeError("Matator no devolvió el ID del mensaje publicado.")
+    return {"channel_id": channel_id, "message_id": message_id, "card": card}
+
+
+def _save_emoji(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    if action != "delete":
+        raise ValueError("Selecciona eliminar un emoji. Para añadirlo, usa la carga de imagen del dashboard.")
+    name = emoji._normalise_emoji_name(payload.get("name"))
+    if not name:
+        raise ValueError("El nombre debe contener entre 2 y 32 letras, números o guiones bajos.")
+    records = emoji._emoji_records(bot, server_id)
+    existing = next((str(item.get("name") or "") for item in records if str(item.get("name") or "").casefold() == name), None)
+    if not existing:
+        raise ValueError("No existe ese emoji en la caché actual del servidor.")
+    result = bot.servers.delete_emoji(server_id, existing)
+    if asyncio.iscoroutine(result):
+        raise RuntimeError("La operación de eliminación debe ejecutarse de forma asíncrona.")
+    return {"deleted": existing}
+
+
+async def _upload_emoji(request: web.Request) -> web.Response:
+    session = await _active_session(request)
+    _require_csrf(request, session)
+    server_id = request.match_info["server_id"]
+    server_access = await _require_server(request, session, server_id, ADMIN_BITS)
+    reader = await request.multipart()
+    name = ""
+    image_bytes = None
+    image_type = ""
+    for part in iter(lambda: None, None):
+        break
+    while part := await reader.next():
+        if part.name == "name":
+            name = (await part.text()).strip()
+        elif part.name == "image":
+            if image_bytes is not None:
+                raise web.HTTPBadRequest(text="Adjunta una sola imagen.")
+            image_type = str(part.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
+            if image_type not in emoji._ALLOWED_IMAGE_TYPES:
+                raise web.HTTPBadRequest(text="Usa una imagen PNG, JPEG, WebP o GIF.")
+            image_bytes = await part.read(decode=False)
+            if not image_bytes or len(image_bytes) > emoji.MAX_EMOJI_IMAGE_BYTES:
+                raise web.HTTPBadRequest(text="La imagen debe ocupar entre 1 byte y 5 MiB.")
+        else:
+            await part.release()
+    normalised_name = emoji._normalise_emoji_name(name)
+    if not normalised_name:
+        raise web.HTTPBadRequest(text="El nombre debe contener entre 2 y 32 letras, números o guiones bajos.")
+    if image_bytes is None:
+        raise web.HTTPBadRequest(text="Adjunta una imagen para el emoji.")
+    signatures = {
+        "image/png": image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
+        "image/jpeg": image_bytes.startswith(b"\\xff\\xd8\\xff"),
+        "image/gif": image_bytes.startswith((b"GIF87a", b"GIF89a")),
+        "image/webp": image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP",
+    }
+    if not signatures.get(image_type, False):
+        raise web.HTTPBadRequest(text="El contenido del archivo no coincide con su tipo de imagen.")
+    existing = emoji._emoji_records(request.app["bot"], server_id)
+    if any(str(item.get("name") or "").casefold() == normalised_name for item in existing):
+        raise web.HTTPBadRequest(text="Ya existe un emoji con ese nombre en este servidor.")
+    try:
+        media = await request.app["bot"].files.upload_media(image_bytes, image_type)
+        picture = emoji._picture_name(media)
+        await request.app["bot"].servers.add_emoji(server_id, name=normalised_name, picture=picture)
+    except ApiError as error:
+        log.warning("Matator rejected dashboard emoji upload (HTTP %s).", error.status)
+        raise web.HTTPBadGateway(text=f"Matator rechazó la carga del emoji (HTTP {error.status}).")
+    except ValueError as error:
+        raise web.HTTPBadRequest(text=str(error))
+    except Exception:
+        log.exception("Dashboard emoji upload failed.")
+        raise web.HTTPInternalServerError(text="No se pudo añadir el emoji.")
+    refreshed = _dashboard_snapshot(request.app["bot"], server_id, server_access)
+    return _json({"ok": True, "dashboard": refreshed, "result": {"created": normalised_name}})
+
+
+def _save_role_setup(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    state = role_setup._read_state()
+    if action in {"autorole_add", "autorole_remove"}:
+        role_id = str(payload.get("role_id") or "").strip()
+        role_name = role_setup._role_name(bot, server_id, role_id)
+        if not role_id or not role_name:
+            raise ValueError("Selecciona un rol existente y seguro de este servidor.")
+        def change(current):
+            roles = current.setdefault("autoroles", {}).setdefault(server_id, [])
+            if action == "autorole_add":
+                if role_id not in roles:
+                    roles.append(role_id)
+            else:
+                current["autoroles"][server_id] = [item for item in roles if str(item) != role_id]
+        role_setup._change_state(change)
+        return {"action": action, "role_id": role_id, "role_name": role_name}
+    if action == "counter_create":
+        kind = str(payload.get("kind") or "").strip().casefold()
+        label = str(payload.get("label") or "").strip()
+        channel_kind = str(payload.get("channel_kind") or "text").strip().casefold()
+        role_id = str(payload.get("role_id") or "").strip() or None
+        if kind not in role_setup._COUNTERS:
+            raise ValueError("Selecciona un tipo de contador válido.")
+        if kind == "role" and (not role_id or not role_setup._role_name(bot, server_id, role_id)):
+            raise ValueError("Selecciona un rol existente para el contador.")
+        if kind != "role":
+            role_id = None
+        ok, message, channel_id = await role_setup._create_counter_channel(
+            bot, server_id, kind, label, channel_kind, role_id,
+        )
+        if not ok:
+            raise ValueError(message)
+        return {"created": True, "channel_id": channel_id, "message": message}
+    if action == "counter_delete":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        existing = next((
+            item for item in state.get("counters", [])
+            if isinstance(item, Mapping) and str(item.get("server_id") or "") == server_id
+            and str(item.get("channel_id") or "") == channel_id
+        ), None)
+        if not existing or not channel_id:
+            raise ValueError("Selecciona un contador de este servidor.")
+        original_name = str(existing.get("original_name") or "counter")
+        server = role_setup._cached_server(bot, server_id)
+        channels = server.get("channels", []) if isinstance(server, Mapping) else []
+        current = next((item for item in channels if isinstance(item, Mapping) and str(item.get("id") or "") == channel_id), None)
+        if current:
+            await bot.channels.edit(channel_id, name=original_name)
+        def remove_counter(current_state):
+            current_state["counters"] = [
+                item for item in current_state.get("counters", [])
+                if not (str(item.get("server_id") or "") == server_id and str(item.get("channel_id") or "") == channel_id)
+            ]
+        role_setup._change_state(remove_counter)
+        return {"removed": channel_id, "restored_name": original_name}
+    if action == "counter_refresh":
+        result = await role_setup._refresh_server_counters(bot, server_id)
+        return result
+    raise ValueError("Selecciona una acción de autorroles o contadores.")
+
+
+
 async def _server_dashboard(request: web.Request) -> web.Response:
     session = await _active_session(request)
     server_id = request.match_info["server_id"]
@@ -1142,6 +1366,14 @@ async def _save_module(request: web.Request) -> web.Response:
             action_result = await _save_voice_rooms(bot, server_id, payload)
         elif module == "bridge":
             action_result = await _save_bridge(bot, server_id, payload)
+        elif module == "giveaways":
+            action_result = await _save_giveaway(bot, server_id, payload)
+        elif module == "embeds":
+            action_result = await _save_embed(bot, server_id, payload)
+        elif module == "emoji":
+            action_result = _save_emoji(bot, server_id, payload)
+        elif module == "role_setup":
+            action_result = await _save_role_setup(bot, server_id, payload)
         else:
             raise web.HTTPNotFound(text="Este módulo no tiene controles web.")
     except web.HTTPException:
@@ -1285,6 +1517,7 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
     app.router.add_get("/api/me", _session_me)
     app.router.add_get("/api/servers/{server_id}/dashboard", _server_dashboard)
     app.router.add_post("/api/servers/{server_id}/{module}", _save_module)
+    app.router.add_post("/api/servers/{server_id}/emoji/upload", _upload_emoji)
     app.router.add_post("/api/logout", _logout)
     app.router.add_static("/static/", str(_STATIC), show_index=False)
     app.on_cleanup.append(_cleanup)
