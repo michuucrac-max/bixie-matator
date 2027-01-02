@@ -425,6 +425,12 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "exempt_channels": list(security_config.get("exempt_channels") or [])[:100],
             "exempt_roles": list(security_config.get("exempt_roles") or [])[:100],
         },
+        "moderation": {
+            "warnings": [dict(item) for item in security_config.get("warnings", []) if isinstance(item, Mapping)][-100:],
+            "cases": [dict(item) for item in security_config.get("cases", []) if isinstance(item, Mapping)][-100:],
+            "reports": [dict(item) for item in security_config.get("reports", []) if isinstance(item, Mapping)][-250:],
+            "open_reports": sum(1 for item in security_config.get("reports", []) if isinstance(item, Mapping) and item.get("status") == "open"),
+        },
         "community": {
             "welcome": dict(welcome) if isinstance(welcome, Mapping) else None,
             "farewell": dict(farewell) if isinstance(farewell, Mapping) else None,
@@ -1675,6 +1681,124 @@ async def _dashboard_diagnostics(request: web.Request) -> web.Response:
     return _json({"ok": True, "report": report, "dashboard": snapshot})
 
 
+
+async def _save_moderation(bot: Any, server_id: str, actor_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    member_id = str(payload.get("member_id") or "").strip()
+    reason = str(payload.get("reason") or "").strip()[:500]
+    if action == "warnings":
+        selected = [dict(item) for item in security._server_config(server_id).get("warnings", []) if isinstance(item, Mapping) and str(item.get("user_id") or "") == member_id]
+        return {"warnings": selected[-100:]}
+    if action == "warn":
+        if not member_id or not reason:
+            raise ValueError("Selecciona un miembro y escribe el motivo de la advertencia.")
+        def add_warning(config):
+            config.setdefault("warnings", []).append({
+                "user_id": member_id,
+                "reason": reason,
+                "moderator_id": actor_id,
+                "created_at": int(time.time()),
+            })
+            config["warnings"] = config["warnings"][-1000:]
+            security._append_case(config, "warn", member_id, actor_id, reason)
+        security._change_server(server_id, add_warning)
+        await security._send_log(bot, security._server_config(server_id), f"⚠️ Advertencia\nMiembro ID: {member_id}\nModerador ID: {actor_id}\nMotivo: {reason}")
+        return {"action": "warn", "member_id": member_id}
+    if action == "clear-warnings":
+        if not member_id or payload.get("confirm") is not True:
+            raise ValueError("Selecciona un miembro y confirma la limpieza de sus advertencias.")
+        def clear_warnings(config):
+            before = len(config.get("warnings", []))
+            config["warnings"] = [item for item in config.get("warnings", []) if str(item.get("user_id") or "") != member_id]
+            removed = before - len(config["warnings"])
+            security._append_case(config, "clear-warnings", member_id, actor_id, reason or "Limpieza de advertencias", {"removed": removed})
+            return removed
+        removed = security._change_server(server_id, clear_warnings)
+        return {"action": action, "removed": removed, "member_id": member_id}
+    if action in {"timeout", "untimeout", "kick", "ban", "unban"}:
+        if not member_id:
+            raise ValueError("Escribe el ID del miembro.")
+        if action in {"kick", "ban", "unban"} and payload.get("confirm") is not True:
+            raise ValueError("Confirma la acción de moderación antes de continuar.")
+        if action in {"timeout", "kick", "ban"} and not reason:
+            raise ValueError("Escribe un motivo para esta acción.")
+        if action == "timeout":
+            try:
+                minutes = int(payload.get("minutes"))
+            except (TypeError, ValueError):
+                raise ValueError("La duración debe ser un número entero de minutos.")
+            if isinstance(payload.get("minutes"), bool) or not 1 <= minutes <= 40_320:
+                raise ValueError("La duración debe estar entre 1 y 40.320 minutos.")
+            await bot.members.edit(server_id, member_id, quiet=minutes)
+            security.record_moderation_case(server_id, "timeout", member_id, actor_id, reason, {"minutes": minutes})
+            label = f"Silencio temporal aplicado durante {minutes} minuto(s)."
+        elif action == "untimeout":
+            await bot.members.edit(server_id, member_id, quiet=0)
+            security.record_moderation_case(server_id, "untimeout", member_id, actor_id, reason or "Silencio temporal retirado")
+            label = "Se retiró el silencio temporal."
+        elif action == "kick":
+            await bot.members.kick(server_id, member_id)
+            security.record_moderation_case(server_id, "kick", member_id, actor_id, reason)
+            label = "Miembro expulsado."
+        elif action == "ban":
+            await bot.members.ban(server_id, member_id, reason=reason)
+            security.record_moderation_case(server_id, "ban", member_id, actor_id, reason)
+            label = "Miembro baneado."
+        else:
+            await bot.members.unban(server_id, member_id)
+            security.record_moderation_case(server_id, "unban", member_id, actor_id, reason or "Baneo retirado")
+            label = "Baneo retirado."
+        await security._send_log(bot, security._server_config(server_id), f"🛡️ {action}\nMiembro ID: {member_id}\nMotivo: {reason or 'No indicado'}\nModerador ID: {actor_id}")
+        return {"action": action, "member_id": member_id, "message": label}
+    if action == "purge":
+        channel_id = str(payload.get("channel_id") or "").strip()
+        if payload.get("confirm") is not True:
+            raise ValueError("Confirma la limpieza de mensajes antes de continuar.")
+        if not _valid_channel(bot, server_id, channel_id, kinds={"text", "announcement"}):
+            raise ValueError("Selecciona un canal de texto o anuncios de este servidor.")
+        try:
+            amount = int(payload.get("amount"))
+        except (TypeError, ValueError):
+            raise ValueError("La cantidad debe ser un número entero.")
+        if isinstance(payload.get("amount"), bool) or not 1 <= amount <= 50:
+            raise ValueError("Solo puedes eliminar entre 1 y 50 mensajes por operación.")
+        deleted = 0
+        try:
+            recent = await bot.messages.list(channel_id)
+            for item in (recent or [])[:amount]:
+                message_id = str(item.get("id") or "") if isinstance(item, Mapping) else ""
+                if not message_id:
+                    continue
+                await bot.messages.delete(channel_id, message_id)
+                deleted += 1
+        except Exception:
+            if deleted:
+                security.record_moderation_case(server_id, "purge", channel_id, actor_id, "Limpieza parcial de mensajes", {"deleted": deleted, "requested": amount, "partial": True})
+            raise
+        security.record_moderation_case(server_id, "purge", channel_id, actor_id, "Limpieza de mensajes", {"deleted": deleted, "requested": amount})
+        await security._send_log(bot, security._server_config(server_id), f"🧹 Limpieza de mensajes\nCanal ID: {channel_id}\nEliminados: {deleted}\nModerador ID: {actor_id}")
+        return {"action": "purge", "deleted": deleted, "requested": amount}
+    if action == "resolve-report":
+        report_id = str(payload.get("report_id") or "").strip()
+        if not report_id.isdigit():
+            raise ValueError("Selecciona un número de reporte válido.")
+        if payload.get("confirm") is not True:
+            raise ValueError("Confirma que quieres marcar el reporte como resuelto.")
+        def resolve_report(config):
+            record = next((item for item in config.get("reports", []) if isinstance(item, dict) and str(item.get("id")) == report_id and item.get("status") == "open"), None)
+            if not record:
+                return False
+            record["status"] = "resolved"
+            record["resolved_by"] = actor_id
+            record["resolved_at"] = int(time.time())
+            security._append_case(config, "resolve-report", str(record.get("target_id") or ""), actor_id, reason or f"Reporte #{report_id} resuelto", {"report_id": report_id})
+            return True
+        resolved = security._change_server(server_id, resolve_report)
+        if not resolved:
+            raise ValueError("No encontré un reporte abierto con ese número.")
+        return {"action": action, "report_id": report_id, "resolved": True}
+    raise ValueError("Selecciona una acción de moderación disponible.")
+
 async def _server_dashboard(request: web.Request) -> web.Response:
     session = await _active_session(request)
     server_id = request.match_info["server_id"]
@@ -1755,6 +1879,8 @@ async def _save_module(request: web.Request) -> web.Response:
             action_result = await _save_role_setup(bot, server_id, payload)
         elif module == "import":
             action_result = await _save_import(bot, server_id, str(session["user"]["id"]), payload)
+        elif module == "moderation":
+            action_result = await _save_moderation(bot, server_id, str(session["user"]["id"]), payload)
         else:
             raise web.HTTPNotFound(text="Este módulo no tiene controles web.")
     except web.HTTPException:
