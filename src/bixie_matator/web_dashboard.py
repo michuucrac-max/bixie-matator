@@ -19,7 +19,7 @@ from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from matador import ApiError, OAuthApp, Permissions
 
-from ..discord_import import import_discord_structure
+from .discord_import import import_discord_structure
 
 from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, embeds, emoji, experience, giveaways, imports, invites, role_schedule, role_setup, security, templates, tickets, uploads, utility, voice_rooms
 from .commands.roles import extract_option_id
