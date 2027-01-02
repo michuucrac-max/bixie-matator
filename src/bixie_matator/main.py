@@ -15,26 +15,31 @@ from .config import Settings
 
 
 async def _run_process(bot, settings: Settings) -> None:
-    if not settings.dashboard_enabled:
-        await bot.start()
-        return
-
-    from .web_dashboard import create_dashboard_app
-
-    app = create_dashboard_app(bot, settings)
-    runner = web.AppRunner(app, access_log=logging.getLogger("aiohttp.access"))
-    await runner.setup()
     try:
-        site = web.TCPSite(runner, settings.dashboard_host, settings.dashboard_port)
-        await site.start()
-        logging.getLogger("bixie_matator.web_dashboard").info(
-            "Bixie Matator web dashboard listening on %s:%s",
-            settings.dashboard_host,
-            settings.dashboard_port,
-        )
-        await bot.start()
+        if not settings.dashboard_enabled:
+            await bot.start()
+            return
+
+        from .web_dashboard import create_dashboard_app
+
+        app = create_dashboard_app(bot, settings)
+        runner = web.AppRunner(app, access_log=logging.getLogger("aiohttp.access"))
+        await runner.setup()
+        try:
+            site = web.TCPSite(runner, settings.dashboard_host, settings.dashboard_port)
+            await site.start()
+            logging.getLogger("bixie_matator.web_dashboard").info(
+                "Bixie Matator web dashboard listening on %s:%s",
+                settings.dashboard_host,
+                settings.dashboard_port,
+            )
+            await bot.start()
+        finally:
+            await runner.cleanup()
     finally:
-        await runner.cleanup()
+        plugin_manager = getattr(bot, "plugin_manager", None)
+        if plugin_manager is not None:
+            await plugin_manager.close()
 
 
 def run() -> None:
