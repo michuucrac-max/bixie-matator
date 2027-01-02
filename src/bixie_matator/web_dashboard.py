@@ -1119,6 +1119,9 @@ async def _save_module(request: web.Request) -> web.Response:
                 if not channel_id:
                     raise ValueError("Selecciona un ticket válido.")
                 await tickets._close_ticket(bot, server_id, channel_id, str(session["user"]["id"]), "Cerrado desde el dashboard web")
+            elif payload.get("action") == "publish":
+                channel_id, message_id = await tickets._publish_public_ticket_panel(bot, server_id)
+                action_result = {"published": True, "channel_id": channel_id, "message_id": message_id}
             else:
                 _save_tickets(bot, server_id, payload)
         elif module == "economy":
