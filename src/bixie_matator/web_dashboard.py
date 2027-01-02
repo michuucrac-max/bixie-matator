@@ -19,7 +19,7 @@ from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from matador import ApiError, OAuthApp, Permissions
 
-from .commands import auto_react, birthday, channel_permissions, community, economy, experience, security, tickets
+from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, experience, invites, role_schedule, security, templates, tickets, voice_rooms
 from .commands.roles import extract_option_id
 
 log = logging.getLogger("bixie_matator.web_dashboard")
@@ -337,6 +337,10 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
     economy_config = economy._config(server_id)
     autoreact_rules = auto_react._read_state()["servers"].get(server_id, [])
     birthday_config = _state_config(birthday._read_state(), server_id)
+    automessage_rules = automessages._read_state()["servers"].get(server_id, [])
+    scheduled_roles = role_schedule._schedule_list(server_id)
+    voice_record = voice_rooms._server_record(voice_rooms._read_state(), server_id)
+    relay_config = bridge._config_for_server(server_id)
 
     welcome = community_config.get("welcome")
     farewell = community_config.get("farewell")
@@ -377,6 +381,9 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "rules": dict(security_config.get("rules") or {}),
             "spam_limit": int(security_config.get("spam_limit") or 6),
             "max_mentions": int(security_config.get("max_mentions") or 5),
+            "spam_window_seconds": int(security_config.get("spam_window_seconds") or 8),
+            "caps_min_characters": int(security_config.get("caps_min_characters") or 12),
+            "caps_percent": int(security_config.get("caps_percent") or 80),
             "blocked_words": list(security_config.get("blocked_words") or [])[:100],
             "allowed_domains": list(security_config.get("allowed_domains") or [])[:100],
             "honeypot_channel_id": str(security_config.get("honeypot_channel_id") or ""),
@@ -395,12 +402,20 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
         "experience": {
             "enabled": bool(experience_config.get("enabled")),
             "announce_channel_id": str(experience_config.get("announce_channel_id") or ""),
+            "level_rewards": [
+                {"level": int(level), "role_id": str(item.get("role_id") or ""), "role_name": str(item.get("role_name") or "")}
+                for level, item in sorted((experience_config.get("level_rewards") or {}).items(), key=lambda pair: int(pair[0]))
+                if str(level).isdigit() and isinstance(item, Mapping) and item.get("role_id")
+            ],
             "members_count": len(experience_config.get("members", {})) if isinstance(experience_config.get("members"), Mapping) else 0,
         },
         "tickets": {
             "enabled": bool(ticket_config.get("enabled")),
             "staff_roles": list(ticket_config.get("staff_roles") or []),
             "log_channel_id": str(ticket_config.get("log_channel_id") or ""),
+            "panel_channel_id": str(ticket_config.get("panel_channel_id") or ""),
+            "panel_message_id": str(ticket_config.get("panel_message_id") or ""),
+            "ticket_types": {str(key): dict(value) for key, value in (ticket_config.get("ticket_types") or {}).items() if isinstance(value, Mapping)},
             "open_tickets": [
                 {
                     "channel_id": str(item.get("channel_id") or key),
@@ -444,6 +459,28 @@ def _dashboard_snapshot(bot: Any, server_id: str, server_access: Mapping[str, An
             "channel_id": str(birthday_config.get("channel_id") or ""),
             "timezone": str(birthday_config.get("timezone") or "UTC"),
             "members_count": len(birthday_config.get("members", {})) if isinstance(birthday_config.get("members"), Mapping) else 0,
+        },
+        "automessages": [
+            {"id": str(item.get("id") or ""), "channel_id": str(item.get("channel_id") or ""), "trigger": str(item.get("trigger") or ""), "response": str(item.get("response") or ""), "role_id": str(item.get("role_id") or "")}
+            for item in automessage_rules if isinstance(item, Mapping)
+        ][:100] if isinstance(automessage_rules, list) else [],
+        "role_schedules": [
+            {"id": str(item.get("id") or ""), "member_id": str(item.get("user_id") or ""), "role_id": str(item.get("role_id") or ""), "action": str(item.get("action") or ""), "due_at": int(float(item.get("due_at") or 0)), "status": str(item.get("status") or ""), "attempts": int(item.get("attempts") or 0), "last_error": str(item.get("last_error") or "")[:180]}
+            for item in scheduled_roles if isinstance(item, Mapping)
+        ][:100],
+        "voice_rooms": {
+            "panel_channel_id": str(voice_record.get("panel_channel_id") or ""),
+            "panel_message_id": str(voice_record.get("panel_message_id") or ""),
+            "rooms": [
+                {"channel_id": str(item.get("channel_id") or ""), "owner_id": str(item.get("owner_id") or ""), "name": str(item.get("name") or ""), "visibility": str(item.get("visibility") or "public"), "created_at": int(item.get("created_at") or 0), "allowed_user_ids": list(item.get("allowed_user_ids") or [])}
+                for item in voice_record.get("rooms", []) if isinstance(item, Mapping)
+            ][:100],
+        },
+        "bridge": {
+            "configured": bool(relay_config),
+            "matator_channel_id": str((relay_config or {}).get("matator_channel_id") or ""),
+            "discord_server_id": str((relay_config or {}).get("discord_server_id") or ""),
+            "discord_invite_url": str((relay_config or {}).get("discord_invite_url") or ""),
         },
     }
 
@@ -567,6 +604,24 @@ def _save_security(bot: Any, server_id: str, payload: Mapping[str, Any]) -> None
             config["blocked_words"] = blocked
         if domains is not None:
             config["allowed_domains"] = domains
+        for key, minimum, maximum in (
+            ("spam_limit", 2, 30),
+            ("max_mentions", 1, 25),
+            ("spam_window_seconds", 2, 120),
+            ("caps_min_characters", 5, 100),
+            ("caps_percent", 50, 100),
+        ):
+            if key in payload:
+                value = payload[key]
+                if isinstance(value, bool):
+                    raise ValueError(f"{key} debe ser un número entero.")
+                try:
+                    number = int(value)
+                except (TypeError, ValueError):
+                    raise ValueError(f"{key} debe ser un número entero.")
+                if str(value).strip() != str(number) or not minimum <= number <= maximum:
+                    raise ValueError(f"{key} debe estar entre {minimum} y {maximum}.")
+                config[key] = number
         config.update(channel_fields)
         if exempt_channels is not None:
             config["exempt_channels"] = exempt_channels
@@ -581,10 +636,31 @@ def _save_experience(bot: Any, server_id: str, payload: Mapping[str, Any]) -> No
     channel_id = str(payload.get("announce_channel_id", current.get("announce_channel_id") or "") or "").strip()
     if channel_id and not experience._channel_belongs_to_server(bot, server_id, channel_id):
         raise ValueError("El canal de avisos debe ser un canal de texto de este servidor.")
-    experience._change_server(server_id, lambda config: config.update({
-        "enabled": enabled,
-        "announce_channel_id": channel_id or None,
-    }))
+    level_rewards = None
+    if "level_rewards" in payload:
+        raw_rewards = payload["level_rewards"]
+        if not isinstance(raw_rewards, list) or len(raw_rewards) > 20:
+            raise ValueError("Configura hasta 20 recompensas por nivel.")
+        level_rewards = {}
+        used_roles = set()
+        for item in raw_rewards:
+            if not isinstance(item, Mapping):
+                raise ValueError("Una recompensa de nivel tiene un formato inválido.")
+            level = experience._normalise_reward_level(item.get("level"))
+            role_id = str(item.get("role_id") or "").strip()
+            safe_role = experience._safe_reward_role(bot, server_id, {"id": role_id})
+            if not safe_role:
+                raise ValueError("Cada recompensa necesita un rol de este servidor sin permisos privilegiados.")
+            if str(level) in level_rewards or role_id in used_roles:
+                raise ValueError("No repitas niveles ni roles en las recompensas.")
+            level_rewards[str(level)] = {"role_id": role_id, "role_name": safe_role["name"]}
+            used_roles.add(role_id)
+    def change(config):
+        config["enabled"] = enabled
+        config["announce_channel_id"] = channel_id or None
+        if level_rewards is not None:
+            config["level_rewards"] = level_rewards
+    experience._change_server(server_id, change)
 
 
 def _save_tickets(bot: Any, server_id: str, payload: Mapping[str, Any]) -> None:
@@ -606,10 +682,31 @@ def _save_tickets(bot: Any, server_id: str, payload: Mapping[str, Any]) -> None:
     log_channel = str(payload.get("log_channel_id", current.get("log_channel_id") or "") or "").strip()
     if log_channel and not _valid_channel(bot, server_id, log_channel):
         raise ValueError("El canal de registros debe ser un canal de texto de este servidor.")
+    panel_channel = str(payload.get("panel_channel_id", current.get("panel_channel_id") or "") or "").strip()
+    if panel_channel and not _valid_channel(bot, server_id, panel_channel):
+        raise ValueError("El canal del panel debe ser un canal de texto de este servidor.")
+    ticket_types = current.get("ticket_types") or tickets._defaults()["ticket_types"]
+    if "ticket_types" in payload:
+        raw_types = payload["ticket_types"]
+        if not isinstance(raw_types, Mapping) or not 1 <= len(raw_types) <= 25:
+            raise ValueError("Configura entre 1 y 25 tipos de ticket.")
+        ticket_types = {}
+        for raw_key, raw_value in raw_types.items():
+            key = str(raw_key or "").strip().casefold()
+            if not key or len(key) > 32 or not key.replace("_", "").replace("-", "").isalnum() or not isinstance(raw_value, Mapping):
+                raise ValueError("Cada tipo de ticket necesita una clave simple y válida.")
+            label = str(raw_value.get("label") or "").strip()
+            description = str(raw_value.get("description") or "").strip()
+            emoji = str(raw_value.get("emoji") or "🎟️").strip()
+            if not label or len(label) > 80 or len(description) > 100 or not emoji or len(emoji) > 100:
+                raise ValueError("Revisa el nombre, descripción y emoji de cada tipo de ticket.")
+            ticket_types[key] = {"label": label, "description": description, "emoji": emoji}
     tickets._change(server_id, lambda config: config.update({
         "enabled": enabled,
         "staff_roles": staff_roles,
         "log_channel_id": log_channel or None,
+        "panel_channel_id": panel_channel or None,
+        "ticket_types": ticket_types,
     }))
 
 
@@ -774,6 +871,210 @@ async def _session_me(request: web.Request) -> web.Response:
     })
 
 
+
+def _save_automessages(bot: Any, server_id: str, payload: Mapping[str, Any]) -> None:
+    raw_rules = payload.get("rules")
+    if not isinstance(raw_rules, list) or len(raw_rules) > automessages.MAX_RULES_PER_SERVER:
+        raise ValueError(f"Se admiten hasta {automessages.MAX_RULES_PER_SERVER} respuestas automáticas.")
+    existing = automessages._read_state()["servers"].get(server_id, [])
+    by_id = {str(item.get("id")): item for item in existing if isinstance(item, Mapping)}
+    clean = []
+    seen = set()
+    now = int(time.time() * 1000)
+    for item in raw_rules:
+        if not isinstance(item, Mapping):
+            raise ValueError("Una respuesta automática tiene un formato inválido.")
+        channel_id = str(item.get("channel_id") or "").strip()
+        trigger = str(item.get("trigger") or "").strip()[:automessages.MAX_TRIGGER_LENGTH]
+        response = str(item.get("response") or "").strip()
+        role_id = str(item.get("role_id") or "").strip()
+        if not _valid_channel(bot, server_id, channel_id):
+            raise ValueError("Cada respuesta necesita un canal de texto de este servidor.")
+        if len(automessages._normalise_text(trigger)) < 2:
+            raise ValueError("Cada frase activadora debe contener al menos dos caracteres.")
+        if not response or len(response) > automessages.MAX_RESPONSE_LENGTH:
+            raise ValueError("Cada respuesta debe contener entre 1 y 1.600 caracteres.")
+        if role_id and not _valid_role(bot, server_id, role_id):
+            raise ValueError("Un rol de respuesta automática no pertenece a este servidor.")
+        key = (channel_id, automessages._normalise_text(trigger))
+        if key in seen:
+            raise ValueError("No repitas la misma frase activadora en un canal.")
+        seen.add(key)
+        old_id = str(item.get("id") or "")
+        old = by_id.get(old_id, {})
+        clean.append({
+            "id": old_id if old_id in by_id else "auto-" + secrets.token_urlsafe(7),
+            "channel_id": channel_id,
+            "trigger": trigger,
+            "response": automessages._safe_text(response, automessages.MAX_RESPONSE_LENGTH),
+            "role_id": role_id or None,
+            "created_at": int(old.get("created_at") or now),
+            "updated_at": now,
+        })
+    automessages._change_server(server_id, lambda records: records.__setitem__(slice(None), clean))
+
+
+def _save_role_schedule(bot: Any, server_id: str, actor_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    if action == "cancel":
+        schedule_id = str(payload.get("schedule_id") or "").strip()
+        if not schedule_id:
+            raise ValueError("Selecciona una programación para cancelar.")
+        cancelled = {"value": False}
+        def cancel(state):
+            for item in state.get("schedules", []):
+                if isinstance(item, dict) and str(item.get("id") or "") == schedule_id and str(item.get("server_id") or "") == server_id and item.get("status") == "pending":
+                    item["status"] = "cancelled"
+                    cancelled["value"] = True
+                    break
+        role_schedule._change_state(cancel)
+        if not cancelled["value"]:
+            raise ValueError("No existe una programación pendiente con ese ID en este servidor.")
+        return {"cancelled": schedule_id}
+    if action != "add":
+        raise ValueError("Selecciona agregar o cancelar.")
+    member_id = str(payload.get("member_id") or "").strip()
+    role_id = str(payload.get("role_id") or "").strip()
+    role_action = str(payload.get("role_action") or "add").strip().casefold()
+    minutes = payload.get("minutes")
+    if not member_id or not role_id:
+        raise ValueError("Selecciona un miembro y un rol.")
+    if role_action not in {"add", "remove"}:
+        raise ValueError("La acción debe ser asignar o retirar.")
+    if isinstance(minutes, bool):
+        raise ValueError("El tiempo debe ser un número entero de minutos.")
+    try:
+        delay = int(minutes)
+    except (TypeError, ValueError):
+        raise ValueError("El tiempo debe ser un número entero de minutos.")
+    if str(minutes).strip() != str(delay) or not 1 <= delay <= 10_080:
+        raise ValueError("El tiempo debe estar entre 1 y 10.080 minutos.")
+    if not role_schedule._member(bot, server_id, member_id):
+        raise ValueError("No pude verificar al miembro en la caché actual de Matator.")
+    if not role_schedule._safe_role(bot, server_id, role_id):
+        raise ValueError("El rol no existe o tiene permisos privilegiados; no se programó el cambio.")
+    return role_schedule._add_schedule(
+        server_id, member_id, role_id, role_action,
+        time.time() + delay * 60, actor_id,
+    )
+
+
+async def _save_templates(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    target = str(payload.get("target") or "").strip().casefold()
+    template_name = str(payload.get("template") or "").strip().casefold()
+    prefix = str(payload.get("prefix") or "").strip()
+    if target == "channels":
+        if not template_name:
+            raise ValueError("Selecciona una plantilla de canales.")
+        return await templates.apply_channel_template(bot, server_id, template_name, prefix)
+    if target == "roles":
+        if not template_name:
+            raise ValueError("Selecciona una plantilla de roles.")
+        return await templates.apply_role_template(bot, server_id, template_name, prefix)
+    raise ValueError("Selecciona si quieres aplicar una plantilla de canales o roles.")
+
+
+async def _save_invites(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    if action == "create":
+        response = await bot.invites.create(server_id)
+        records = [response] if isinstance(response, Mapping) else []
+    elif action == "list":
+        response = await bot.invites.list(server_id)
+        records = response.get("invites", []) if isinstance(response, Mapping) else response
+        if not isinstance(records, list):
+            raise RuntimeError("Matator devolvió una lista de invitaciones no válida.")
+    else:
+        raise ValueError("Selecciona crear o consultar invitaciones.")
+    result = []
+    for item in records[:30]:
+        if not isinstance(item, Mapping):
+            continue
+        url = invites._api_url(item)
+        result.append({
+            "code": str(item.get("code") or "")[:100],
+            "url": url or "",
+            "uses": item.get("uses"),
+            "expires_at": str(item.get("expires_at") or item.get("expires") or "")[:60],
+        })
+    return {"invites": result, "created": action == "create"}
+
+
+async def _save_voice_rooms(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    current = voice_rooms._server_record(voice_rooms._read_state(), server_id)
+    if action == "disable":
+        channel_id = current["panel_channel_id"]
+        message_id = current["panel_message_id"]
+        if not channel_id or not message_id:
+            raise ValueError("No hay un panel de salas de voz publicado.")
+        await bot.messages.edit(channel_id, message_id, content="El panel de salas temporales fue desactivado por la administración.", cards=[], menus=[], buttons=[])
+        def clear(state):
+            record = state.setdefault("servers", {}).setdefault(server_id, {"panel_channel_id": "", "panel_message_id": "", "rooms": []})
+            record["panel_channel_id"] = ""
+            record["panel_message_id"] = ""
+        voice_rooms._change_state(clear)
+        return {"disabled": True}
+    if action != "publish":
+        raise ValueError("Selecciona publicar o desactivar el panel de salas de voz.")
+    channel_id = str(payload.get("channel_id") or "").strip()
+    if not _valid_channel(bot, server_id, channel_id):
+        raise ValueError("Selecciona un canal de texto válido de este servidor.")
+    message = None
+    if current["panel_message_id"] and current["panel_channel_id"] == channel_id:
+        try:
+            message = await bot.messages.edit(channel_id, current["panel_message_id"], **voice_rooms._voice_panel_payload())
+        except ApiError as error:
+            if error.status != 404:
+                raise
+    if not message:
+        message = await bot.messages.send(channel_id, **voice_rooms._voice_panel_payload())
+    message_id = str(message.get("id") or "") if isinstance(message, Mapping) else ""
+    if not message_id:
+        raise RuntimeError("Matator no devolvió el ID del panel de salas de voz.")
+    voice_rooms._store_panel(server_id, channel_id, message_id)
+    return {"published": True, "channel_id": channel_id, "message_id": message_id}
+
+
+async def _save_bridge(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    current = bridge._config_for_server(server_id)
+    if action == "disconnect":
+        if not current:
+            raise ValueError("Este servidor Matator no tiene una conexión Relay configurada.")
+        bridge._change_server(server_id, None)
+        await bridge._stop_poller(server_id)
+        try:
+            await bridge._relay_request("POST", "/matator/disconnect", payload={"matator_server_id": server_id})
+        except Exception:
+            log.info("Relay remote disconnect did not complete; local configuration was removed.")
+        return {"configured": False}
+    if action == "configure":
+        channel_id = str(payload.get("matator_channel_id") or "").strip()
+        if not _valid_channel(bot, server_id, channel_id):
+            raise ValueError("Selecciona un canal de texto válido de Matator.")
+        discord_server_id = bridge._clean_id(payload.get("discord_server_id"), "Discord server ID")
+        invite_url = bridge._validate_discord_invite(payload.get("discord_invite_url"))
+        config = {
+            "matator_server_id": server_id,
+            "matator_channel_id": channel_id,
+            "discord_server_id": discord_server_id,
+            "discord_invite_url": invite_url,
+        }
+        result = await bridge._register_server_config(config)
+        bridge._change_server(server_id, config)
+        await bridge._ensure_poller(bot, server_id)
+        return {"configured": True, "active": bool(result.get("active"))}
+    if action == "status":
+        if not current:
+            return {"configured": False, "active": False}
+        result = await bridge._relay_request(
+            "GET", "/status",
+            params={"discord_server_id": str(current["discord_server_id"]), "matator_server_id": server_id},
+        )
+        return {"configured": True, "active": bool(result.get("active"))}
+    raise ValueError("Selecciona configurar, consultar o desconectar Relay.")
+
 async def _server_dashboard(request: web.Request) -> web.Response:
     session = await _active_session(request)
     server_id = request.match_info["server_id"]
@@ -790,6 +1091,8 @@ async def _save_module(request: web.Request) -> web.Response:
     permission_bits = (
         MANAGE_ROLES_BIT if module == "roles"
         else MANAGE_CHANNELS_BIT if module == "permissions"
+        else (MANAGE_ROLES_BIT | MANAGE_CHANNELS_BIT) if module == "templates"
+        else int(Permissions.CREATE_INVITES) if module == "invites"
         else ADMIN_BITS
     )
     server_access = await _require_server(request, session, server_id, ADMIN_BITS | permission_bits)
@@ -800,6 +1103,7 @@ async def _save_module(request: web.Request) -> web.Response:
     if not isinstance(payload, Mapping):
         raise web.HTTPBadRequest(text="El cuerpo de la solicitud debe ser un objeto JSON.")
     bot = request.app["bot"]
+    action_result = None
     try:
         if module == "roles":
             await _save_roles(bot, server_id, payload)
@@ -825,6 +1129,18 @@ async def _save_module(request: web.Request) -> web.Response:
             _save_autoreact(bot, server_id, payload)
         elif module == "birthday":
             _save_birthday(bot, server_id, payload)
+        elif module == "automessages":
+            _save_automessages(bot, server_id, payload)
+        elif module == "role_schedule":
+            action_result = _save_role_schedule(bot, server_id, str(session["user"]["id"]), payload)
+        elif module == "templates":
+            action_result = await _save_templates(bot, server_id, payload)
+        elif module == "invites":
+            action_result = await _save_invites(bot, server_id, payload)
+        elif module == "voice_rooms":
+            action_result = await _save_voice_rooms(bot, server_id, payload)
+        elif module == "bridge":
+            action_result = await _save_bridge(bot, server_id, payload)
         else:
             raise web.HTTPNotFound(text="Este módulo no tiene controles web.")
     except web.HTTPException:
@@ -838,7 +1154,7 @@ async def _save_module(request: web.Request) -> web.Response:
         log.exception("Dashboard update failed for module %s.", module)
         raise web.HTTPInternalServerError(text="No se pudo guardar el módulo. No se aplicaron cambios adicionales.")
     refreshed = _dashboard_snapshot(bot, server_id, server_access)
-    return _json({"ok": True, "dashboard": refreshed})
+    return _json({"ok": True, "dashboard": refreshed, "result": action_result})
 
 
 async def _login(request: web.Request) -> web.Response:
