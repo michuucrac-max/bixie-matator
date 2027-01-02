@@ -19,7 +19,7 @@ from aiohttp import web
 from cryptography.fernet import Fernet, InvalidToken
 from matador import ApiError, OAuthApp, Permissions
 
-from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, embeds, emoji, experience, giveaways, invites, role_schedule, role_setup, security, templates, tickets, voice_rooms
+from .commands import auto_react, automessages, birthday, bridge, channel_permissions, community, economy, embeds, emoji, experience, giveaways, imports, invites, role_schedule, role_setup, security, templates, tickets, uploads, utility, voice_rooms
 from .commands.roles import extract_option_id
 
 log = logging.getLogger("bixie_matator.web_dashboard")
@@ -1562,6 +1562,119 @@ async def _save_community_action(bot: Any, server_id: str, payload: Mapping[str,
         return {"created": True, "name": name}
     raise ValueError("Acción comunitaria no reconocida.")
 
+
+async def _save_import(bot: Any, server_id: str, user_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+    action = str(payload.get("action") or "").strip().casefold()
+    if action == "preview":
+        invite_url = str(payload.get("invite_url") or "").strip()
+        source_server_id = str(payload.get("source_server_id") or "").strip()
+        if not invite_url or len(invite_url) > 300 or not source_server_id or len(source_server_id) > 30 or not source_server_id.isdigit():
+            raise ValueError("Escribe una invitación válida de Discord y el ID numérico del servidor de origen.")
+        snapshot = await imports.fetch_discord_snapshot(invite_url, source_server_id)
+        imports._prune_pending_imports()
+        token = secrets.token_urlsafe(12)
+        imports._PENDING_IMPORTS[token] = {
+            "created_at": time.monotonic(),
+            "destination_server_id": server_id,
+            "invite_url": invite_url,
+            "source_guild_id": source_server_id,
+            "snapshot_digest": imports._snapshot_digest(snapshot),
+            "user_id": user_id,
+            "channel_id": "dashboard:" + server_id,
+        }
+        counts = imports._snapshot_counts(snapshot)
+        guild = snapshot.get("guild") if isinstance(snapshot.get("guild"), Mapping) else {}
+        return {
+            "preview": {
+                "token": token,
+                "source_name": str(guild.get("name") or "Servidor de Discord")[:100],
+                "source_server_id": source_server_id,
+                "counts": counts,
+                "channels_without_permissions": True,
+            }
+        }
+    token = str(payload.get("token") or "").strip()
+    imports._prune_pending_imports()
+    pending = imports._PENDING_IMPORTS.get(token)
+    if not token or not isinstance(pending, Mapping):
+        raise ValueError("La vista previa venció. Genera una nueva antes de importar.")
+    if str(pending.get("destination_server_id") or "") != server_id or str(pending.get("user_id") or "") != user_id:
+        raise ValueError("Esta vista previa pertenece a otra persona o servidor.")
+    if action == "cancel":
+        imports._PENDING_IMPORTS.pop(token, None)
+        return {"cancelled": True}
+    if action != "confirm":
+        raise ValueError("Selecciona vista previa, confirmar o cancelar.")
+    imports._PENDING_IMPORTS.pop(token, None)
+    latest = await imports.fetch_discord_snapshot(
+        str(pending["invite_url"]),
+        str(pending["source_guild_id"]),
+    )
+    if imports._snapshot_digest(latest) != str(pending.get("snapshot_digest") or ""):
+        raise ValueError("La estructura de Discord cambió después de la vista previa. No se importó nada; genera una nueva vista previa.")
+    report = await __import__("bixie_matator.discord_import", fromlist=["import_discord_structure"]).import_discord_structure(
+        bot, server_id, latest,
+    )
+    return {"report": report}
+
+
+async def _upload_files(request: web.Request) -> web.Response:
+    session = await _active_session(request)
+    _require_csrf(request, session)
+    server_id = request.match_info["server_id"]
+    server_access = await _require_server(request, session, server_id, ADMIN_BITS)
+    bot = request.app["bot"]
+    reader = await request.multipart()
+    channel_id = ""
+    attachments: list[tuple[str, bytes]] = []
+    total_size = 0
+    while part := await reader.next():
+        if part.name == "channel_id":
+            channel_id = str(await part.text()).strip()
+            continue
+        if part.name != "files":
+            await part.release()
+            continue
+        if len(attachments) >= uploads.MAX_FILES:
+            raise web.HTTPBadRequest(text=f"Puedes subir un máximo de {uploads.MAX_FILES} archivos.")
+        name = uploads._safe_filename(part.filename or "upload.bin")
+        if Path(name).suffix.casefold() in uploads._BLOCKED_EXTENSIONS:
+            raise web.HTTPBadRequest(text=f"El archivo {name} tiene una extensión ejecutable y no se admite.")
+        raw = await part.read(decode=False)
+        if not raw:
+            raise web.HTTPBadRequest(text=f"El archivo {name} está vacío.")
+        if len(raw) > uploads.MAX_FILE_BYTES:
+            raise web.HTTPBadRequest(text=f"El archivo {name} supera los 8 MiB.")
+        total_size += len(raw)
+        if total_size > uploads.MAX_TOTAL_BYTES:
+            raise web.HTTPBadRequest(text="El tamaño total de los archivos supera los 16 MiB.")
+        attachments.append((name, bytes(raw)))
+    if not uploads._verified_destination(bot, server_id, channel_id):
+        raise web.HTTPBadRequest(text="Selecciona un canal de texto o anuncios de este servidor.")
+    if not attachments:
+        raise web.HTTPBadRequest(text="Adjunta al menos un archivo.")
+    try:
+        await bot.messages.send(
+            channel_id,
+            "Archivos compartidos mediante el dashboard de Bixie.",
+            files=attachments,
+        )
+    except ApiError as error:
+        log.warning("Matator rejected dashboard file upload (HTTP %s).", error.status)
+        raise web.HTTPBadGateway(text=f"Matator rechazó la transferencia (HTTP {error.status}).")
+    refreshed = _dashboard_snapshot(bot, server_id, server_access)
+    return _json({"ok": True, "dashboard": refreshed, "result": {"uploaded": len(attachments), "channel_id": channel_id}})
+
+
+async def _dashboard_diagnostics(request: web.Request) -> web.Response:
+    session = await _active_session(request)
+    server_id = request.match_info["server_id"]
+    server_access = await _require_server(request, session, server_id, ADMIN_BITS)
+    report = utility.build_diagnostics_report(request.app["bot"], {"server_id": server_id})
+    snapshot = _dashboard_snapshot(request.app["bot"], server_id, server_access)
+    return _json({"ok": True, "report": report, "dashboard": snapshot})
+
+
 async def _server_dashboard(request: web.Request) -> web.Response:
     session = await _active_session(request)
     server_id = request.match_info["server_id"]
@@ -1640,6 +1753,8 @@ async def _save_module(request: web.Request) -> web.Response:
             action_result = await _save_emoji(bot, server_id, payload)
         elif module == "role_setup":
             action_result = await _save_role_setup(bot, server_id, payload)
+        elif module == "import":
+            action_result = await _save_import(bot, server_id, str(session["user"]["id"]), payload)
         else:
             raise web.HTTPNotFound(text="Este módulo no tiene controles web.")
     except web.HTTPException:
@@ -1768,7 +1883,7 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
         redirect_uri,
         secret=settings.dashboard_oauth_client_secret,
     )
-    app = web.Application(middlewares=[_security_headers], client_max_size=6 * 1024 * 1024)
+    app = web.Application(middlewares=[_security_headers], client_max_size=17 * 1024 * 1024)
     app["bot"] = bot
     app["oauth"] = oauth_client
     app["dashboard_sessions_lock"] = asyncio.Lock()
@@ -1784,6 +1899,8 @@ def create_dashboard_app(bot: Any, settings: Any, *, oauth: Any = None) -> web.A
     app.router.add_get("/api/servers/{server_id}/dashboard", _server_dashboard)
     app.router.add_post("/api/servers/{server_id}/{module}", _save_module)
     app.router.add_post("/api/servers/{server_id}/emoji/upload", _upload_emoji)
+    app.router.add_post("/api/servers/{server_id}/uploads", _upload_files)
+    app.router.add_get("/api/servers/{server_id}/diagnostics", _dashboard_diagnostics)
     app.router.add_post("/api/logout", _logout)
     app.router.add_static("/static/", str(_STATIC), show_index=False)
     app.on_cleanup.append(_cleanup)
