@@ -588,6 +588,53 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rejected.status, 400)
         self.bot.members.add_role.assert_not_awaited()
 
+
+    async def test_dashboard_can_create_rename_and_delete_server_channels(self):
+        response = await self.login()
+        payload = await response.json()
+        self.bot.channels = SimpleNamespace(
+            create=AsyncMock(return_value={"id": "new-channel", "name": "recursos", "kind": "text"}),
+            edit=AsyncMock(),
+            delete=AsyncMock(),
+        )
+
+        created = await self.client.post(
+            "/api/servers/server-1/channels",
+            json={"action": "create", "name": "recursos", "kind": "text"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(created.status, 200)
+        self.bot.channels.create.assert_awaited_once_with("server-1", name="recursos", kind="text")
+        self.assertEqual((await created.json())["result"]["channel_id"], "new-channel")
+
+        renamed = await self.client.post(
+            "/api/servers/server-1/channels",
+            json={"action": "rename", "channel_id": "general", "name": "charla"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(renamed.status, 200)
+        self.bot.channels.edit.assert_awaited_once_with("general", name="charla")
+
+        deleted = await self.client.post(
+            "/api/servers/server-1/channels",
+            json={"action": "delete", "channel_id": "staff-log", "confirm": True},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(deleted.status, 200)
+        self.bot.channels.delete.assert_awaited_once_with("staff-log")
+
+    async def test_dashboard_rejects_channels_outside_selected_server(self):
+        response = await self.login()
+        payload = await response.json()
+        self.bot.channels = SimpleNamespace(edit=AsyncMock(), delete=AsyncMock())
+        rejected = await self.client.post(
+            "/api/servers/server-1/channels",
+            json={"action": "rename", "channel_id": "foreign-channel", "name": "no-debe-funcionar"},
+            headers={"X-CSRF-Token": payload["csrf_token"]},
+        )
+        self.assertEqual(rejected.status, 400)
+        self.bot.channels.edit.assert_not_awaited()
+
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
         payload = await response.json()
