@@ -180,11 +180,23 @@ function serverPicker(){
  $("#app").innerHTML='<main class="server-select-screen">'+
   '<header class="server-select-top"><div class="brand-row"><div class="brand-mark"><img src="https://bixie.go.altare.global/favicon.png" alt="Bixie"></div><div><div class="brand-name">Bixie Matator</div><div class="brand-sub">SELECCIÓN DE SERVIDOR</div></div></div>'+
   '<div class="server-select-account"><span class="server-select-user">'+esc(u.name||"Cuenta Matator")+'</span><button class="btn secondary small" id="logout" type="button">Cerrar sesión</button></div></header>'+
-  '<section class="server-select-intro"><div class="eyebrow">ESPACIOS DISPONIBLES</div><h1>Elige un servidor</h1><p>Selecciona el servidor Matator que quieres administrar. Solo aparecen los espacios donde tu cuenta tiene permisos.</p><span class="server-count">'+S.servers.length+' servidor(es) disponibles</span></section>'+
-  '<section class="server-select-grid" aria-label="Servidores disponibles">'+cards+'</section>'+
-  '<p class="server-select-foot">Puedes cambiar de servidor en cualquier momento desde el selector de la barra superior.</p>'+
+  '<section class="server-select-intro"><div class="eyebrow">ESPACIOS DISPONIBLES</div><h1>Elige un servidor</h1><p>Selecciona el servidor Matator que quieres administrar. Solo aparecen los espacios donde tu cuenta tiene permisos.</p><span class="server-count">'+S.servers.length+' servidor(es) disponibles</span><label class="server-search-wrap" for="server-search"><span>Buscar servidor</span><input id="server-search" type="search" placeholder="Escribe el nombre de un servidor…" autocomplete="off"></label></section>'+
+  '<section class="server-select-grid" id="server-grid" aria-label="Servidores disponibles">'+cards+'</section><p class="server-search-empty" id="server-search-empty" role="status" hidden>No hay servidores que coincidan con esa búsqueda.</p>'+
+  '<p class="server-select-foot">Puedes cambiar de servidor en cualquier momento desde el selector de la barra superior. <a href="https://bixiehub.go.altare.global/">Volver a Bixie Hub</a></p>'+
   '</main>';
- $$("[data-choose-server]").forEach(button=>button.addEventListener("click",()=>chooseServer(button.dataset.chooseServer)));
+ $("[data-choose-server]").forEach(button=>button.addEventListener("click",()=>chooseServer(button.dataset.chooseServer)));
+ const search=$("#server-search"),empty=$("#server-search-empty");
+ search?.addEventListener("input",()=>{
+  const query=String(search.value||"").trim().toLocaleLowerCase("es");
+  let visible=0;
+  $("[data-choose-server]").forEach(button=>{
+   const name=button.querySelector(".server-card-copy strong")?.textContent||"";
+   const match=!query||name.toLocaleLowerCase("es").includes(query);
+   button.hidden=!match;
+   if(match)visible++;
+  });
+  if(empty)empty.hidden=visible!==0;
+ });
  $("#logout").onclick=logout;
 }
 async function chooseServer(id){
@@ -197,7 +209,7 @@ async function chooseServer(id){
 function layout(){
  const u=S.me.user;
  const opts='<option value="">Selecciona un servidor…</option>'+S.servers.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
- $("#app").innerHTML='<div class="layout"><aside class="sidebar" id="sidebar"><div class="brand-row"><div class="brand-mark"><img src="https://bixie.go.altare.global/favicon.png" alt="Bixie"></div><div><div class="brand-name">Bixie</div><div class="brand-sub">MATATOR · CONTROL</div></div></div><div><div class="nav-label">Panel de control</div><nav class="nav-list">'+NAV.map(n=>(n[3]?'<div class="nav-label">'+n[3]+'</div>':"")+'<button class="nav-item" data-section="'+n[0]+'"><span class="nav-icon">'+n[1]+'</span><span>'+n[2]+'</span></button>').join("")+'</nav></div><div class="sidebar-bottom"><div class="connection"><span class="connection-dot"></span><span>Bixie está conectada a Matator</span></div><button class="nav-item" id="logout">⇥ Cerrar sesión</button></div></aside><main class="main-area"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="mobile-menu">☰</button><div class="page-context" id="page-context">Panel de control</div></div><div class="topbar-right"><label class="server-picker-wrap"><span>Servidor activo</span><select class="server-picker" id="server-select" aria-label="Cambiar servidor">'+opts+'</select></label><button class="btn secondary small change-server" id="change-server" type="button">Ver todos</button><div class="user-chip"><span class="user-name">'+esc(u.name)+'</span></div></div></header><div class="content-wrap"><div id="section-content"></div></div></main></div>';
+ $("#app").innerHTML='<div class="layout"><aside class="sidebar" id="sidebar"><div class="brand-row"><div class="brand-mark"><img src="https://bixie.go.altare.global/favicon.png" alt="Bixie"></div><div><div class="brand-name">Bixie</div><div class="brand-sub">MATATOR · CONTROL</div></div></div><div><div class="nav-label">Panel de control</div><nav class="nav-list">'+NAV.map(n=>(n[3]?'<div class="nav-label">'+n[3]+'</div>':"")+'<button class="nav-item" data-section="'+n[0]+'"><span class="nav-icon">'+n[1]+'</span><span>'+n[2]+'</span></button>').join("")+'</nav></div><div class="sidebar-bottom"><div class="connection"><span class="connection-dot"></span><span>Bixie está conectada a Matator</span></div><a class="nav-item hub-link" href="https://bixiehub.go.altare.global/">⌂ Abrir Bixie Hub ↗</a><button class="nav-item" id="logout">⇥ Cerrar sesión</button></div></aside><main class="main-area"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="mobile-menu">☰</button><div class="page-context" id="page-context">Panel de control</div></div><div class="topbar-right"><label class="server-picker-wrap"><span>Servidor activo</span><select class="server-picker" id="server-select" aria-label="Cambiar servidor">'+opts+'</select></label><button class="btn secondary small change-server" id="change-server" type="button">Ver todos</button><div class="user-chip"><span class="user-name">'+esc(u.name)+'</span></div></div></header><div class="content-wrap"><div id="section-content"></div></div></main></div>';
  $$("[data-section]").forEach(b=>b.onclick=()=>navigate(b.dataset.section));
  $("#server-select").value=S.sid;
  $("#server-select").onchange=e=>{if(e.target.value)chooseServer(e.target.value);};
