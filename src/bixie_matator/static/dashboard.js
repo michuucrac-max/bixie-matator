@@ -203,6 +203,7 @@ async function chooseServer(id){
  const selected=S.servers.find(s=>String(s.id)===String(id));
  if(!selected)return toast("No tienes acceso a ese servidor.",true);
  S.sid=String(selected.id);
+ S.d=null;
  layout();
  await loadServer(S.sid);
 }
