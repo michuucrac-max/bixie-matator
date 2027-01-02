@@ -14,16 +14,17 @@ Bixie Matator connects to the Matador platform through the community-maintained,
 | --- | --- |
 | Python package | [PyPI: matador-chat](https://pypi.org/project/matador-chat/) |
 | Python library documentation | [matador.bjarnos.dev](https://matador.bjarnos.dev/) |
-| Python library source | [Bjarnos/matador-chat](/matador?doc=sdk) |
+| Python library source | [Bjarnos/matador-chat](https://bixiehub.go.altare.global/docs/?doc=matador-sdk) |
 | REST API documentation | [API reference](https://matador.bjarnos.dev/api/) |
 | REST API specification | [OpenAPI JSON](https://matador.bjarnos.dev/api/openapi.json) |
 | Matador-hosted Python integration page | [matador.chat/i/python](http://matador.chat/i/python) |
-| Expanded Bixie reference | [SDK, API and compatibility guide](/matador?doc=reference) |
+| Expanded Bixie reference | [SDK, API and compatibility guide](https://bixiehub.go.altare.global/docs/?doc=matador-api) |
 
 These are external references, not Bixie-owned services. They may change independently. A platform-hosted integration page does not prove that Bixie or the SDK is officially endorsed.
 
 ## Documentation
 
+- [Dashboard web](docs/DASHBOARD.md) — acceso OAuth, selector de servidores, secciones y límites del panel.
 - [Command reference](docs/COMMANDS.md) — the live command catalogue, permissions and safeguards.
 - [Matator interaction guide](docs/MATATOR_INTERACTIONS.md) — current SDK interaction payloads, five-second acknowledgements, deferred updates, forms, menus, Gateway diagnostics and required bot settings.
 - [Command examples and Spanish meanings](docs/EXAMPLES.md) — practical slash-command examples, form walkthroughs, import checklist, troubleshooting and a small Spanish glossary. Command identifiers remain in English.
