@@ -8,7 +8,7 @@ from unittest.mock import patch
 from aiohttp.test_utils import TestClient, TestServer
 
 from bixie_matator.config import Settings
-from bixie_matator.web_dashboard import create_dashboard_app
+from bixie_matator.web_dashboard import SESSION_COOKIE, create_dashboard_app
 
 
 class FakeOAuth:
@@ -180,6 +180,50 @@ class WebDashboardTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(denied.status, 400)
         self.assertIn("canal", (await denied.text()).lower())
+
+    async def test_encrypted_session_survives_dashboard_process_restart(self):
+        response = await self.login()
+        self.assertEqual(response.status, 200)
+        cookie = self.client.session.cookie_jar.filter_cookies(
+            self.client.make_url("/")
+        )[SESSION_COOKIE].value
+
+        session = self.client.server.app["dashboard_sessions"][cookie]
+        session["access_expires_at"] = 0
+        refreshed = await self.client.get("/api/me")
+        self.assertEqual(refreshed.status, 200)
+        self.assertEqual(
+            self.client.server.app["dashboard_sessions"][cookie]["refresh_token"],
+            "new-refresh-token",
+        )
+
+        state_dir = os.path.join(self.temp.name, ".state")
+        encrypted_path = os.path.join(state_dir, "dashboard-sessions.enc")
+        key_path = os.path.join(state_dir, "dashboard-session.key")
+        with open(encrypted_path, "rb") as encrypted_file:
+            encrypted = encrypted_file.read()
+        self.assertNotIn(b"new-refresh-token", encrypted)
+        self.assertEqual(os.stat(encrypted_path).st_mode & 0o777, 0o600)
+        self.assertEqual(os.stat(key_path).st_mode & 0o777, 0o600)
+
+        await self.client.close()
+        restarted_oauth = FakeOAuth()
+        restarted_app = create_dashboard_app(self.bot, self.settings, oauth=restarted_oauth)
+        self.client = TestClient(TestServer(restarted_app))
+        await self.client.start_server()
+
+        restored = await self.client.get(
+            "/api/me",
+            headers={"Cookie": f"{SESSION_COOKIE}={cookie}"},
+        )
+        self.assertEqual(restored.status, 200)
+        restored_payload = await restored.json()
+        self.assertEqual(restored_payload["user"]["id"], "member-1")
+        self.assertTrue(restored_payload["csrf_token"])
+        self.assertEqual(
+            self.client.server.app["dashboard_sessions"][cookie]["refresh_token"],
+            "new-refresh-token",
+        )
 
     async def test_logout_revokes_refresh_token_and_removes_session(self):
         response = await self.login()
