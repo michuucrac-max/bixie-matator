@@ -1113,7 +1113,7 @@ async def _save_bridge(bot: Any, server_id: str, payload: Mapping[str, Any]) -> 
     raise ValueError("Selecciona configurar, consultar o desconectar Relay.")
 
 
-def _save_giveaway(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+async def _save_giveaway(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action") or "").strip().casefold()
     if action == "create":
         channel_id = str(payload.get("channel_id") or "").strip()
@@ -1133,13 +1133,13 @@ def _save_giveaway(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict
                 minutes = parsed
             else:
                 winners = parsed
-        record = giveaways._create(bot, server_id, channel_id, prize, minutes, winners)
+        record = await giveaways._create(bot, server_id, channel_id, prize, minutes, winners)
         return {"created": record}
     if action == "finish":
         message_id = str(payload.get("message_id") or "").strip()
         if not message_id:
             raise ValueError("Selecciona un sorteo activo para finalizar.")
-        result = giveaways._finish(bot, server_id, message_id)
+        result = await giveaways._finish(bot, server_id, message_id)
         if not result:
             raise ValueError("No existe un sorteo activo con ese ID en este servidor.")
         return {"finished": result["record"], "message_updated": result["message_error"] is None}
@@ -1162,7 +1162,7 @@ async def _save_embed(bot: Any, server_id: str, payload: Mapping[str, Any]) -> d
     return {"channel_id": channel_id, "message_id": message_id, "card": card}
 
 
-def _save_emoji(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
+async def _save_emoji(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[str, Any]:
     action = str(payload.get("action") or "").strip().casefold()
     if action != "delete":
         raise ValueError("Selecciona eliminar un emoji. Para añadirlo, usa la carga de imagen del dashboard.")
@@ -1173,9 +1173,7 @@ def _save_emoji(bot: Any, server_id: str, payload: Mapping[str, Any]) -> dict[st
     existing = next((str(item.get("name") or "") for item in records if str(item.get("name") or "").casefold() == name), None)
     if not existing:
         raise ValueError("No existe ese emoji en la caché actual del servidor.")
-    result = bot.servers.delete_emoji(server_id, existing)
-    if asyncio.iscoroutine(result):
-        raise RuntimeError("La operación de eliminación debe ejecutarse de forma asíncrona.")
+    await bot.servers.delete_emoji(server_id, existing)
     return {"deleted": existing}
 
 
@@ -1188,8 +1186,6 @@ async def _upload_emoji(request: web.Request) -> web.Response:
     name = ""
     image_bytes = None
     image_type = ""
-    for part in iter(lambda: None, None):
-        break
     while part := await reader.next():
         if part.name == "name":
             name = (await part.text()).strip()
@@ -1210,8 +1206,8 @@ async def _upload_emoji(request: web.Request) -> web.Response:
     if image_bytes is None:
         raise web.HTTPBadRequest(text="Adjunta una imagen para el emoji.")
     signatures = {
-        "image/png": image_bytes.startswith(b"\\x89PNG\\r\\n\\x1a\\n"),
-        "image/jpeg": image_bytes.startswith(b"\\xff\\xd8\\xff"),
+        "image/png": image_bytes.startswith(bytes((137, 80, 78, 71, 13, 10, 26, 10))),
+        "image/jpeg": image_bytes.startswith(bytes((255, 216, 255))),
         "image/gif": image_bytes.startswith((b"GIF87a", b"GIF89a")),
         "image/webp": image_bytes.startswith(b"RIFF") and image_bytes[8:12] == b"WEBP",
     }
@@ -1371,7 +1367,7 @@ async def _save_module(request: web.Request) -> web.Response:
         elif module == "embeds":
             action_result = await _save_embed(bot, server_id, payload)
         elif module == "emoji":
-            action_result = _save_emoji(bot, server_id, payload)
+            action_result = await _save_emoji(bot, server_id, payload)
         elif module == "role_setup":
             action_result = await _save_role_setup(bot, server_id, payload)
         else:
