@@ -165,7 +165,58 @@ function topbar(){if($("#page-context"))$("#page-context").textContent=S.d?.serv
 async function navigate(id){S.section=id;$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.section===id));$("#sidebar")?.classList.remove("open");render();}
 async function loadServer(id){if(!id)return;S.sid=id;S.invites=[];S.importPreview=null;S.importReport=null;S.diagnostics=null;S.modWarnings=[];$("#section-content").innerHTML='<div class="empty">Cargando servidor…</div>';try{S.d=await api("/api/servers/"+encodeURIComponent(id)+"/dashboard");topbar();render();}catch(e){$("#section-content").innerHTML='<div class="notice error">'+esc(e.message)+'</div>';}}
 async function logout(){try{await api("/api/logout",{method:"POST"});}catch(e){toast(e.message,true);}location.assign(appPath("/"));}
-function login(error=""){$("#app").innerHTML='<div class="login-screen"><div class="login-panel"><div class="brand-mark">B</div><div class="login-title">Bixie Matator</div><p class="login-copy">Inicia sesión con Matator para administrar tus sistemas desde el dashboard web.</p>'+(error?'<div class="notice error">'+esc(error)+'</div>':"")+'<a class="btn" href="'+appPath("/auth/login")+'">Continuar con Matator ↗</a><p class="hint">Solo verás servidores donde tengas permisos de administración.</p></div></div>';}
-function layout(){let u=S.me.user,opts=S.servers.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");$("#app").innerHTML='<div class="layout"><aside class="sidebar" id="sidebar"><div class="brand-row"><div class="brand-mark"><img src="https://bixie.go.altare.global/favicon.png" alt="Bixie"></div><div><div class="brand-name">Bixie</div><div class="brand-sub">MATATOR · CONTROL</div></div></div><div><div class="nav-label">Panel de control</div><nav class="nav-list">'+NAV.map(n=>(n[3]?'<div class="nav-label">'+n[3]+'</div>':"")+'<button class="nav-item" data-section="'+n[0]+'"><span class="nav-icon">'+n[1]+'</span><span>'+n[2]+'</span></button>').join("")+'</nav></div><div class="sidebar-bottom"><div class="connection"><span class="connection-dot"></span><span>Bixie está conectada a Matator</span></div><button class="nav-item" id="logout">⇥ Cerrar sesión</button></div></aside><main class="main-area"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="mobile-menu">☰</button><div class="page-context" id="page-context">Panel de control</div></div><div class="topbar-right"><select class="server-picker" id="server-select">'+opts+'</select><div class="user-chip"><span class="user-name">'+esc(u.name)+'</span></div></div></header><div class="content-wrap"><div id="section-content"></div></div></main></div>';$$("[data-section]").forEach(b=>b.onclick=()=>navigate(b.dataset.section));$("#server-select").onchange=e=>loadServer(e.target.value);$("#logout").onclick=logout;$("#mobile-menu").onclick=()=>$("#sidebar").classList.toggle("open");topbar();}
-async function boot(){try{S.me=await api("/api/me");S.csrf=S.me.csrf_token||"";S.servers=S.me.servers||[];if(!S.servers.length){login("Tu cuenta no tiene servidores con permisos de administración.");return;}layout();await loadServer(S.servers[0].id);}catch(e){login(new URLSearchParams(location.search).get("auth")==="failed"?"No se pudo completar el acceso con Matator. Revisa OAuth.":e.message.includes("Sesión")?"":e.message);}}
+function login(error=""){$("#app").innerHTML='<div class="login-screen"><div class="login-panel"><div class="brand-mark">B</div><div class="login-title">Bixie Matator</div><p class="login-copy">Inicia sesión con Matator para administrar tus servidores desde el dashboard web.</p>'+(error?'<div class="notice error">'+esc(error)+'</div>':"")+'<a class="btn" href="'+appPath("/auth/login")+'">Continuar con Matator ↗</a><p class="hint">Solo verás servidores donde tengas permisos de administración.</p></div></div>'; }
+function serverPicker(){
+ const u=S.me?.user||{};
+ const cards=S.servers.map(s=>{
+  const iconUrl=/^https:\/\//i.test(String(s.icon||""))?String(s.icon):"";
+  const icon=iconUrl?'<img src="'+esc(iconUrl)+'" alt="" loading="lazy">':'<span class="server-card-fallback">▣</span>';
+  const access=s.owner?"Propietario":"Administrador";
+  return '<button class="server-card" type="button" data-choose-server="'+esc(s.id)+'" aria-label="Entrar al servidor '+esc(s.name)+'">'+
+   '<span class="server-card-icon">'+icon+'</span>'+
+   '<span class="server-card-copy"><strong>'+esc(s.name)+'</strong><small>'+access+'</small></span>'+
+   '<span class="server-card-arrow" aria-hidden="true">→</span></button>';
+ }).join("");
+ $("#app").innerHTML='<main class="server-select-screen">'+
+  '<header class="server-select-top"><div class="brand-row"><div class="brand-mark"><img src="https://bixie.go.altare.global/favicon.png" alt="Bixie"></div><div><div class="brand-name">Bixie Matator</div><div class="brand-sub">SELECCIÓN DE SERVIDOR</div></div></div>'+
+  '<div class="server-select-account"><span class="server-select-user">'+esc(u.name||"Cuenta Matator")+'</span><button class="btn secondary small" id="logout" type="button">Cerrar sesión</button></div></header>'+
+  '<section class="server-select-intro"><div class="eyebrow">ESPACIOS DISPONIBLES</div><h1>Elige un servidor</h1><p>Selecciona el servidor Matator que quieres administrar. Solo aparecen los espacios donde tu cuenta tiene permisos.</p><span class="server-count">'+S.servers.length+' servidor(es) disponibles</span></section>'+
+  '<section class="server-select-grid" aria-label="Servidores disponibles">'+cards+'</section>'+
+  '<p class="server-select-foot">Puedes cambiar de servidor en cualquier momento desde el selector de la barra superior.</p>'+
+  '</main>';
+ $$("[data-choose-server]").forEach(button=>button.addEventListener("click",()=>chooseServer(button.dataset.chooseServer)));
+ $("#logout").onclick=logout;
+}
+async function chooseServer(id){
+ const selected=S.servers.find(s=>String(s.id)===String(id));
+ if(!selected)return toast("No tienes acceso a ese servidor.",true);
+ S.sid=String(selected.id);
+ layout();
+ await loadServer(S.sid);
+}
+function layout(){
+ const u=S.me.user;
+ const opts='<option value="">Selecciona un servidor…</option>'+S.servers.map(s=>'<option value="'+esc(s.id)+'">'+esc(s.name)+'</option>').join("");
+ $("#app").innerHTML='<div class="layout"><aside class="sidebar" id="sidebar"><div class="brand-row"><div class="brand-mark"><img src="https://bixie.go.altare.global/favicon.png" alt="Bixie"></div><div><div class="brand-name">Bixie</div><div class="brand-sub">MATATOR · CONTROL</div></div></div><div><div class="nav-label">Panel de control</div><nav class="nav-list">'+NAV.map(n=>(n[3]?'<div class="nav-label">'+n[3]+'</div>':"")+'<button class="nav-item" data-section="'+n[0]+'"><span class="nav-icon">'+n[1]+'</span><span>'+n[2]+'</span></button>').join("")+'</nav></div><div class="sidebar-bottom"><div class="connection"><span class="connection-dot"></span><span>Bixie está conectada a Matator</span></div><button class="nav-item" id="logout">⇥ Cerrar sesión</button></div></aside><main class="main-area"><header class="topbar"><div class="topbar-left"><button class="btn ghost small mobile-menu" id="mobile-menu">☰</button><div class="page-context" id="page-context">Panel de control</div></div><div class="topbar-right"><label class="server-picker-wrap"><span>Servidor activo</span><select class="server-picker" id="server-select" aria-label="Cambiar servidor">'+opts+'</select></label><button class="btn secondary small change-server" id="change-server" type="button">Ver todos</button><div class="user-chip"><span class="user-name">'+esc(u.name)+'</span></div></div></header><div class="content-wrap"><div id="section-content"></div></div></main></div>';
+ $$("[data-section]").forEach(b=>b.onclick=()=>navigate(b.dataset.section));
+ $("#server-select").value=S.sid;
+ $("#server-select").onchange=e=>{if(e.target.value)chooseServer(e.target.value);};
+ $("#change-server").onclick=serverPicker;
+ $("#logout").onclick=logout;
+ $("#mobile-menu").onclick=()=>$("#sidebar").classList.toggle("open");
+ topbar();
+}
+async function boot(){
+ try{
+  S.me=await api("/api/me");
+  S.csrf=S.me.csrf_token||"";
+  S.servers=S.me.servers||[];
+  if(!S.servers.length){login("Tu cuenta no tiene servidores con permisos de administración.");return;}
+  const requested=new URLSearchParams(location.search).get("server");
+  if(requested&&S.servers.some(s=>String(s.id)===requested)){await chooseServer(requested);return;}
+  serverPicker();
+ }catch(e){
+  login(new URLSearchParams(location.search).get("auth")==="failed"?"No se pudo completar el acceso con Matator. Revisa OAuth.":e.message.includes("Sesión")?"":e.message);
+ }
+}
 document.addEventListener("DOMContentLoaded",boot);
