@@ -267,3 +267,10 @@ input[type=text], input[type=number], input[type=password], select, textarea {
 .reward-row{grid-template-columns:minmax(100px,.55fr) minmax(180px,1fr) auto}
 .auto-message-row .actions,.ticket-type-row .actions{margin-top:8px}
 @media(max-width:780px){.auto-message-row .form-grid{grid-template-columns:1fr}.reward-row{grid-template-columns:1fr}.ticket-type-row .form-grid{grid-template-columns:1fr}}
+
+
+.embed-preview{display:flex;flex-direction:column;gap:10px;border:1px solid var(--border);border-radius:12px;padding:18px;background:var(--card)}
+.embed-preview .preview-bar{width:5px;min-height:100%;border-radius:10px;float:left}
+.embed-preview .preview-title{font-size:1.05rem;font-weight:700;overflow-wrap:anywhere}
+.embed-preview p{white-space:normal;overflow-wrap:anywhere;margin:0}
+.embed-preview strong{font-size:.9rem}
