@@ -99,7 +99,7 @@ function bind(){
  $$("[data-section]").forEach(b=>b.onclick=()=>navigate(b.dataset.section));
  $$("[data-close-ticket]").forEach(b=>b.onclick=()=>closeTicket(b.dataset.closeTicket));
  $$("[data-remove-item]").forEach(b=>b.onclick=()=>removeItem(b.dataset.removeItem));
- if(S.section==="automation")bindAuto();if(S.section==="economy")$("#shop-add").onclick=addItem;if(S.section==="roles")bindRoles();if(S.section==="experience")bindRewards();if(S.section==="tickets")bindTickets();if(S.section==="automessages")bindAutomessages();if(S.section==="role_schedule")bindRoleSchedule();if(S.section==="templates")bindTemplates();if(S.section==="invites")bindInvites();if(S.section==="voice_rooms")bindVoiceRooms();if(S.section==="bridge")bindBridge();if(S.section==="role_setup")bindRoleSetup();if(S.section==="giveaways")bindGiveaways();if(S.section==="embeds")bindEmbeds();if(S.section==="emoji")bindEmoji();if(S.section==="community")bindCommunity();if(S.section==="import_discord")bindImport();if(S.section==="uploads")bindUploads();if(S.section==="diagnostics")bindDiagnostics();if(S.section==="moderation")bindModeration();
+ if(S.section==="automation")bindAuto();
  if(S.section==="economy")$("#shop-add").onclick=addItem;
  if(S.section==="roles")bindRoles();
  if(S.section==="experience")bindRewards();
@@ -115,8 +115,11 @@ function bind(){
  if(S.section==="embeds")bindEmbeds();
  if(S.section==="emoji")bindEmoji();
  if(S.section==="community")bindCommunity();
+ if(S.section==="import_discord")bindImport();
+ if(S.section==="uploads")bindUploads();
+ if(S.section==="diagnostics")bindDiagnostics();
+ if(S.section==="moderation")bindModeration();
 }
-
 function collect(id){
  if(id==="security"){
   let keys=["spam","links","invites","caps","mentions","blocked_words"];
