@@ -319,3 +319,13 @@ input[type=text], input[type=number], input[type=password], select, textarea {
  .server-picker{min-width:0}
 }
 @media(prefers-reduced-motion:reduce){.server-card{transition:none}.server-card:hover{transform:none}}
+
+.server-search-wrap{display:grid;gap:7px;width:min(100%,520px);margin:22px auto 0;text-align:left;color:var(--muted);font-size:11px;font-weight:700}
+.server-search-wrap input{width:100%;padding:12px 13px;font-size:13px}
+.server-card[hidden]{display:none!important}
+.server-search-empty{width:100%;padding:24px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:13px}
+.server-search-empty[hidden]{display:none!important}
+.server-select-foot a{color:#b99aff;text-decoration:underline;text-underline-offset:3px}
+.server-select-foot a:hover{color:#e0d4ff}
+.hub-link{color:#c1b0fa!important;text-decoration:none}
+.hub-link:hover{background:#1b1a2b;color:#fff!important}
